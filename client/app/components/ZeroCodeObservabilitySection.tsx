@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { useTheme } from "./ThemeContext";
 import {
   ChevronDown,
   ArrowRight,
@@ -10,6 +11,7 @@ import {
 } from "lucide-react";
 
 export default function ZeroCodeObservabilitySection() {
+  const { isLight } = useTheme();
   const [inputUrl, setInputUrl] = useState("https://yourwebsite.com");
 
   return (
@@ -60,13 +62,17 @@ export default function ZeroCodeObservabilitySection() {
               <div
                 className="relative w-full max-w-[265px] mx-auto rounded-[22px] p-4 select-none overflow-hidden shadow-[0_25px_60px_-15px_rgba(0,0,0,0.85)] group transition-all duration-300"
                 style={{
-                  background:
-                    "linear-gradient(155deg, rgba(16, 20, 28, 0.94) 0%, rgba(10, 13, 19, 0.98) 100%)",
+                  background: isLight
+                    ? "linear-gradient(155deg, rgba(255, 255, 255, 0.98) 0%, rgba(248, 250, 252, 0.98) 100%)"
+                    : "linear-gradient(155deg, rgba(16, 20, 28, 0.94) 0%, rgba(10, 13, 19, 0.98) 100%)",
                   backdropFilter: "blur(24px)",
                   WebkitBackdropFilter: "blur(24px)",
-                  border: "1px solid rgba(255, 255, 255, 0.09)",
-                  boxShadow:
-                    "0 25px 60px -15px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.08)",
+                  border: isLight
+                    ? "1px solid rgba(15, 23, 42, 0.1)"
+                    : "1px solid rgba(255, 255, 255, 0.09)",
+                  boxShadow: isLight
+                    ? "0 20px 50px -15px rgba(15, 23, 42, 0.12)"
+                    : "0 25px 60px -15px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.08)",
                 }}
               >
                 {/* macOS 3 dots */}
@@ -80,13 +86,17 @@ export default function ZeroCodeObservabilitySection() {
                 <div
                   className="relative rounded-xl p-3.5"
                   style={{
-                    background:
-                      "linear-gradient(145deg, rgba(255, 255, 255, 0.065) 0%, rgba(255, 255, 255, 0.02) 100%)",
+                    background: isLight
+                      ? "linear-gradient(145deg, rgba(248, 250, 252, 0.95) 0%, rgba(241, 245, 249, 0.9) 100%)"
+                      : "linear-gradient(145deg, rgba(255, 255, 255, 0.065) 0%, rgba(255, 255, 255, 0.02) 100%)",
                     backdropFilter: "blur(20px)",
                     WebkitBackdropFilter: "blur(20px)",
-                    border: "1px solid rgba(255, 255, 255, 0.12)",
-                    boxShadow:
-                      "inset 0 1px 1px rgba(255, 255, 255, 0.16), 0 10px 30px rgba(0, 0, 0, 0.35)",
+                    border: isLight
+                      ? "1px solid rgba(15, 23, 42, 0.08)"
+                      : "1px solid rgba(255, 255, 255, 0.12)",
+                    boxShadow: isLight
+                      ? "0 6px 20px rgba(15, 23, 42, 0.06)"
+                      : "inset 0 1px 1px rgba(255, 255, 255, 0.16), 0 10px 30px rgba(0, 0, 0, 0.35)",
                   }}
                 >
                   {/* Two-Line Title */}
@@ -96,12 +106,14 @@ export default function ZeroCodeObservabilitySection() {
                     connect your cloud
                   </p>
 
-                  {/* Dark Translucent Input Box */}
+                  {/* Translucent Input Box */}
                   <div
                     className="w-full rounded-lg px-3 py-2 mb-2 flex items-center transition-all focus-within:border-white/30"
                     style={{
-                      background: "rgba(10, 15, 20, 0.65)",
-                      border: "1px solid rgba(255, 255, 255, 0.09)",
+                      background: isLight ? "#ffffff" : "rgba(10, 15, 20, 0.65)",
+                      border: isLight
+                        ? "1px solid rgba(15, 23, 42, 0.12)"
+                        : "1px solid rgba(255, 255, 255, 0.09)",
                     }}
                   >
                     <input
@@ -117,8 +129,10 @@ export default function ZeroCodeObservabilitySection() {
                   <div
                     className="w-full rounded-lg px-2.5 py-2 flex items-center justify-between text-[11.5px] text-zinc-200 cursor-pointer transition-colors hover:border-white/20"
                     style={{
-                      background: "rgba(10, 15, 20, 0.65)",
-                      border: "1px solid rgba(255, 255, 255, 0.09)",
+                      background: isLight ? "#ffffff" : "rgba(10, 15, 20, 0.65)",
+                      border: isLight
+                        ? "1px solid rgba(15, 23, 42, 0.12)"
+                        : "1px solid rgba(255, 255, 255, 0.09)",
                     }}
                   >
                     <div className="flex items-center gap-1.5 min-w-0">
@@ -190,6 +204,11 @@ export default function ZeroCodeObservabilitySection() {
                   <img
                     src="/world-map-dark.svg"
                     alt="Global Web Analytics Mesh"
+                    style={
+                      isLight
+                        ? { filter: "invert(0.88) hue-rotate(180deg) brightness(1.05)" }
+                        : undefined
+                    }
                     className="w-full h-auto object-contain select-none pointer-events-none block opacity-95"
                   />
 
@@ -274,13 +293,17 @@ export default function ZeroCodeObservabilitySection() {
               <div
                 className="relative w-full rounded-[22px] p-3.5 sm:p-4 overflow-hidden group transition-all duration-300 flex flex-col justify-between"
                 style={{
-                  background:
-                    "linear-gradient(155deg, rgba(16, 20, 28, 0.94) 0%, rgba(10, 13, 19, 0.98) 100%)",
+                  background: isLight
+                    ? "linear-gradient(155deg, rgba(255, 255, 255, 0.98) 0%, rgba(248, 250, 252, 0.98) 100%)"
+                    : "linear-gradient(155deg, rgba(16, 20, 28, 0.94) 0%, rgba(10, 13, 19, 0.98) 100%)",
                   backdropFilter: "blur(32px)",
                   WebkitBackdropFilter: "blur(32px)",
-                  border: "1px solid rgba(255, 255, 255, 0.14)",
-                  boxShadow:
-                    "0 30px 80px -15px rgba(0, 0, 0, 0.95), inset 0 1px 1px rgba(255, 255, 255, 0.18)",
+                  border: isLight
+                    ? "1px solid rgba(15, 23, 42, 0.1)"
+                    : "1px solid rgba(255, 255, 255, 0.14)",
+                  boxShadow: isLight
+                    ? "0 20px 50px -15px rgba(15, 23, 42, 0.12)"
+                    : "0 30px 80px -15px rgba(0, 0, 0, 0.95), inset 0 1px 1px rgba(255, 255, 255, 0.18)",
                 }}
               >
                 {/* Top Nav Bar inside card */}
@@ -625,19 +648,33 @@ export default function ZeroCodeObservabilitySection() {
                 <div className="relative w-full pt-1 pb-3 select-none">
                   {/* Secondary Tab Peeking Below (Centered along bottom border) */}
                   <div
-                    className="absolute -bottom-2 inset-x-4 h-6 rounded-b-2xl border-b border-x border-white/[0.18] shadow-2xl pointer-events-none z-0"
+                    className={`absolute -bottom-2 inset-x-4 h-6 rounded-b-2xl border-b border-x border-white/[0.18] pointer-events-none z-0 ${
+                      isLight ? "" : "shadow-2xl"
+                    }`}
                     style={{
-                      background:
-                        "linear-gradient(180deg, rgba(28, 38, 52, 0.98) 0%, rgba(16, 22, 32, 0.98) 100%)",
+                      background: isLight
+                        ? "linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%)"
+                        : "linear-gradient(180deg, rgba(28, 38, 52, 0.98) 0%, rgba(16, 22, 32, 0.98) 100%)",
+                      borderColor: isLight ? "rgba(15, 23, 42, 0.1)" : undefined,
+                      boxShadow: isLight
+                        ? "0 6px 14px -4px rgba(15, 23, 42, 0.08)"
+                        : undefined,
                       backdropFilter: "blur(20px)",
                     }}
                   />
                   {/* Tertiary Subtle Tab Peeking Below (Centered along bottom border) */}
                   <div
-                    className="absolute -bottom-3.5 inset-x-8 h-4 rounded-b-xl border-b border-x border-white/[0.10] shadow-xl pointer-events-none -z-10"
+                    className={`absolute -bottom-3.5 inset-x-8 h-4 rounded-b-xl border-b border-x border-white/[0.10] pointer-events-none -z-10 ${
+                      isLight ? "" : "shadow-xl"
+                    }`}
                     style={{
-                      background:
-                        "linear-gradient(180deg, rgba(20, 28, 38, 0.92) 0%, rgba(12, 16, 24, 0.92) 100%)",
+                      background: isLight
+                        ? "linear-gradient(180deg, #f1f5f9 0%, #e2e8f0 100%)"
+                        : "linear-gradient(180deg, rgba(20, 28, 38, 0.92) 0%, rgba(12, 16, 24, 0.92) 100%)",
+                      borderColor: isLight ? "rgba(15, 23, 42, 0.08)" : undefined,
+                      boxShadow: isLight
+                        ? "0 4px 10px -4px rgba(15, 23, 42, 0.06)"
+                        : undefined,
                       backdropFilter: "blur(16px)",
                     }}
                   />
@@ -646,19 +683,35 @@ export default function ZeroCodeObservabilitySection() {
                   <div
                     className="relative z-10 w-full rounded-2xl p-3 sm:p-3.5"
                     style={{
-                      background:
-                        "linear-gradient(155deg, rgba(13, 19, 27, 0.98) 0%, rgba(8, 13, 20, 0.99) 100%)",
-                      border: "1px solid rgba(255, 255, 255, 0.16)",
-                      boxShadow:
-                        "0 20px 45px -10px rgba(0, 0, 0, 0.95), inset 0 1px 1px rgba(255, 255, 255, 0.22)",
+                      background: isLight
+                        ? "linear-gradient(155deg, #ffffff 0%, #f8fafc 100%)"
+                        : "linear-gradient(155deg, rgba(13, 19, 27, 0.98) 0%, rgba(8, 13, 20, 0.99) 100%)",
+                      border: isLight
+                        ? "1px solid rgba(15, 23, 42, 0.1)"
+                        : "1px solid rgba(255, 255, 255, 0.16)",
+                      boxShadow: isLight
+                        ? "0 10px 26px -8px rgba(15, 23, 42, 0.1)"
+                        : "0 20px 45px -10px rgba(0, 0, 0, 0.95), inset 0 1px 1px rgba(255, 255, 255, 0.22)",
                       backdropFilter: "blur(24px)",
                     }}
                   >
                     {/* Muted Window Dots */}
                     <div className="flex items-center gap-1.5 mb-2.5">
-                      <span className="w-2 h-2 rounded-full bg-[#48564b] border border-white/[0.08]" />
-                      <span className="w-2 h-2 rounded-full bg-[#5b7360] border border-white/[0.08]" />
-                      <span className="w-2 h-2 rounded-full bg-[#3e5f48] border border-white/[0.08]" />
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          isLight ? "bg-[#ff5f56]" : "bg-[#48564b] border border-white/[0.08]"
+                        }`}
+                      />
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          isLight ? "bg-[#ffbd2e]" : "bg-[#5b7360] border border-white/[0.08]"
+                        }`}
+                      />
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          isLight ? "bg-[#27c93f]" : "bg-[#3e5f48] border border-white/[0.08]"
+                        }`}
+                      />
                     </div>
 
                     {/* Telemetry Engine Title & Subtitle */}
@@ -685,7 +738,13 @@ export default function ZeroCodeObservabilitySection() {
                       </div>
 
                       {/* Exceptions */}
-                      <div className="bg-[#1c0e10]/90 border border-red-500/30 rounded-xl p-2 flex flex-col justify-between">
+                      <div
+                        className={`rounded-xl p-2 flex flex-col justify-between border ${
+                          isLight
+                            ? "bg-[#fef2f2] border-red-200/80"
+                            : "bg-[#1c0e10]/90 border-red-500/30"
+                        }`}
+                      >
                         <div className="flex items-center gap-1.5">
                           <span className="w-2 h-2 rounded-full bg-[#ef4444] shadow-[0_0_6px_#ef4444]" />
                           <span className="text-[9px] sm:text-[9.5px] font-medium text-zinc-200 tracking-tight">Exceptions</span>
@@ -697,11 +756,25 @@ export default function ZeroCodeObservabilitySection() {
                     {/* Historical Traces Row */}
                     <div className="flex items-center justify-between text-[7.5px] font-mono text-zinc-500 mb-2 px-0.5">
                       <span>Runtime error traces</span>
-                      <span className="text-zinc-400 hover:text-white font-sans cursor-pointer">View trace ↗</span>
+                      <span
+                        className={`font-sans cursor-pointer transition-colors ${
+                          isLight
+                            ? "text-zinc-500 hover:text-slate-900"
+                            : "text-zinc-400 hover:text-white"
+                        }`}
+                      >
+                        View trace ↗
+                      </span>
                     </div>
 
                     {/* TracePilot AI Fixer Tile */}
-                    <div className="bg-white/[0.04] border border-white/[0.07] rounded-lg p-2 flex items-center justify-between">
+                    <div
+                      className={`rounded-lg p-2 flex items-center justify-between border ${
+                        isLight
+                          ? "bg-[#f4f6f9] border-slate-200/80"
+                          : "bg-white/[0.04] border-white/[0.07]"
+                      }`}
+                    >
                       <div className="flex items-center gap-1.5">
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                         <span className="text-[8.5px] text-zinc-300 font-medium">TracePilot AI Fixer</span>
@@ -725,7 +798,13 @@ export default function ZeroCodeObservabilitySection() {
         </div>
 
         {/* ── Compact Bottom Action Strip: Automated Telemetry PR Promotion ── */}
-        <div className="mt-10 sm:mt-12 max-w-3xl mx-auto flex flex-col sm:flex-row items-center justify-between py-3 px-5 sm:py-3.5 sm:px-6 rounded-2xl bg-[#0c1219]/90 border border-white/[0.09] shadow-[0_16px_40px_rgba(0,0,0,0.7)] gap-3 sm:gap-4 select-none">
+        <div
+          className={`mt-10 sm:mt-12 max-w-3xl mx-auto flex flex-col sm:flex-row items-center justify-between py-3 px-5 sm:py-3.5 sm:px-6 rounded-2xl border gap-3 sm:gap-4 select-none ${
+            isLight
+              ? "bg-white border-slate-200/90 shadow-[0_14px_34px_-12px_rgba(15,23,42,0.12),0_2px_8px_rgba(15,23,42,0.04)]"
+              : "bg-[#0c1219]/90 border-white/[0.09] shadow-[0_16px_40px_rgba(0,0,0,0.7)]"
+          }`}
+        >
           <div className="flex items-center gap-2.5 min-w-0">
             <GitPullRequest className="w-4 h-4 text-emerald-400 shrink-0" />
             <div className="min-w-0">
@@ -740,7 +819,12 @@ export default function ZeroCodeObservabilitySection() {
 
           <Link
             href="/signup"
-            className="inline-flex items-center gap-1.5 px-4 sm:px-5 py-2 rounded-full bg-emerald-400 hover:bg-emerald-300 text-black font-semibold text-xs transition-all shadow-sm cursor-pointer whitespace-nowrap shrink-0 group"
+            style={isLight ? { color: "#ffffff" } : undefined}
+            className={`inline-flex items-center gap-1.5 px-4 sm:px-5 py-2 rounded-full font-semibold text-xs transition-all shadow-sm cursor-pointer whitespace-nowrap shrink-0 group ${
+              isLight
+                ? "bg-emerald-600 hover:bg-emerald-500 text-white"
+                : "bg-emerald-400 hover:bg-emerald-300 text-black"
+            }`}
           >
             <span>Auto-raise telemetry PR</span>
             <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />

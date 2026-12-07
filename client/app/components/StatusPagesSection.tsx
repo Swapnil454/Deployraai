@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { useTheme } from "./ThemeContext";
 import {
   Scissors,
   FileText,
@@ -43,6 +44,7 @@ const PLACEHOLDER_PILLS = [
 ];
 
 export default function StatusPagesSection() {
+  const { isLight } = useTheme();
   const [hoveredRow, setHoveredRow] = useState<number | null>(null);
 
   return (
@@ -134,21 +136,25 @@ export default function StatusPagesSection() {
                 perspective: "1250px",
               }}
             >
-              {/* Main Base Card with Translucent Stealth Glassmorphism (Less Visible) */}
+              {/* Main Base Card with Translucent Stealth Glassmorphism */}
               <div
                 className="relative z-10 w-full rounded-2xl p-6.5 sm:p-8 pt-6 sm:pt-7 pb-8 sm:pb-9 transition-all duration-700 ease-out"
                 style={{
-                  background:
-                    "linear-gradient(150deg, rgba(255, 255, 255, 0.02) 0%, rgba(13, 19, 27, 0.35) 45%, rgba(7, 10, 15, 0.45) 100%)",
+                  background: isLight
+                    ? "linear-gradient(150deg, rgba(255, 255, 255, 0.96) 0%, rgba(241, 245, 249, 0.92) 55%, rgba(226, 232, 240, 0.9) 100%)"
+                    : "linear-gradient(150deg, rgba(255, 255, 255, 0.02) 0%, rgba(13, 19, 27, 0.35) 45%, rgba(7, 10, 15, 0.45) 100%)",
                   backdropFilter: "blur(32px)",
                   WebkitBackdropFilter: "blur(32px)",
-                  border: "1px solid rgba(255, 255, 255, 0.08)",
-                  boxShadow:
-                    "0 35px 85px -20px rgba(0, 0, 0, 0.95), 0 0 0 1px rgba(255, 255, 255, 0.04), inset 0 1.5px 1px 0 rgba(255, 255, 255, 0.12)",
+                  border: isLight
+                    ? "1px solid rgba(15, 23, 42, 0.12)"
+                    : "1px solid rgba(255, 255, 255, 0.08)",
+                  boxShadow: isLight
+                    ? "0 30px 70px -20px rgba(15, 23, 42, 0.16), 0 0 0 1px rgba(15, 23, 42, 0.05)"
+                    : "0 35px 85px -20px rgba(0, 0, 0, 0.95), 0 0 0 1px rgba(255, 255, 255, 0.04), inset 0 1.5px 1px 0 rgba(255, 255, 255, 0.12)",
                   transform:
                     "rotateX(52deg) rotateY(6deg) rotateZ(-30deg)",
                   transformStyle: "preserve-3d",
-                  opacity: 0.82,
+                  opacity: isLight ? 0.96 : 0.82,
                 }}
               >
                 {/* Diagonal subtle specular sheen across the glass slab */}
@@ -188,16 +194,18 @@ export default function StatusPagesSection() {
                     <Bell className="w-3.5 h-3.5 text-[#06140e] stroke-[2.5]" />
                   </div>
 
-                  {/* Main Elevated Header Banner (Translucent Stealth Glassmorphism) */}
+                  {/* Main Elevated Header Banner */}
                   <div
                     className="relative z-10 flex items-center justify-between px-4 sm:px-5 py-3.5 rounded-xl border border-white/[0.1]"
                     style={{
-                      background:
-                        "linear-gradient(135deg, rgba(255, 255, 255, 0.03) 0%, rgba(17, 24, 34, 0.45) 100%)",
+                      background: isLight
+                        ? "linear-gradient(135deg, rgba(255, 255, 255, 0.98) 0%, rgba(248, 250, 252, 0.96) 100%)"
+                        : "linear-gradient(135deg, rgba(255, 255, 255, 0.03) 0%, rgba(17, 24, 34, 0.45) 100%)",
                       backdropFilter: "blur(24px)",
                       WebkitBackdropFilter: "blur(24px)",
-                      boxShadow:
-                        "0 20px 45px -10px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.14)",
+                      boxShadow: isLight
+                        ? "0 14px 32px -10px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.9)"
+                        : "0 20px 45px -10px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.14)",
                     }}
                   >
                     {/* Left: YOUR LOGO with Rotated Diamond */}
@@ -230,7 +238,11 @@ export default function StatusPagesSection() {
                       {PLACEHOLDER_PILLS.map((width, idx) => (
                         <div
                           key={idx}
-                          className={`${width} h-2 rounded-full bg-gradient-to-r from-white/[0.09] to-white/[0.02]`}
+                          className={`${width} h-2 rounded-full ${
+                            isLight
+                              ? "bg-gradient-to-r from-slate-300/90 to-slate-200/40"
+                              : "bg-gradient-to-r from-white/[0.09] to-white/[0.02]"
+                          }`}
                         />
                       ))}
                     </div>

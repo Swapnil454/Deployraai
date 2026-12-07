@@ -11,6 +11,9 @@ import ZeroCodeObservabilitySection from "./components/ZeroCodeObservabilitySect
 import AutoFixShowcaseSection from "./components/AutoFixShowcaseSection";
 import OutagePreventionTelecastSection from "./components/OutagePreventionTelecastSection";
 import DeepInsightsSection from "./components/DeepInsightsSection";
+import AgentStackCtaSection from "./components/AgentStackCtaSection";
+import Footer from "./components/Footer";
+import { useTheme } from "./components/ThemeContext";
 
 const ROTATING_FEATURES = [
   "autonomous self-healing",
@@ -20,6 +23,7 @@ const ROTATING_FEATURES = [
 ];
 
 export default function Home() {
+  const { isLight } = useTheme();
   const [featureIndex, setFeatureIndex] = useState(0);
   const [displayText, setDisplayText] = useState("");
   const [isDeleting, setIsDeleting] = useState(false);
@@ -61,7 +65,7 @@ export default function Home() {
   }, [displayText, isDeleting, featureIndex]);
 
   return (
-    <main className="flex-1 flex flex-col w-full bg-[#111111] text-white relative overflow-hidden font-sans">
+    <main className="home-theme-root flex-1 flex flex-col w-full bg-[#111111] text-white relative overflow-hidden font-sans">
       {/* ── Background Matrix Grid ────────────────────────────────────────── */}
       <div className="absolute inset-0 bg-[linear-gradient(to_right,#1f1f2820_1px,transparent_1px),linear-gradient(to_bottom,#1f1f2820_1px,transparent_1px)] bg-[size:76px_76px] pointer-events-none z-0" />
 
@@ -69,7 +73,9 @@ export default function Home() {
       <div 
         className="absolute -top-12 -left-12 w-[540px] h-[380px] pointer-events-none z-0 blur-[40px] opacity-90"
         style={{
-          background: "radial-gradient(ellipse 90% 85% at 20% 20%, #011910 0%, rgba(1, 25, 16, 0.75) 30%, rgba(1, 25, 16, 0.35) 60%, rgba(1, 25, 16, 0.08) 82%, transparent 100%)"
+          background: isLight
+            ? "radial-gradient(ellipse 90% 85% at 20% 20%, rgba(16, 185, 129, 0.14) 0%, rgba(16, 185, 129, 0.08) 40%, rgba(16, 185, 129, 0.02) 75%, transparent 100%)"
+            : "radial-gradient(ellipse 90% 85% at 20% 20%, #011910 0%, rgba(1, 25, 16, 0.75) 30%, rgba(1, 25, 16, 0.35) 60%, rgba(1, 25, 16, 0.08) 82%, transparent 100%)"
         }}
       />
 
@@ -84,7 +90,13 @@ export default function Home() {
                 real-time telemetry meets
               </span>
               <span className="flex items-center whitespace-nowrap mt-1 sm:mt-1.5 min-h-[1.25em]">
-                <span className="bg-gradient-to-r from-emerald-400 via-teal-300 to-green-300 bg-clip-text text-transparent drop-shadow-[0_0_24px_rgba(16,185,129,0.35)]">
+                <span
+                  className={`bg-gradient-to-r bg-clip-text text-transparent ${
+                    isLight
+                      ? "from-emerald-600 via-teal-600 to-emerald-500"
+                      : "from-emerald-400 via-teal-300 to-green-300 drop-shadow-[0_0_24px_rgba(16,185,129,0.35)]"
+                  }`}
+                >
                   {displayText || "\u00A0"}
                 </span>
                 <span className="inline-block w-[3px] sm:w-[3.5px] h-[0.85em] bg-emerald-400 ml-2 rounded-full shadow-[0_0_8px_rgba(52,211,153,0.9)] animate-pulse shrink-0" />
@@ -189,6 +201,12 @@ export default function Home() {
 
       {/* ── DEEP INSIGHTS & ZERO BLIND SPOTS FEATURE SHOWCASE SECTION ──────── */}
       <DeepInsightsSection />
+
+      {/* ── AGENT & STACK CONSTELLATION FINAL CTA SECTION ─────────────────── */}
+      <AgentStackCtaSection />
+
+      {/* ── SITE FOOTER ───────────────────────────────────────────────────── */}
+      <Footer />
     </main>
   );
 }

@@ -35,6 +35,7 @@
     "remark-gfm": "^4.0.1",
     "rrweb": "^2.0.1",
     "rrweb-player": "^2.0.1",
+    "simple-icons": "^16.40.0",
     "socket.io-client": "^4.8.3",
     "sonner": "^2.0.7",
     "three": "^0.186.1"

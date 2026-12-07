@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 135" width="100%" height="100%" style="background: transparent; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+  <defs>
+    <filter id="cardShadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#000000" flood-opacity="0.75" />
+    </filter>
+    <linearGradient id="cardGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#181a26" />
+      <stop offset="100%" stop-color="#11131c" />
+    </linearGradient>
+  </defs>
+
+  <g filter="url(#cardShadow)">
+    <!-- Main Card Body -->
+    <rect x="5" y="5" width="290" height="125" rx="14" fill="url(#cardGrad)" stroke="rgba(255, 255, 255, 0.12)" stroke-width="1.2" />
+
+    <!-- Top Header Row -->
+    <g transform="translate(18, 24)">
+      <!-- Amber Alert Icon -->
+      <circle cx="10" cy="10" r="10" fill="rgba(245, 158, 11, 0.18)" stroke="rgba(245, 158, 11, 0.4)" stroke-width="1" />
+      <path d="M10 5 L10 11 M10 13.5 L10 15" stroke="#f59e0b" stroke-width="1.8" stroke-linecap="round" />
+
+      <!-- Title -->
+      <text x="28" y="14" fill="#ffffff" font-size="11.5" font-weight="700" letter-spacing="-0.2px">Latency Rule Triggered</text>
+
+      <!-- Badge Pill -->
+      <rect x="188" y="2" width="76" height="18" rx="9" fill="rgba(239, 68, 68, 0.16)" stroke="rgba(239, 68, 68, 0.45)" stroke-width="1" />
+      <circle cx="197" cy="11" r="3" fill="#ef4444" />
+      <text x="204" y="14" fill="#f87171" font-size="9" font-weight="700" font-family="monospace">EXCEEDED</text>
+    </g>
+
+    <!-- Code / Condition Box -->
+    <rect x="18" y="52" width="264" height="42" rx="8" fill="#0d0f17" stroke="rgba(255, 255, 255, 0.06)" stroke-width="1" />
+    <text x="28" y="68" fill="#a1a1aa" font-size="10.5" font-family="monospace">
+      <tspan fill="#71717a">IF</tspan> p99_latency &gt; <tspan fill="#f59e0b" font-weight="600">500ms</tspan>
+    </text>
+    <text x="28" y="84" fill="#a1a1aa" font-size="10.5" font-family="monospace">
+      <tspan fill="#71717a">THEN</tspan> trigger: <tspan fill="#38bdf8">#devops-alerts</tspan>
+    </text>
+
+    <!-- Footer Stats Row -->
+    <g transform="translate(18, 110)">
+      <text x="0" y="8" fill="#71717a" font-size="10" font-family="monospace">Actual: <tspan fill="#ef4444" font-weight="700">1,546 ms</tspan></text>
+      <text x="160" y="8" fill="#71717a" font-size="10" font-family="monospace">Channel: <tspan fill="#00e599">Slack, SMS</tspan></text>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 135" width="100%" height="100%" style="background: transparent; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+  <defs>
+    <filter id="cardShadowTr" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#000000" flood-opacity="0.75" />
+    </filter>
+    <linearGradient id="cardGradTr" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#181a26" />
+      <stop offset="100%" stop-color="#11131c" />
+    </linearGradient>
+  </defs>
+
+  <g filter="url(#cardShadowTr)">
+    <!-- Main Card Body -->
+    <rect x="5" y="5" width="290" height="125" rx="14" fill="url(#cardGradTr)" stroke="rgba(255, 255, 255, 0.12)" stroke-width="1.2" />
+
+    <!-- Top Header Row -->
+    <g transform="translate(18, 24)">
+      <!-- Amber Diagnostic Icon -->
+      <circle cx="10" cy="10" r="10" fill="rgba(239, 68, 68, 0.16)" stroke="rgba(239, 68, 68, 0.4)" stroke-width="1" />
+      <path d="M7 7 L13 13 M13 7 L7 13" stroke="#ef4444" stroke-width="1.8" stroke-linecap="round" />
+
+      <!-- Title -->
+      <text x="28" y="14" fill="#ffffff" font-size="11.5" font-weight="700" letter-spacing="-0.2px">Automated Traceroute</text>
+
+      <!-- Badge Pill -->
+      <rect x="190" y="2" width="72" height="18" rx="9" fill="rgba(239, 68, 68, 0.16)" stroke="rgba(239, 68, 68, 0.45)" stroke-width="1" />
+      <circle cx="200" cy="11" r="3" fill="#ef4444" />
+      <text x="208" y="14" fill="#f87171" font-size="9" font-weight="700" font-family="monospace">FAIL HOP</text>
+    </g>
+
+    <!-- Traceroute Code Box -->
+    <rect x="18" y="48" width="264" height="66" rx="8" fill="#0d0f17" stroke="rgba(255, 255, 255, 0.06)" stroke-width="1" />
+    <g transform="translate(26, 62)" font-size="9.5" font-family="monospace">
+      <text x="0" y="0" fill="#71717a">1 <tspan fill="#d4d4d8">192.168.1.1</tspan> <tspan fill="#00e599">1.2ms</tspan></text>
+      <text x="0" y="15" fill="#71717a">2 <tspan fill="#d4d4d8">10.0.4.1</tspan> <tspan fill="#00e599">4.5ms</tspan></text>
+      <text x="0" y="30" fill="#71717a">3 <tspan fill="#d4d4d8">172.217.16.206</tspan> <tspan fill="#00e599">14.1ms</tspan></text>
+      <text x="0" y="45" fill="#ef4444" font-weight="600">4 * * * 503 Gateway Timeout</text>
+    </g>
+  </g>
+</svg>

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import 'rrweb-player/dist/style.css';
 import Header from "./components/Header";
+import { ThemeProvider } from "./components/ThemeContext";
 import { Toaster } from 'sonner';
 import { DM_Sans, Outfit, Plus_Jakarta_Sans, Newsreader } from "next/font/google";
 
@@ -51,8 +52,10 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col bg-[#111111] text-white selection:bg-indigo-500 selection:text-white">
-        <Header />
-        {children}
+        <ThemeProvider>
+          <Header />
+          {children}
+        </ThemeProvider>
         <Toaster 
           theme="dark" 
           position="top-right" 

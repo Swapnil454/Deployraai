@@ -1,0 +1,151 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1050 560" width="100%" height="100%" style="background: transparent; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+  <defs>
+    <filter id="roleShadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#000000" flood-opacity="0.65" />
+    </filter>
+
+    <linearGradient id="roleHeaderGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#3b82f6" stop-opacity="0.0" />
+    </linearGradient>
+  </defs>
+
+  <!-- ── TOP RBAC HEADER BANNER ── -->
+  <g transform="translate(60, 30)">
+    <!-- Active Organization Pill -->
+    <rect x="0" y="0" width="410" height="42" rx="21" fill="#161822" stroke="rgba(255,255,255,0.08)" stroke-width="1" />
+    <circle cx="22" cy="21" r="5" fill="#00e599" />
+    <circle cx="22" cy="21" r="10" fill="#00e599" opacity="0.25" />
+    <text x="42" y="25" fill="#ffffff" font-size="13.5" font-weight="700" letter-spacing="-0.2px">Deployra Enterprise • RBAC Matrix</text>
+    <rect x="315" y="10" width="80" height="22" rx="11" fill="rgba(0, 229, 153, 0.15)" stroke="rgba(0, 229, 153, 0.4)" stroke-width="1" />
+    <text x="355" y="25" fill="#00e599" font-size="10" font-weight="700" font-family="monospace" text-anchor="middle">ENFORCED</text>
+
+    <!-- Stats Chips -->
+    <g transform="translate(430, 3)">
+      <!-- Team Count -->
+      <rect x="0" y="0" width="150" height="36" rx="8" fill="#161822" stroke="rgba(255,255,255,0.06)" stroke-width="1" />
+      <text x="14" y="22" fill="#a1a1aa" font-size="11">Active users:</text>
+      <text x="88" y="22" fill="#ffffff" font-size="12.5" font-weight="700" font-family="monospace">18 members</text>
+
+      <!-- Roles Configured -->
+      <rect x="165" y="0" width="145" height="36" rx="8" fill="#161822" stroke="rgba(255,255,255,0.06)" stroke-width="1" />
+      <text x="179" y="22" fill="#a1a1aa" font-size="11">Custom roles:</text>
+      <text x="264" y="22" fill="#38bdf8" font-size="12.5" font-weight="700" font-family="monospace">4 tiers</text>
+
+      <!-- Security Compliance -->
+      <rect x="325" y="0" width="165" height="36" rx="8" fill="#121d1b" stroke="rgba(0,229,153,0.3)" stroke-width="1" />
+      <text x="339" y="22" fill="#a1a1aa" font-size="11">SAML 2.0:</text>
+      <text x="402" y="22" fill="#00e599" font-size="12.5" font-weight="700" font-family="monospace">Okta Sync</text>
+    </g>
+  </g>
+
+  <!-- ── MAIN TEAM MEMBERS & PERMISSION TABLE ── -->
+  <g transform="translate(60, 110)">
+    <!-- Container Box -->
+    <rect x="0" y="0" width="930" height="390" rx="16" fill="#141620" fill-opacity="0.5" stroke="rgba(255,255,255,0.06)" stroke-width="1" />
+
+    <!-- Table Header Row -->
+    <g transform="translate(25, 20)">
+      <text x="0" y="16" fill="#71717a" font-size="11" font-weight="600" text-transform="uppercase" letter-spacing="0.5px">MEMBER</text>
+      <text x="250" y="16" fill="#71717a" font-size="11" font-weight="600" text-transform="uppercase" letter-spacing="0.5px">ROLE</text>
+      <text x="430" y="16" fill="#71717a" font-size="11" font-weight="600" text-transform="uppercase" letter-spacing="0.5px">GRANULAR PERMISSIONS</text>
+      <text x="760" y="16" fill="#71717a" font-size="11" font-weight="600" text-transform="uppercase" letter-spacing="0.5px">2FA AUTH</text>
+      <line x1="0" y1="28" x2="880" y2="28" stroke="rgba(255,255,255,0.06)" stroke-width="1" />
+    </g>
+
+    <!-- ROW 1: Owner / Admin -->
+    <g transform="translate(25, 68)">
+      <rect x="0" y="0" width="880" height="58" rx="8" fill="#10121b" stroke="rgba(255,255,255,0.04)" stroke-width="1" />
+      <!-- Avatar -->
+      <circle cx="28" cy="29" r="16" fill="#1e293b" stroke="rgba(255,255,255,0.1)" stroke-width="1.5" />
+      <text x="28" y="34" fill="#38bdf8" font-size="11" font-weight="700" text-anchor="middle">SC</text>
+      <text x="56" y="24" fill="#ffffff" font-size="12.5" font-weight="600">Sarah Connor</text>
+      <text x="56" y="40" fill="#71717a" font-size="10.5" font-family="monospace">sarah@deployra.com</text>
+
+      <!-- Role Badge -->
+      <rect x="250" y="18" width="115" height="24" rx="6" fill="rgba(168, 85, 247, 0.16)" stroke="rgba(168, 85, 247, 0.4)" stroke-width="1" />
+      <text x="307" y="34" fill="#c084fc" font-size="10.5" font-weight="700" text-anchor="middle">Organization Owner</text>
+
+      <!-- Permissions -->
+      <text x="430" y="34" fill="#d4d4d8" font-size="11.5">Full Admin Access <tspan fill="#71717a">(Monitors, Billing, API Keys, RBAC)</tspan></text>
+
+      <!-- 2FA -->
+      <rect x="760" y="18" width="85" height="24" rx="6" fill="rgba(0, 229, 153, 0.12)" stroke="rgba(0, 229, 153, 0.3)" stroke-width="1" />
+      <circle cx="774" cy="30" r="3" fill="#00e599" />
+      <text x="806" y="34" fill="#00e599" font-size="10" font-weight="600" text-anchor="middle">Enforced</text>
+    </g>
+
+    <!-- ROW 2: Lead SRE -->
+    <g transform="translate(25, 134)">
+      <rect x="0" y="0" width="880" height="58" rx="8" fill="#10121b" stroke="rgba(255,255,255,0.04)" stroke-width="1" />
+      <!-- Avatar -->
+      <circle cx="28" cy="29" r="16" fill="#064e3b" stroke="rgba(255,255,255,0.1)" stroke-width="1.5" />
+      <text x="28" y="34" fill="#34d399" font-size="11" font-weight="700" text-anchor="middle">AR</text>
+      <text x="56" y="24" fill="#ffffff" font-size="12.5" font-weight="600">Alex Rivera</text>
+      <text x="56" y="40" fill="#71717a" font-size="10.5" font-family="monospace">alex.r@deployra.com</text>
+
+      <!-- Role Badge -->
+      <rect x="250" y="18" width="95" height="24" rx="6" fill="rgba(0, 229, 153, 0.14)" stroke="rgba(0, 229, 153, 0.4)" stroke-width="1" />
+      <text x="297" y="34" fill="#00e599" font-size="10.5" font-weight="700" text-anchor="middle">Site Reliability</text>
+
+      <!-- Permissions -->
+      <text x="430" y="34" fill="#d4d4d8" font-size="11.5">Monitors (Edit) • Incidents (Manage) • Status Pages (Write)</text>
+
+      <!-- 2FA -->
+      <rect x="760" y="18" width="85" height="24" rx="6" fill="rgba(0, 229, 153, 0.12)" stroke="rgba(0, 229, 153, 0.3)" stroke-width="1" />
+      <circle cx="774" cy="30" r="3" fill="#00e599" />
+      <text x="806" y="34" fill="#00e599" font-size="10" font-weight="600" text-anchor="middle">Enforced</text>
+    </g>
+
+    <!-- ROW 3: Developer -->
+    <g transform="translate(25, 200)">
+      <rect x="0" y="0" width="880" height="58" rx="8" fill="#10121b" stroke="rgba(255,255,255,0.04)" stroke-width="1" />
+      <!-- Avatar -->
+      <circle cx="28" cy="29" r="16" fill="#1e1b4b" stroke="rgba(255,255,255,0.1)" stroke-width="1.5" />
+      <text x="28" y="34" fill="#818cf8" font-size="11" font-weight="700" text-anchor="middle">ML</text>
+      <text x="56" y="24" fill="#ffffff" font-size="12.5" font-weight="600">Maya Lin</text>
+      <text x="56" y="40" fill="#71717a" font-size="10.5" font-family="monospace">maya@deployra.com</text>
+
+      <!-- Role Badge -->
+      <rect x="250" y="18" width="80" height="24" rx="6" fill="rgba(59, 130, 246, 0.16)" stroke="rgba(59, 130, 246, 0.4)" stroke-width="1" />
+      <text x="290" y="34" fill="#60a5fa" font-size="10.5" font-weight="700" text-anchor="middle">Developer</text>
+
+      <!-- Permissions -->
+      <text x="430" y="34" fill="#d4d4d8" font-size="11.5">Monitors (View) • Logs &amp; Traces (Inspect) • Alerts (Receive)</text>
+
+      <!-- 2FA -->
+      <rect x="760" y="18" width="85" height="24" rx="6" fill="rgba(0, 229, 153, 0.12)" stroke="rgba(0, 229, 153, 0.3)" stroke-width="1" />
+      <circle cx="774" cy="30" r="3" fill="#00e599" />
+      <text x="806" y="34" fill="#00e599" font-size="10" font-weight="600" text-anchor="middle">Enforced</text>
+    </g>
+
+    <!-- ROW 4: External Auditor (Read-Only) -->
+    <g transform="translate(25, 266)">
+      <rect x="0" y="0" width="880" height="58" rx="8" fill="#10121b" stroke="rgba(255,255,255,0.04)" stroke-width="1" />
+      <!-- Avatar -->
+      <circle cx="28" cy="29" r="16" fill="#27272a" stroke="rgba(255,255,255,0.1)" stroke-width="1.5" />
+      <text x="28" y="34" fill="#a1a1aa" font-size="11" font-weight="700" text-anchor="middle">EA</text>
+      <text x="56" y="24" fill="#ffffff" font-size="12.5" font-weight="600">Compliance Officer</text>
+      <text x="56" y="40" fill="#71717a" font-size="10.5" font-family="monospace">audit@firm.com</text>
+
+      <!-- Role Badge -->
+      <rect x="250" y="18" width="105" height="24" rx="6" fill="rgba(113, 113, 122, 0.16)" stroke="rgba(113, 113, 122, 0.4)" stroke-width="1" />
+      <text x="302" y="34" fill="#a1a1aa" font-size="10.5" font-weight="700" text-anchor="middle">Viewer (Auditor)</text>
+
+      <!-- Permissions -->
+      <text x="430" y="34" fill="#a1a1aa" font-size="11.5">SLO &amp; Uptime Reports (Read-Only) • Export Certifications</text>
+
+      <!-- 2FA -->
+      <rect x="760" y="18" width="85" height="24" rx="6" fill="rgba(0, 229, 153, 0.12)" stroke="rgba(0, 229, 153, 0.3)" stroke-width="1" />
+      <circle cx="774" cy="30" r="3" fill="#00e599" />
+      <text x="806" y="34" fill="#00e599" font-size="10" font-weight="600" text-anchor="middle">Enforced</text>
+    </g>
+
+    <!-- Bottom Footer Row -->
+    <g transform="translate(25, 345)">
+      <circle cx="8" cy="14" r="3" fill="#00e599" />
+      <text x="18" y="18" fill="#71717a" font-size="11">Audit Log: <tspan fill="#ffffff">All role changes &amp; permission overrides logged to immutable security trail</tspan></text>
+      <text x="880" y="18" fill="#71717a" font-size="11" font-family="monospace" text-anchor="end">SCIM v2 Active</text>
+    </g>
+  </g>
+</svg>

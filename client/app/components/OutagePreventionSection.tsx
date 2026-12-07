@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import { useTheme } from "./ThemeContext";
 import {
   Globe,
   Key,
@@ -34,7 +35,7 @@ const MONITOR_TYPES: MonitorType[] = [
 const TARGET_Y_PERCENTS = [5.0, 17.86, 30.71, 43.57, 56.43, 69.29, 82.14, 95.0];
 
 // High-performance canvas component rendering a circular stardust ring that scales with its container
-function BroadMicroDotRing({ size: defaultSize = 316 }: { size?: number }) {
+function BroadMicroDotRing({ size: defaultSize = 316, isLight = false }: { size?: number; isLight?: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [size, setSize] = useState(defaultSize);
 
@@ -85,13 +86,21 @@ function BroadMicroDotRing({ size: defaultSize = 316 }: { size?: number }) {
       colorBase: string;
     }
 
-    const colorBases = [
-      "0, 255, 110",
-      "16, 235, 130",
-      "0, 240, 95",
-      "52, 250, 160",
-      "0, 255, 150",
-    ];
+    const colorBases = isLight
+      ? [
+          "5, 150, 105",
+          "16, 185, 129",
+          "4, 120, 87",
+          "13, 148, 136",
+          "16, 165, 115",
+        ]
+      : [
+          "0, 255, 110",
+          "16, 235, 130",
+          "0, 240, 95",
+          "52, 250, 160",
+          "0, 255, 150",
+        ];
 
     const dots: MicroDot[] = [];
 
@@ -150,7 +159,7 @@ function BroadMicroDotRing({ size: defaultSize = 316 }: { size?: number }) {
     return () => {
       cancelAnimationFrame(animId);
     };
-  }, [size]);
+  }, [size, isLight]);
 
   return (
     <canvas
@@ -162,6 +171,7 @@ function BroadMicroDotRing({ size: defaultSize = 316 }: { size?: number }) {
 }
 
 export default function OutagePreventionSection() {
+  const { isLight } = useTheme();
   const [activeId, setActiveId] = useState<string | null>(null);
   const [isVisible, setIsVisible] = useState(false);
   const sectionRef = useRef<HTMLElement | null>(null);
@@ -227,7 +237,7 @@ export default function OutagePreventionSection() {
             }}
           >
             {/* Pure Circular Dot Ring with Ununiform Outer & Inner Edges */}
-            <BroadMicroDotRing size={316} />
+            <BroadMicroDotRing size={316} isLight={isLight} />
 
             {/* Glossy 3D Iridescent Alabaster Pearl Sphere */}
             <div
@@ -235,8 +245,9 @@ export default function OutagePreventionSection() {
               style={{
                 background:
                   "radial-gradient(circle at 35% 26%, #ffffff 0%, #fafffd 28%, #eef5f2 50%, #d8e2de 72%, #b4c2bc 88%, #8d9c96 100%)",
-                boxShadow:
-                  "inset -9px -11px 24px rgba(15, 30, 24, 0.28), inset 0 0 20px rgba(255, 255, 255, 0.95), inset 3px 4px 10px rgba(255, 255, 255, 1), 0 16px 36px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.45)",
+                boxShadow: isLight
+                  ? "inset -9px -11px 24px rgba(15, 30, 24, 0.20), inset 0 0 20px rgba(255, 255, 255, 0.95), inset 3px 4px 10px rgba(255, 255, 255, 1), 0 14px 32px rgba(15, 23, 42, 0.18), 0 0 0 1px rgba(15, 23, 42, 0.12)"
+                  : "inset -9px -11px 24px rgba(15, 30, 24, 0.28), inset 0 0 20px rgba(255, 255, 255, 0.95), inset 3px 4px 10px rgba(255, 255, 255, 1), 0 16px 36px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.45)",
               }}
               onClick={() => {
                 const nextIdx = activeIndex === -1 ? 0 : (activeIndex + 1) % MONITOR_TYPES.length;
@@ -296,7 +307,15 @@ export default function OutagePreventionSection() {
                     d={pathData}
                     fill="none"
                     pathLength={100}
-                    stroke={isActive ? "rgba(255, 255, 255, 0.45)" : "rgba(255, 255, 255, 0.08)"}
+                    stroke={
+                      isLight
+                        ? isActive
+                          ? "rgba(15, 23, 42, 0.55)"
+                          : "rgba(15, 23, 42, 0.14)"
+                        : isActive
+                          ? "rgba(255, 255, 255, 0.45)"
+                          : "rgba(255, 255, 255, 0.08)"
+                    }
                     strokeWidth={isActive ? 0.7 : 0.35}
                     style={{
                       strokeDasharray: 100,
@@ -331,30 +350,44 @@ export default function OutagePreventionSection() {
                   }}
                   className="group relative flex items-center gap-3 sm:gap-3.5 xl:gap-4 px-1 py-1.5 md:py-0 md:h-[36px] lg:h-[38px] xl:h-[40px] cursor-pointer select-none bg-transparent border-none"
                 >
-                  {/* Clean White Indicator Node */}
+                  {/* Clean White/Dark Indicator Node */}
                   <div
                     className={`w-2 h-2 rounded-full shrink-0 transition-all duration-200 ${
-                      isActive
-                        ? "bg-white shadow-[0_0_8px_rgba(255,255,255,1)] scale-125"
-                        : "bg-white/40 group-hover:bg-white scale-100"
+                      isLight
+                        ? isActive
+                          ? "bg-emerald-600 shadow-[0_0_8px_rgba(5,150,105,0.6)] scale-125"
+                          : "bg-zinc-400 group-hover:bg-zinc-800 scale-100"
+                        : isActive
+                          ? "bg-white shadow-[0_0_8px_rgba(255,255,255,1)] scale-125"
+                          : "bg-white/40 group-hover:bg-white scale-100"
                     }`}
                   />
 
                   {/* Icon */}
                   <div
                     className={`w-[17px] h-[17px] sm:w-[18px] sm:h-[18px] xl:w-[20px] xl:h-[20px] flex items-center justify-center shrink-0 transition-all duration-200 ${
-                      isActive ? "text-white scale-105" : "text-white/65 group-hover:text-white"
+                      isLight
+                        ? isActive
+                          ? "text-zinc-950 scale-105"
+                          : "text-zinc-600 group-hover:text-zinc-950"
+                        : isActive
+                          ? "text-white scale-105"
+                          : "text-white/65 group-hover:text-white"
                     }`}
                   >
                     <IconComponent className="w-[17px] h-[17px] sm:w-[18px] sm:h-[18px] xl:w-[20px] xl:h-[20px]" />
                   </div>
 
-                  {/* Monitor Name (Noticeably Crisp, High Contrast White Typography) */}
+                  {/* Monitor Name (Noticeably Crisp, High Contrast Typography) */}
                   <span
                     className={`text-[15px] sm:text-[15.5px] lg:text-[16.5px] xl:text-[18px] 2xl:text-[18.5px] tracking-tight transition-all duration-200 leading-none whitespace-nowrap ${
-                      isActive
-                        ? "text-white font-bold"
-                        : "text-white/85 group-hover:text-white font-medium"
+                      isLight
+                        ? isActive
+                          ? "text-zinc-950 font-bold"
+                          : "text-zinc-700 group-hover:text-zinc-950 font-medium"
+                        : isActive
+                          ? "text-white font-bold"
+                          : "text-white/85 group-hover:text-white font-medium"
                     }`}
                   >
                     {node.name}

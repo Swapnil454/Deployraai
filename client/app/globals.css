@@ -1,6 +1,8 @@
 @import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&display=swap');
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
   --background: #ffffff;
   --foreground: #171717;
@@ -72,3 +74,277 @@ body {
 .animate-slide-down {
   animation: slideDown 0.2s ease-out forwards;
 }
+
+/* ═════════════════════════════════════════════════════════════════════════════
+   HOMEPAGE WHITE / LIGHT THEME (Activated ONLY when html[data-theme="light"])
+   Dark mode remains 100% untouched by default.
+   ═════════════════════════════════════════════════════════════════════════════ */
+
+html[data-theme="light"] body {
+  background: #ffffff;
+  color: #0f172a;
+}
+
+/* ── Main Page & Section Backgrounds ── */
+html[data-theme="light"] .home-theme-root,
+html[data-theme="light"] .home-theme-root .bg-\[\#111111\] {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
+html[data-theme="light"] .home-theme-root .bg-\[\#0b0b0d\] {
+  background-color: #f8fafc;
+}
+
+/* Top announcement banner */
+html[data-theme="light"] .home-theme-root .bg-\[\#011910\] {
+  background-color: #ecfdf5;
+  color: #065f46;
+  border-bottom: 1px solid #d1fae5;
+}
+
+html[data-theme="light"] .home-theme-root .bg-\[\#011910\] a {
+  color: #047857;
+}
+
+/* Remove background square grid lines in light mode */
+html[data-theme="light"] .home-theme-root [class*="bg-[linear-gradient(to_right,#1f1f2820"] {
+  background-image: none;
+  display: none;
+}
+
+/* ── Primary Card / Floating Surface Containers -> Crisp White + Soft Elevation ── */
+html[data-theme="light"] .home-theme-root .bg-\[\#14161f\],
+html[data-theme="light"] .home-theme-root .bg-\[\#141620\],
+html[data-theme="light"] .home-theme-root .bg-\[\#141620\]\/50,
+html[data-theme="light"] .home-theme-root .bg-\[\#14171f\],
+html[data-theme="light"] .home-theme-root .bg-\[\#141722\]\/95,
+html[data-theme="light"] .home-theme-root .bg-\[\#15171f\],
+html[data-theme="light"] .home-theme-root .bg-\[\#151720\],
+html[data-theme="light"] .home-theme-root .bg-\[\#161616\]\/80,
+html[data-theme="light"] .home-theme-root .bg-\[\#161822\],
+html[data-theme="light"] .home-theme-root .bg-\[\#181a20\],
+html[data-theme="light"] .home-theme-root .bg-\[\#181a20\]\/80,
+html[data-theme="light"] .home-theme-root .bg-\[\#181a24\],
+html[data-theme="light"] .home-theme-root .bg-\[\#13141f\]\/98,
+html[data-theme="light"] .home-theme-root .bg-\[\#13151f\],
+html[data-theme="light"] .home-theme-root .bg-\[\#13151f\]\/90,
+html[data-theme="light"] .home-theme-root .bg-\[\#131520\],
+html[data-theme="light"] .home-theme-root .bg-\[\#131520\]\/90,
+html[data-theme="light"] .home-theme-root .bg-\[\#12141a\],
+html[data-theme="light"] .home-theme-root .bg-\[\#12141c\]\/95,
+html[data-theme="light"] .home-theme-root .bg-\[\#12141e\]\/95,
+html[data-theme="light"] .home-theme-root .bg-\[\#111216\],
+html[data-theme="light"] .home-theme-root .bg-\[\#11131a\]\/95,
+html[data-theme="light"] .home-theme-root .bg-\[\#111420\]\/95,
+html[data-theme="light"] .home-theme-root .bg-\[\#0c1017\],
+html[data-theme="light"] .home-theme-root .bg-zinc-950,
+html[data-theme="light"] .home-theme-root .bg-zinc-950\/40 {
+  background-color: #ffffff;
+  box-shadow: 0 10px 30px -12px rgba(15, 23, 42, 0.10);
+}
+
+/* ── Nested Inset / Code / Sidebar / Log Containers -> Soft Cool Gray ── */
+html[data-theme="light"] .home-theme-root .bg-\[\#0d0f17\],
+html[data-theme="light"] .home-theme-root .bg-\[\#0d1017\],
+html[data-theme="light"] .home-theme-root .bg-\[\#0d1017\]\/90,
+html[data-theme="light"] .home-theme-root .bg-\[\#0e1017\],
+html[data-theme="light"] .home-theme-root .bg-\[\#0e1017\]\/90,
+html[data-theme="light"] .home-theme-root .bg-\[\#0e111a\],
+html[data-theme="light"] .home-theme-root .bg-\[\#0e111a\]\/90,
+html[data-theme="light"] .home-theme-root .bg-\[\#0e111a\]\/95,
+html[data-theme="light"] .home-theme-root .bg-\[\#0e1219\],
+html[data-theme="light"] .home-theme-root .bg-\[\#0e121a\]\/95,
+html[data-theme="light"] .home-theme-root .bg-\[\#0c0d14\],
+html[data-theme="light"] .home-theme-root .bg-\[\#0b0c10\],
+html[data-theme="light"] .home-theme-root .bg-\[\#0b0e17\]\/95,
+html[data-theme="light"] .home-theme-root .bg-\[\#0a0b0e\]\/95,
+html[data-theme="light"] .home-theme-root .bg-\[\#0a0c12\],
+html[data-theme="light"] .home-theme-root .bg-\[\#0a0c13\],
+html[data-theme="light"] .home-theme-root .bg-\[\#0a0d14\]\/90,
+html[data-theme="light"] .home-theme-root .bg-\[\#090a10\],
+html[data-theme="light"] .home-theme-root .bg-\[\#090b10\],
+html[data-theme="light"] .home-theme-root .bg-\[\#08090e\],
+html[data-theme="light"] .home-theme-root .bg-\[\#07080d\],
+html[data-theme="light"] .home-theme-root .bg-\[\#07090e\],
+html[data-theme="light"] .home-theme-root .bg-\[\#050505\],
+html[data-theme="light"] .home-theme-root .bg-\[\#050608\],
+html[data-theme="light"] .home-theme-root .bg-\[\#05060a\],
+html[data-theme="light"] .home-theme-root .bg-\[\#10121a\],
+html[data-theme="light"] .home-theme-root .bg-zinc-900\/60,
+html[data-theme="light"] .home-theme-root .bg-black\/40,
+html[data-theme="light"] .home-theme-root .bg-black\/50,
+html[data-theme="light"] .home-theme-root .bg-black\/60,
+html[data-theme="light"] .home-theme-root .bg-black\/70 {
+  background-color: #f4f6f9;
+}
+
+/* ── Pills, Chips, Badges & Subtle Controls ── */
+html[data-theme="light"] .home-theme-root .bg-\[\#1e2028\],
+html[data-theme="light"] .home-theme-root .bg-\[\#1f222a\],
+html[data-theme="light"] .home-theme-root .bg-\[\#272b35\],
+html[data-theme="light"] .home-theme-root .bg-\[\#303541\],
+html[data-theme="light"] .home-theme-root .bg-zinc-800,
+html[data-theme="light"] .home-theme-root .bg-zinc-700,
+html[data-theme="light"] .home-theme-root .bg-white\/\[0\.05\],
+html[data-theme="light"] .home-theme-root .bg-white\/\[0\.06\],
+html[data-theme="light"] .home-theme-root .bg-white\/\[0\.08\] {
+  background-color: #eaeef4;
+}
+
+/* ── Semantic Dark Tinted Surfaces -> Crisp Light Pastel Surfaces ── */
+html[data-theme="light"] .home-theme-root .bg-\[\#0a1610\]\/95,
+html[data-theme="light"] .home-theme-root .bg-\[\#0a1f18\],
+html[data-theme="light"] .home-theme-root .bg-\[\#0b1b13\]\/95,
+html[data-theme="light"] .home-theme-root .bg-\[\#0c2e22\]\/90,
+html[data-theme="light"] .home-theme-root .bg-\[\#0e1816\] {
+  background-color: #ecfdf5;
+}
+
+html[data-theme="light"] .home-theme-root .bg-\[\#132232\],
+html[data-theme="light"] .home-theme-root .bg-\[\#15222c\],
+html[data-theme="light"] .home-theme-root .bg-\[\#1e2634\],
+html[data-theme="light"] .home-theme-root .bg-\[\#202936\] {
+  background-color: #eff6ff;
+}
+
+html[data-theme="light"] .home-theme-root .bg-\[\#14120e\],
+html[data-theme="light"] .home-theme-root .bg-\[\#14120e\]\/95,
+html[data-theme="light"] .home-theme-root .bg-\[\#181512\] {
+  background-color: #fffbeb;
+}
+
+html[data-theme="light"] .home-theme-root .bg-\[\#1c0e10\]\/90,
+html[data-theme="light"] .home-theme-root .bg-\[\#3b1219\]\/70 {
+  background-color: #fef2f2;
+}
+
+html[data-theme="light"] .home-theme-root .bg-\[\#13111c\],
+html[data-theme="light"] .home-theme-root .bg-\[\#141224\],
+html[data-theme="light"] .home-theme-root .bg-\[\#2b1a47\] {
+  background-color: #f5f3ff;
+}
+
+/* ── Typography Hierarchy ── */
+html[data-theme="light"] .home-theme-root .text-white,
+html[data-theme="light"] .home-theme-root .text-white\/95,
+html[data-theme="light"] .home-theme-root .text-white\/90,
+html[data-theme="light"] .home-theme-root .text-white\/85,
+html[data-theme="light"] .home-theme-root .text-zinc-100,
+html[data-theme="light"] .home-theme-root .text-zinc-200 {
+  color: #0f172a;
+}
+
+html[data-theme="light"] .home-theme-root .text-white\/65,
+html[data-theme="light"] .home-theme-root .text-zinc-300 {
+  color: #334155;
+}
+
+html[data-theme="light"] .home-theme-root .text-zinc-400,
+html[data-theme="light"] .home-theme-root .text-zinc-400\/90 {
+  color: #52525b;
+}
+
+html[data-theme="light"] .home-theme-root .text-zinc-500 {
+  color: #64748b;
+}
+
+html[data-theme="light"] .home-theme-root .text-zinc-600 {
+  color: #475569;
+}
+
+/* Readable Emerald & Cyan Accents on White */
+html[data-theme="light"] .home-theme-root .text-\[\#00e599\],
+html[data-theme="light"] .home-theme-root .text-emerald-400,
+html[data-theme="light"] .home-theme-root .text-emerald-300 {
+  color: #059669;
+}
+
+html[data-theme="light"] .home-theme-root .text-cyan-300 {
+  color: #0284c7;
+}
+
+html[data-theme="light"] .home-theme-root .text-amber-300 {
+  color: #d97706;
+}
+
+/* Preserve white text inside solid colored CTA / status badges */
+html[data-theme="light"] .home-theme-root .bg-emerald-600,
+html[data-theme="light"] .home-theme-root .bg-blue-600,
+html[data-theme="light"] .home-theme-root .bg-indigo-600,
+html[data-theme="light"] .home-theme-root .bg-red-500,
+html[data-theme="light"] .home-theme-root .bg-red-600,
+html[data-theme="light"] .home-theme-root .bg-\[\#2563eb\],
+html[data-theme="light"] .home-theme-root .bg-\[\#5865F2\],
+html[data-theme="light"] .home-theme-root .bg-\[\#3b82f6\],
+html[data-theme="light"] .home-theme-root .bg-emerald-600 .text-white,
+html[data-theme="light"] .home-theme-root .bg-blue-600 .text-white,
+html[data-theme="light"] .home-theme-root .bg-indigo-600 .text-white,
+html[data-theme="light"] .home-theme-root .bg-red-500 .text-white,
+html[data-theme="light"] .home-theme-root .bg-red-600 .text-white,
+html[data-theme="light"] .home-theme-root .bg-\[\#2563eb\] .text-white,
+html[data-theme="light"] .home-theme-root .bg-\[\#5865F2\] .text-white {
+  color: #ffffff;
+}
+
+/* Primary White CTAs & Header CTA invert cleanly to dark ink buttons in Light Mode */
+html[data-theme="light"] .home-theme-root a.bg-white.text-black,
+html[data-theme="light"] .home-theme-root button.bg-white.text-black {
+  background-color: #0f172a;
+  color: #ffffff;
+}
+
+html[data-theme="light"] .home-theme-root a.bg-white.text-black:hover,
+html[data-theme="light"] .home-theme-root button.bg-white.text-black:hover {
+  background-color: #1e293b;
+}
+
+html[data-theme="light"] .home-theme-root a.bg-white.text-black .text-zinc-600,
+html[data-theme="light"] .home-theme-root button.bg-white.text-black .text-zinc-600 {
+  color: #cbd5e1;
+}
+
+/* ── Borders & Hairline Dividers ── */
+html[data-theme="light"] .home-theme-root [class*="border-white/"],
+html[data-theme="light"] .home-theme-root .border-zinc-700,
+html[data-theme="light"] .home-theme-root .border-zinc-700\/60,
+html[data-theme="light"] .home-theme-root .border-zinc-700\/80,
+html[data-theme="light"] .home-theme-root .border-zinc-700\/90,
+html[data-theme="light"] .home-theme-root .border-zinc-800,
+html[data-theme="light"] .home-theme-root .border-zinc-800\/40,
+html[data-theme="light"] .home-theme-root .border-zinc-800\/60,
+html[data-theme="light"] .home-theme-root .border-zinc-800\/70,
+html[data-theme="light"] .home-theme-root .border-zinc-800\/80,
+html[data-theme="light"] .home-theme-root .border-\[\#262933\],
+html[data-theme="light"] .home-theme-root .border-\[\#2d323e\] {
+  border-color: rgba(15, 23, 42, 0.11);
+}
+
+html[data-theme="light"] .home-theme-root .border-zinc-600,
+html[data-theme="light"] .home-theme-root .border-zinc-600\/80,
+html[data-theme="light"] .home-theme-root .border-zinc-500 {
+  border-color: rgba(15, 23, 42, 0.2);
+}
+
+html[data-theme="light"] .home-theme-root .divide-white\/\[0\.1\] > :not(:first-child) {
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+/* AutoFix SVG PCB Capsule interiors in Light Mode */
+html[data-theme="light"] .home-theme-root svg rect[fill="#091b24"],
+html[data-theme="light"] .home-theme-root svg rect[fill="#071722"],
+html[data-theme="light"] .home-theme-root svg rect[fill="#08181d"],
+html[data-theme="light"] .home-theme-root svg rect[fill="#041410"],
+html[data-theme="light"] .home-theme-root svg circle[fill="#091b24"] {
+  fill: #ecfdf5;
+}
+
+/* Light theme text inputs */
+html[data-theme="light"] .home-theme-root input {
+  color: #0f172a;
+}
+
+html[data-theme="light"] .home-theme-root input::placeholder {
+  color: #94a3b8;
+}
+

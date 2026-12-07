@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
+import DeployraLogo from "./DeployraLogo";
 
 export default function Header() {
   const [user, setUser] = useState<any>(null);
@@ -64,7 +65,7 @@ export default function Header() {
   ];
 
   return (
-    <>
+    <div className="home-theme-root">
       {/* ── Top Announcement Banner (Scrolls away with page naturally) ─── */}
       <div className="w-full bg-[#011910] py-2 sm:py-2.5 px-4 text-center text-[13px] text-white/95 tracking-normal select-none relative z-40">
         <span>Migrating production infrastructure? Get up to $10K in migration credits. </span>
@@ -86,12 +87,7 @@ export default function Header() {
             href="/"
             className="flex items-center py-2 transition-opacity hover:opacity-90 flex-shrink-0"
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="https://res.cloudinary.com/djhuduvrr/image/upload/v1787775599/deployraai_logo_lgkg7l.png"
-              alt="Deployra"
-              className="h-8.5 sm:h-9 md:h-9.5 w-auto object-contain brightness-105"
-            />
+            <DeployraLogo size="md" />
           </Link>
 
           {/* Desktop Nav Links */}
@@ -200,6 +196,6 @@ export default function Header() {
         </div>
       )}
     </header>
-    </>
+    </div>
   );
 }

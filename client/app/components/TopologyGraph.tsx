@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useMemo, useRef } from "react";
+import { useTheme } from "./ThemeContext";
 import {
   Cpu,
   Database,
@@ -78,7 +79,7 @@ const NODES: NodeItem[] = [
   },
   {
     id: "go-probe-top",
-    name: "go-uptime-probe-engine",
+    name: "uptime-probe-engine",
     x: 414,
     y: 101,
     r: 30,
@@ -86,7 +87,7 @@ const NODES: NodeItem[] = [
     imageSrc: "/images/golang_uptime_engine.webp",
     iconSize: 58,
     labelPosition: "right",
-    lines: ["go-uptime-", "probe-engine"],
+    lines: ["uptime-", "probe-engine"],
     labelOffset: { x: 38, y: -4 },
   },
   {
@@ -106,7 +107,7 @@ const NODES: NodeItem[] = [
   },
   {
     id: "log-analyzer",
-    name: "log-analyzer-llm",
+    name: "ai-log-analyzer",
     x: 196,
     y: 210,
     r: 28,
@@ -114,12 +115,12 @@ const NODES: NodeItem[] = [
     imageSrc: "/images/analyse_llm.webp",
     iconSize: 40,
     labelPosition: "bottom",
-    lines: ["log-analyzer-", "llm"],
+    lines: ["ai-log-", "analyzer"],
     labelOffset: { x: 0, y: 38 },
   },
   {
     id: "ssl-cron",
-    name: "ssl-expiry-cron",
+    name: "cert-renewal-cron",
     x: 174,
     y: 304,
     r: 25,
@@ -127,14 +128,14 @@ const NODES: NodeItem[] = [
     imageSrc: "/images/ssl_expiry_cron.webp",
     iconSize: 85,
     labelPosition: "bottom",
-    lines: ["ssl-expiry-", "cron"],
+    lines: ["cert-renewal-", "cron"],
     labelOffset: { x: 0, y: 35 },
   },
 
   // ─── TIER 2: Core Compute Trunks & Pipeline Satellites ───────────────────
   {
     id: "app-backend",
-    name: "app-backend-go",
+    name: "backend-service",
     x: 569,
     y: 497,
     r: 52,
@@ -142,13 +143,13 @@ const NODES: NodeItem[] = [
     icon: Cpu,
     iconSize: 40,
     labelPosition: "inside",
-    lines: ["app-backend-go"],
+    lines: ["backend-service"],
     labelOffset: { x: 0, y: 26 },
-    metrics: { Runtime: "Go 1.22", Concurrency: "100k goroutines", Throughput: "94.2 MB/s" },
+    metrics: { Runtime: "Multi-Runtime", Concurrency: "100k workers", Throughput: "94.2 MB/s" },
   },
   {
     id: "app-frontend-large",
-    name: "app-frontend-nextjs",
+    name: "frontend-web-app",
     x: 267,
     y: 637,
     r: 54,
@@ -156,13 +157,13 @@ const NODES: NodeItem[] = [
     imageSrc: "/images/frontend_icon.webp",
     iconSize: 76,
     labelPosition: "inside",
-    lines: ["app-frontend-nextjs"],
+    lines: ["frontend-web-app"],
     labelOffset: { x: 0, y: 26 },
-    metrics: { Framework: "Next.js 14 SSR", Edge: "V8 Isolated Runtime", TTFB: "18ms" },
+    metrics: { Rendering: "SSR & Edge Static", Edge: "Isolated Workers", TTFB: "18ms" },
   },
   {
     id: "express-gw",
-    name: "express-api-gateway-5000",
+    name: "api-gateway-proxy",
     x: 726,
     y: 362,
     r: 33,
@@ -170,7 +171,7 @@ const NODES: NodeItem[] = [
     imageSrc: "/images/express_gateway.webp",
     iconSize: 128,
     labelPosition: "right",
-    lines: ["express-api-", "gateway-5000"],
+    lines: ["api-gateway-", "proxy"],
     labelOffset: { x: 40, y: -4 },
   },
   {
@@ -188,7 +189,7 @@ const NODES: NodeItem[] = [
   },
   {
     id: "docker-kaniko",
-    name: "docker-kaniko-runner",
+    name: "build-pipeline-runner",
     x: 773,
     y: 578,
     r: 26,
@@ -196,12 +197,12 @@ const NODES: NodeItem[] = [
     imageSrc: "/images/docker_kaniko.webp",
     iconSize: 66,
     labelPosition: "right",
-    lines: ["docker-", "kaniko-", "runner"],
+    lines: ["build-", "pipeline-", "runner"],
     labelOffset: { x: 34, y: -8 },
   },
   {
     id: "github-webhook",
-    name: "github-webhook-receiver",
+    name: "git-webhook-receiver",
     x: 700,
     y: 646,
     r: 24,
@@ -209,7 +210,7 @@ const NODES: NodeItem[] = [
     imageSrc: "/images/github_webhook.webp",
     iconSize: 55,
     labelPosition: "bottom-right",
-    lines: ["github-", "webhook-", "receiver"],
+    lines: ["git-", "webhook-", "receiver"],
     labelOffset: { x: 26, y: 22 },
   },
   {
@@ -229,7 +230,7 @@ const NODES: NodeItem[] = [
   // ─── TIER 3: Edge Ingress & Security Fabric ──────────────────────────────
   {
     id: "cloudflare-top",
-    name: "cloudflare-dns-proxy",
+    name: "edge-dns-proxy",
     x: 185,
     y: 760,
     r: 26,
@@ -237,7 +238,7 @@ const NODES: NodeItem[] = [
     imageSrc: "/images/cloudflare.webp",
     iconSize: 74,
     labelPosition: "left",
-    lines: ["cloudflare-", "dns-proxy"],
+    lines: ["edge-", "dns-proxy"],
     labelOffset: { x: -32, y: -4 },
   },
   {
@@ -256,7 +257,7 @@ const NODES: NodeItem[] = [
   },
   {
     id: "cloudflare-bot",
-    name: "cloudflare-waf",
+    name: "edge-waf-shield",
     x: 205,
     y: 830,
     r: 22,
@@ -264,7 +265,7 @@ const NODES: NodeItem[] = [
     imageSrc: "/images/cloudflare_edge_waf.webp",
     iconSize: 42,
     labelPosition: "right",
-    lines: ["cloudflare-", "waf"],
+    lines: ["edge-waf-", "shield"],
     labelOffset: { x: 26, y: -2 },
   },
   {
@@ -282,7 +283,7 @@ const NODES: NodeItem[] = [
   },
   {
     id: "jwt-vault-left",
-    name: "jwt-auth-vault",
+    name: "auth-vault",
     x: 180,
     y: 900,
     r: 25,
@@ -290,12 +291,12 @@ const NODES: NodeItem[] = [
     imageSrc: "/images/jwt_auth_vault.webp",
     iconSize: 50,
     labelPosition: "bottom",
-    lines: ["jwt-auth-", "vault"],
-    labelOffset: { x: -16, y: 32 },
+    lines: ["auth-vault"],
+    labelOffset: { x: -12, y: 34 },
   },
   {
     id: "jwt-vault-mid",
-    name: "session-auth-guard",
+    name: "access-guard",
     x: 265,
     y: 910,
     r: 25,
@@ -303,8 +304,8 @@ const NODES: NodeItem[] = [
     imageSrc: "/images/session_auth_guard.webp",
     iconSize: 95,
     labelPosition: "bottom",
-    lines: ["session-auth-", "guard"],
-    labelOffset: { x: -24, y: 32 },
+    lines: ["access-", "guard"],
+    labelOffset: { x: -20, y: 34 },
   },
   {
     id: "rate-limiter",
@@ -323,7 +324,7 @@ const NODES: NodeItem[] = [
   // ─── TIER 4: Data Fabric & Persistence Roots ─────────────────────────────
   {
     id: "clickhouse",
-    name: "clickhouse-telemetry-cluster",
+    name: "telemetry-metrics-cluster",
     x: 565,
     y: 840,
     r: 42,
@@ -331,13 +332,13 @@ const NODES: NodeItem[] = [
     imageSrc: "/images/clickhouse_telemetry_cluster.webp",
     iconSize: 66,
     labelPosition: "right",
-    lines: ["clickhouse-", "telemetry-", "cluster"],
+    lines: ["telemetry-", "metrics-", "cluster"],
     labelOffset: { x: 48, y: -10 },
     metrics: { Compression: "ZSTD (12x)", Ingest: "180k rows/sec", QueryLatency: "4ms" },
   },
   {
     id: "neon-postgres",
-    name: "neon-postgres-primary",
+    name: "primary-database",
     x: 605,
     y: 955,
     r: 46,
@@ -345,13 +346,13 @@ const NODES: NodeItem[] = [
     icon: Database,
     iconSize: 32,
     labelPosition: "inside",
-    lines: ["neon-postgres-primary"],
+    lines: ["primary-database"],
     labelOffset: { x: 0, y: 24 },
-    metrics: { Engine: "PostgreSQL 16", Storage: "Neon Serverless", IOPS: "12,500" },
+    metrics: { Engine: "SQL & NoSQL", Storage: "Managed Cloud DB", IOPS: "12,500" },
   },
   {
     id: "redis-top",
-    name: "redis-bullmq-queue",
+    name: "async-job-queue",
     x: 742,
     y: 830,
     r: 28,
@@ -359,12 +360,12 @@ const NODES: NodeItem[] = [
     imageSrc: "/images/redis_bullmq_queue.webp",
     iconSize: 46,
     labelPosition: "right",
-    lines: ["redis-", "bullmq-", "queue"],
+    lines: ["async-", "job-", "queue"],
     labelOffset: { x: 34, y: -8 },
   },
   {
     id: "redis-mid",
-    name: "redis-cache-layer",
+    name: "in-memory-cache",
     x: 745,
     y: 940,
     r: 36,
@@ -372,12 +373,12 @@ const NODES: NodeItem[] = [
     imageSrc: "/images/redis_cache.webp",
     iconSize: 58,
     labelPosition: "right",
-    lines: ["redis-cache-", "layer"],
+    lines: ["in-memory-", "cache"],
     labelOffset: { x: 42, y: -4 },
   },
   {
     id: "kafka-pipeline",
-    name: "kafka-stream-pipeline",
+    name: "event-stream-pipeline",
     x: 565,
     y: 1065,
     r: 32,
@@ -385,12 +386,12 @@ const NODES: NodeItem[] = [
     imageSrc: "/images/kafka_stream_pipelin.webp",
     iconSize: 58,
     labelPosition: "right",
-    lines: ["kafka-stream-", "pipeline"],
+    lines: ["event-stream-", "pipeline"],
     labelOffset: { x: 38, y: -4 },
   },
   {
     id: "s3-store",
-    name: "s3-artifact-store",
+    name: "object-artifact-store",
     x: 730,
     y: 1065,
     r: 32,
@@ -398,7 +399,7 @@ const NODES: NodeItem[] = [
     imageSrc: "/images/s3_storage_icon.webp",
     iconSize: 58,
     labelPosition: "right",
-    lines: ["s3-artifact-", "store"],
+    lines: ["object-", "artifact-", "store"],
     labelOffset: { x: 36, y: -4 },
   },
 ];
@@ -2764,6 +2765,7 @@ const TRAFFIC_RIBBONS = ALL_RIBBONS.filter((r, idx) => r.isPrimary && idx % 2 ==
    ═══════════════════════════════════════════════════════════════════════ */
 
 export default function TopologyGraph() {
+  const { isLight } = useTheme();
   const [animationStarted, setAnimationStarted] = useState(false);
   const [growthComplete, setGrowthComplete] = useState(false);
   const [hoveredNode, setHoveredNode] = useState<NodeItem | null>(null);
@@ -2832,8 +2834,20 @@ export default function TopologyGraph() {
         <defs>
           {/* 3D Deep Elevation Drop Shadow */}
           <filter id="node3dShadow" x="-40%" y="-40%" width="180%" height="180%">
-            <feDropShadow dx="0" dy="10" stdDeviation="14" floodColor="#000000" floodOpacity="0.85" />
-            <feDropShadow dx="0" dy="2" stdDeviation="4" floodColor="#000000" floodOpacity="0.5" />
+            <feDropShadow
+              dx="0"
+              dy="10"
+              stdDeviation="14"
+              floodColor={isLight ? "#0f172a" : "#000000"}
+              floodOpacity={isLight ? "0.18" : "0.85"}
+            />
+            <feDropShadow
+              dx="0"
+              dy="2"
+              stdDeviation="4"
+              floodColor={isLight ? "#0f172a" : "#000000"}
+              floodOpacity={isLight ? "0.12" : "0.5"}
+            />
           </filter>
 
           {/* 3D Spherical Volume Gradients: Crisp upper-left light source */}
@@ -2868,10 +2882,10 @@ export default function TopologyGraph() {
 
           {/* Organic graphite/smoke ribbon gradient */}
           <linearGradient id="greyRibbon" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#71717a" stopOpacity="0.55" />
-            <stop offset="35%" stopColor="#a1a1aa" stopOpacity="0.68" />
-            <stop offset="70%" stopColor="#71717a" stopOpacity="0.55" />
-            <stop offset="100%" stopColor="#52525b" stopOpacity="0.4" />
+            <stop offset="0%" stopColor={isLight ? "#09090b" : "#71717a"} stopOpacity={isLight ? "0.88" : "0.55"} />
+            <stop offset="35%" stopColor={isLight ? "#18181b" : "#a1a1aa"} stopOpacity={isLight ? "0.96" : "0.68"} />
+            <stop offset="70%" stopColor={isLight ? "#09090b" : "#71717a"} stopOpacity={isLight ? "0.88" : "0.55"} />
+            <stop offset="100%" stopColor={isLight ? "#09090b" : "#52525b"} stopOpacity={isLight ? "0.82" : "0.4"} />
           </linearGradient>
 
           {/* Directional markers */}
@@ -2884,7 +2898,7 @@ export default function TopologyGraph() {
             markerHeight="3.5"
             orient="auto"
           >
-            <path d="M 0 1.2 L 4.5 3 L 0 4.8 z" fill="#a1a1aa" opacity="0.65" />
+            <path d="M 0 1.2 L 4.5 3 L 0 4.8 z" fill={isLight ? "#09090b" : "#a1a1aa"} opacity={isLight ? "0.95" : "0.65"} />
           </marker>
           <marker
             id="arr-emerald"
@@ -2915,7 +2929,7 @@ export default function TopologyGraph() {
                   stroke="url(#greyRibbon)"
                   strokeWidth={ribbon.width}
                   strokeLinecap="round"
-                  strokeOpacity={animationStarted ? ribbon.opacity : 0}
+                  strokeOpacity={animationStarted ? (isLight ? Math.min(0.95, Math.max(0.62, ribbon.opacity * 1.18)) : ribbon.opacity) : 0}
                   markerEnd={!isHighlighted && ribbon.hasArrow ? "url(#arr)" : undefined}
                   style={{
                     strokeDasharray: ribbon.pathLength,
@@ -3017,49 +3031,49 @@ export default function TopologyGraph() {
         <g className="pointer-events-none" style={{ pointerEvents: "none" }}>
           {/* Tooltip 1: ai-remediation-agent */}
           <g
-            filter="drop-shadow(0 4px 12px rgba(0,0,0,0.6))"
+            filter={isLight ? "drop-shadow(0 6px 14px rgba(15,23,42,0.18))" : "drop-shadow(0 4px 12px rgba(0,0,0,0.6))"}
             style={{
               opacity: animationStarted ? 1 : 0,
               transition: "opacity 0.8s ease 500ms",
             }}
           >
-            <line x1="600" y1="94" x2="450" y2="203" stroke="#71717a" strokeWidth="1" strokeDasharray="3 3" opacity="0.8" />
-            <circle cx="450" cy="203" r="2.5" fill="#a1a1aa" />
-            <rect x="600" y="48" width="185" height="92" rx="3" fill="#141416" stroke="#3f3f46" strokeWidth="1" />
-            <rect x="600" y="48" width="185" height="26" rx="3" fill="#1f1f23" />
-            <text x="610" y="65" fill="#f4f4f5" fontSize="11" fontFamily="monospace" fontWeight="600">ai-remediation-agent</text>
-            <text x="610" y="90" fill="#a1a1aa" fontSize="10" fontFamily="monospace">Latency:</text>
-            <text x="775" y="90" fill="#f4f4f5" fontSize="10" fontFamily="monospace" textAnchor="end">1.1ms</text>
-            <text x="610" y="105" fill="#a1a1aa" fontSize="10" fontFamily="monospace">Probes/s:</text>
-            <text x="775" y="105" fill="#f4f4f5" fontSize="10" fontFamily="monospace" textAnchor="end">148k</text>
-            <text x="610" y="120" fill="#a1a1aa" fontSize="10" fontFamily="monospace">Auto-Patched:</text>
-            <text x="775" y="120" fill="#f4f4f5" fontSize="10" fontFamily="monospace" textAnchor="end">99.9%</text>
-            <text x="610" y="134" fill="#a1a1aa" fontSize="10" fontFamily="monospace">Status:</text>
+            <line x1="600" y1="94" x2="450" y2="203" stroke={isLight ? "#09090b" : "#71717a"} strokeWidth="1" strokeDasharray="3 3" opacity={isLight ? "0.9" : "0.8"} />
+            <circle cx="450" cy="203" r="2.5" fill={isLight ? "#09090b" : "#a1a1aa"} />
+            <rect x="600" y="48" width="185" height="92" rx="3" fill={isLight ? "#dfe5ed" : "#141416"} stroke={isLight ? "#64748b" : "#3f3f46"} strokeWidth="1" />
+            <rect x="600" y="48" width="185" height="26" rx="3" fill={isLight ? "#cbd5e1" : "#1f1f23"} />
+            <text x="610" y="65" fill={isLight ? "#09090b" : "#f4f4f5"} fontSize="11" fontFamily="monospace" fontWeight="600">ai-remediation-agent</text>
+            <text x="610" y="90" fill={isLight ? "#334155" : "#a1a1aa"} fontSize="10" fontFamily="monospace">Latency:</text>
+            <text x="775" y="90" fill={isLight ? "#09090b" : "#f4f4f5"} fontSize="10" fontFamily="monospace" textAnchor="end">1.1ms</text>
+            <text x="610" y="105" fill={isLight ? "#334155" : "#a1a1aa"} fontSize="10" fontFamily="monospace">Probes/s:</text>
+            <text x="775" y="105" fill={isLight ? "#09090b" : "#f4f4f5"} fontSize="10" fontFamily="monospace" textAnchor="end">148k</text>
+            <text x="610" y="120" fill={isLight ? "#334155" : "#a1a1aa"} fontSize="10" fontFamily="monospace">Auto-Patched:</text>
+            <text x="775" y="120" fill={isLight ? "#09090b" : "#f4f4f5"} fontSize="10" fontFamily="monospace" textAnchor="end">99.9%</text>
+            <text x="610" y="134" fill={isLight ? "#334155" : "#a1a1aa"} fontSize="10" fontFamily="monospace">Status:</text>
             <circle cx="728" cy="131" r="5" fill="#22c55e" opacity="0.3">
               <animate attributeName="r" values="3.5;6.5;3.5" dur="2s" repeatCount="indefinite" />
               <animate attributeName="opacity" values="0.4;0.1;0.4" dur="2s" repeatCount="indefinite" />
             </circle>
             <circle cx="728" cy="131" r="2.5" fill="#22c55e" />
-            <text x="775" y="134" fill="#22c55e" fontSize="10" fontFamily="monospace" textAnchor="end">Active</text>
+            <text x="775" y="134" fill={isLight ? "#047857" : "#22c55e"} fontSize="10" fontFamily="monospace" textAnchor="end">Active</text>
           </g>
 
           {/* Tooltip 2: synthetic-check-engine */}
           <g
-            filter="drop-shadow(0 4px 12px rgba(0,0,0,0.6))"
+            filter={isLight ? "drop-shadow(0 6px 14px rgba(15,23,42,0.18))" : "drop-shadow(0 4px 12px rgba(0,0,0,0.6))"}
             style={{
               opacity: animationStarted ? 1 : 0,
               transition: "opacity 0.8s ease 3200ms",
             }}
           >
-            <line x1="725" y1="188" x2="630" y2="218" stroke="#71717a" strokeWidth="1" strokeDasharray="3 3" opacity="0.8" />
-            <circle cx="630" cy="218" r="2.5" fill="#a1a1aa" />
-            <rect x="725" y="166" width="174" height="68" rx="3" fill="#141416" stroke="#3f3f46" strokeWidth="1" />
-            <rect x="725" y="166" width="174" height="24" rx="3" fill="#1f1f23" />
-            <text x="735" y="182" fill="#f4f4f5" fontSize="10" fontFamily="monospace" fontWeight="600">synthetic-check-engine</text>
-            <text x="735" y="204" fill="#a1a1aa" fontSize="9.5" fontFamily="monospace">Pings/sec:</text>
-            <text x="889" y="204" fill="#f4f4f5" fontSize="9.5" fontFamily="monospace" textAnchor="end">142k</text>
-            <text x="735" y="220" fill="#a1a1aa" fontSize="9.5" fontFamily="monospace">Global Latency:</text>
-            <text x="889" y="220" fill="#f4f4f5" fontSize="9.5" fontFamily="monospace" textAnchor="end">0.8ms</text>
+            <line x1="725" y1="188" x2="630" y2="218" stroke={isLight ? "#09090b" : "#71717a"} strokeWidth="1" strokeDasharray="3 3" opacity={isLight ? "0.9" : "0.8"} />
+            <circle cx="630" cy="218" r="2.5" fill={isLight ? "#09090b" : "#a1a1aa"} />
+            <rect x="725" y="166" width="174" height="68" rx="3" fill={isLight ? "#dfe5ed" : "#141416"} stroke={isLight ? "#64748b" : "#3f3f46"} strokeWidth="1" />
+            <rect x="725" y="166" width="174" height="24" rx="3" fill={isLight ? "#cbd5e1" : "#1f1f23"} />
+            <text x="735" y="182" fill={isLight ? "#09090b" : "#f4f4f5"} fontSize="10" fontFamily="monospace" fontWeight="600">synthetic-check-engine</text>
+            <text x="735" y="204" fill={isLight ? "#334155" : "#a1a1aa"} fontSize="9.5" fontFamily="monospace">Pings/sec:</text>
+            <text x="889" y="204" fill={isLight ? "#09090b" : "#f4f4f5"} fontSize="9.5" fontFamily="monospace" textAnchor="end">142k</text>
+            <text x="735" y="220" fill={isLight ? "#334155" : "#a1a1aa"} fontSize="9.5" fontFamily="monospace">Global Latency:</text>
+            <text x="889" y="220" fill={isLight ? "#09090b" : "#f4f4f5"} fontSize="9.5" fontFamily="monospace" textAnchor="end">0.8ms</text>
           </g>
         </g>
 
@@ -3259,7 +3273,7 @@ export default function TopologyGraph() {
                     cy={0}
                     r={node.r}
                     fill="url(#sphereGrad)"
-                    stroke="#0f172a"
+                    stroke={isLight ? "#cbd5e1" : "#0f172a"}
                     strokeWidth="2.0"
                     className="cursor-pointer select-none"
                     style={{ pointerEvents: "all" }}
@@ -3386,7 +3400,7 @@ export default function TopologyGraph() {
                             key={li}
                             x={(node.labelOffset?.x ?? (node.r + 10))}
                             y={(node.labelOffset?.y ?? 0) + li * 12}
-                            fill="#f4f4f5"
+                            fill={isLight ? "#0f172a" : "#f4f4f5"}
                             fontSize="10"
                             fontWeight="600"
                             fontFamily="'JetBrains Mono', 'Fira Code', monospace"
@@ -3397,7 +3411,11 @@ export default function TopologyGraph() {
                                 ? "end"
                                 : "start"
                             }
-                            style={{ textShadow: "0 2px 6px rgba(0,0,0,0.95)" }}
+                            style={{
+                              textShadow: isLight
+                                ? "0 1px 4px rgba(255,255,255,0.9)"
+                                : "0 2px 6px rgba(0,0,0,0.95)",
+                            }}
                           >
                             {line}
                           </text>
@@ -3415,7 +3433,11 @@ export default function TopologyGraph() {
       {/* Floating HUD Tooltip on Hover or Tap */}
       {activeNode && activeNode.metrics && activeNode.id !== "go-probe-right" && (
         <div
-          className="absolute z-40 bg-[#0a0b0e]/95 border border-zinc-700/80 rounded-[3px] p-3 shadow-2xl backdrop-blur-md pointer-events-none"
+          className={`absolute z-40 rounded-[3px] p-3 backdrop-blur-md pointer-events-none ${
+            isLight
+              ? "bg-[#dfe5ed]/95 border border-slate-500 shadow-lg"
+              : "bg-[#0a0b0e]/95 border border-zinc-700/80 shadow-2xl"
+          }`}
           style={{
             top: `${Math.max(2, Math.min(75, (activeNode.y / 1180) * 100 - 6))}%`,
             left: activeNode.x > 450 ? "4%" : "54%",
@@ -3423,20 +3445,20 @@ export default function TopologyGraph() {
             animation: "fadeIn 0.15s ease-out",
           }}
         >
-          <div className="flex items-center justify-between gap-3 border-b border-zinc-800 pb-1.5 mb-2">
-            <span className="font-mono text-[10.5px] text-zinc-100 font-semibold tracking-tight">
+          <div className={`flex items-center justify-between gap-3 border-b pb-1.5 mb-2 ${isLight ? "border-slate-400/70" : "border-zinc-800"}`}>
+            <span className={`font-mono text-[10.5px] font-semibold tracking-tight ${isLight ? "text-zinc-950" : "text-zinc-100"}`}>
               {activeNode.name}
             </span>
-            <span className="flex items-center gap-1 text-[8.5px] font-mono text-emerald-400">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+            <span className={`flex items-center gap-1 text-[8.5px] font-mono ${isLight ? "text-emerald-700" : "text-emerald-400"}`}>
+              <span className={`h-1.5 w-1.5 rounded-full animate-pulse ${isLight ? "bg-emerald-600" : "bg-emerald-400"}`} />
               LIVE
             </span>
           </div>
           <div className="grid grid-cols-2 gap-x-4 gap-y-1 font-mono text-[9.5px]">
             {Object.entries(activeNode.metrics).map(([key, val]) => (
               <div key={key} className="flex flex-col">
-                <span className="text-zinc-500 uppercase tracking-wider text-[8px]">{key}</span>
-                <span className="text-zinc-200 font-medium">{val}</span>
+                <span className={`uppercase tracking-wider text-[8px] ${isLight ? "text-slate-600" : "text-zinc-500"}`}>{key}</span>
+                <span className={`font-medium ${isLight ? "text-zinc-950" : "text-zinc-200"}`}>{val}</span>
               </div>
             ))}
           </div>

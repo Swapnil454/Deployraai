@@ -2,8 +2,10 @@
 
 import React, { useEffect, useRef } from "react";
 import { Video, RefreshCw, Activity } from "lucide-react";
+import { useTheme } from "./ThemeContext";
 
 export default function OutagePreventionTelecastSection() {
+  const { isLight } = useTheme();
   const path1Ref = useRef<SVGPathElement | null>(null);
   const path2Ref = useRef<SVGPathElement | null>(null);
   const path4ARef = useRef<SVGPathElement | null>(null);
@@ -155,7 +157,7 @@ export default function OutagePreventionTelecastSection() {
               width="100%"
               height="100%"
               preserveAspectRatio="xMidYMid meet"
-              className="w-full h-auto select-none"
+              className="w-full h-auto select-none telecast-svg"
               style={{ background: "transparent" }}
             >
               <style>{`
@@ -168,15 +170,31 @@ export default function OutagePreventionTelecastSection() {
                   filter: drop-shadow(0 0 5px currentColor);
                 }
                 .stage-hover:hover text.t-head {
-                  filter: drop-shadow(0 0 5px rgba(255,255,255,0.4));
+                  filter: drop-shadow(0 0 5px ${isLight ? "rgba(15,23,42,0.18)" : "rgba(255,255,255,0.4)"});
                 }
+                ${isLight ? `
+                .telecast-svg text.t-head[fill="#ffffff"] {
+                  fill: #0f172a !important;
+                }
+                .telecast-svg text.t-head[fill="#fbbf24"] {
+                  fill: #d97706 !important;
+                }
+                .telecast-svg text.t-head[fill="#2dd4bf"] {
+                  fill: #059669 !important;
+                }
+                .telecast-svg path[stroke="#1c2432"],
+                .telecast-svg path[stroke="#2a2316"],
+                .telecast-svg path[stroke="#162e24"] {
+                  stroke: #cbd5e1 !important;
+                }
+                ` : ""}
                 .t-sub {
-                  fill: #828997 !important;
+                  fill: ${isLight ? "#475569" : "#828997"} !important;
                   transition: fill 0.25s ease;
                   font-family: inherit;
                 }
                 .stage-hover:hover .t-sub {
-                  fill: #b8c1cc !important;
+                  fill: ${isLight ? "#0f172a" : "#b8c1cc"} !important;
                 }
                 .bus-hover:hover path {
                   stroke-opacity: 1 !important;

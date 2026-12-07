@@ -2,15 +2,8 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import {
-  CheckCircle2,
-  ChevronRight,
-  Shield,
-  Clock,
-  Mail,
-  Phone,
-  Users,
-} from "lucide-react";
+import { ChevronRight } from "lucide-react";
+import { useTheme } from "./ThemeContext";
 
 interface TabItem {
   id: string;
@@ -58,7 +51,106 @@ const TABS: TabItem[] = [
   },
 ];
 
+interface SatelliteCard {
+  src: string;
+  alt: string;
+  position: "top-right" | "top-left" | "bottom-left" | "bottom-right";
+  widthClass: string;
+}
+
+interface TabGraphicConfig {
+  mainSrc: string;
+  mainAlt: string;
+  containerMaxWidth: string;
+  mainMaxHeight: string;
+  topCard: SatelliteCard;
+  bottomCard: SatelliteCard;
+}
+
+const TAB_GRAPHICS: Record<string, TabGraphicConfig> = {
+  "response-time": {
+    mainSrc: "/images/deployra-response-time-alerts.svg",
+    mainAlt: "Deployra Real-Time Response Time & Latency Alerts",
+    containerMaxWidth: "max-w-[460px] xl:max-w-[500px]",
+    mainMaxHeight: "max-h-[280px]",
+    topCard: {
+      src: "/images/deployra-alert-rule-card.svg",
+      alt: "Latency Rule Exceeded",
+      position: "top-right",
+      widthClass: "w-[170px] sm:w-[200px] md:w-[210px]",
+    },
+    bottomCard: {
+      src: "/images/deployra-oncall-escalation-card.svg",
+      alt: "On-Call Escalated",
+      position: "bottom-left",
+      widthClass: "w-[175px] sm:w-[205px] md:w-[215px]",
+    },
+  },
+  "incident-tools": {
+    mainSrc: "/images/deployra-incident-management.svg",
+    mainAlt: "Deployra Incident Management Progression & Root Cause",
+    containerMaxWidth: "max-w-[480px] xl:max-w-[520px]",
+    mainMaxHeight: "max-h-[300px]",
+    topCard: {
+      src: "/images/deployra-traceroute-card.svg",
+      alt: "Automated Traceroute Diagnostics",
+      position: "top-left",
+      widthClass: "w-[170px] sm:w-[200px] md:w-[210px]",
+    },
+    bottomCard: {
+      src: "/images/deployra-status-page-sync-card.svg",
+      alt: "Public Status Page Sync",
+      position: "bottom-right",
+      widthClass: "w-[175px] sm:w-[205px] md:w-[215px]",
+    },
+  },
+  "role-access": {
+    mainSrc: "/images/deployra-role-access.svg",
+    mainAlt: "Deployra Role-Based Access Control Matrix",
+    containerMaxWidth: "max-w-[480px] xl:max-w-[520px]",
+    mainMaxHeight: "max-h-[300px]",
+    topCard: {
+      src: "/images/deployra-invite-member-card.svg",
+      alt: "Invite Team Member",
+      position: "top-right",
+      widthClass: "w-[170px] sm:w-[200px] md:w-[210px]",
+    },
+    bottomCard: {
+      src: "/images/deployra-sso-security-card.svg",
+      alt: "2FA and SSO Enforced",
+      position: "bottom-left",
+      widthClass: "w-[175px] sm:w-[205px] md:w-[215px]",
+    },
+  },
+  maintenance: {
+    mainSrc: "/images/deployra-maintenance-windows.svg",
+    mainAlt: "Deployra Maintenance Windows & Alert Suppression Scheduler",
+    containerMaxWidth: "max-w-[480px] xl:max-w-[520px]",
+    mainMaxHeight: "max-h-[300px]",
+    topCard: {
+      src: "/images/deployra-maintenance-schedule-card.svg",
+      alt: "Next Maintenance Schedule",
+      position: "top-left",
+      widthClass: "w-[170px] sm:w-[200px] md:w-[210px]",
+    },
+    bottomCard: {
+      src: "/images/deployra-suppress-alerts-card.svg",
+      alt: "Suppress Alerts During Maintenance Window",
+      position: "bottom-right",
+      widthClass: "w-[175px] sm:w-[205px] md:w-[215px]",
+    },
+  },
+};
+
+const SATELLITE_POSITION_CLASSES: Record<SatelliteCard["position"], string> = {
+  "top-right": "-top-7 -right-3 sm:-top-9 sm:-right-7",
+  "top-left": "-top-7 -left-3 sm:-top-9 sm:-left-7",
+  "bottom-left": "-bottom-7 -left-3 sm:-bottom-9 sm:-left-7",
+  "bottom-right": "-bottom-7 -right-3 sm:-bottom-9 sm:-right-7",
+};
+
 export default function DeepInsightsSection() {
+  const { isLight } = useTheme();
   const [activeTab, setActiveTab] = useState<string>("multi-location");
   const [isPaused, setIsPaused] = useState(false);
 
@@ -159,277 +251,69 @@ export default function DeepInsightsSection() {
                 <img
                   src="/images/deployra-multi-location-checks.webp"
                   alt="Deployra Multi-Region Global Probing & Uptime Network"
-                  className="w-full max-w-[520px] xl:max-w-[560px] h-auto max-h-[360px] object-contain opacity-70 hover:opacity-85 transition-opacity duration-300"
+                  style={
+                    isLight
+                      ? { filter: "invert(0.94) hue-rotate(180deg) contrast(1.06)" }
+                      : undefined
+                  }
+                  className={`w-full max-w-[420px] xl:max-w-[460px] h-auto max-h-[260px] object-contain transition-opacity duration-300 ${
+                    isLight ? "opacity-90 hover:opacity-100" : "opacity-70 hover:opacity-75"
+                  }`}
                 />
               </div>
-            ) : (
-              /* ── Other Tabs: Interactive Feature Mockups Over Base Telemetry ── */
-              <div className="relative w-full flex flex-col lg:block">
-                {/* ── TAB 2: Response time alerts ── */}
-                {activeTab === "response-time" && (
-                  <div key="tab-response-time" className="w-full max-w-[380px] mx-auto mb-4 sm:mb-6 lg:mb-0 lg:absolute lg:left-0 xl:-left-6 lg:top-5 lg:bottom-5 lg:w-[280px] xl:w-[310px] flex flex-col justify-between gap-3.5 z-20 pointer-events-auto">
-                    {/* Response Payload Card */}
-                    <div className="p-3.5 rounded-2xl bg-[#181a24] border border-white/[0.1] shadow-[0_16px_36px_-10px_rgba(0,0,0,0.75)]">
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-xs font-bold text-white">Response</span>
-                        <div className="flex items-center gap-1 text-[10px] font-mono">
-                          <span className="px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300">Headers</span>
-                          <span className="px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300">Body</span>
-                        </div>
-                      </div>
-                      <pre className="text-[10px] font-mono text-zinc-400 bg-[#0e1017] p-2 rounded-lg overflow-hidden leading-tight border border-white/[0.04]">
-                        {`{"status": "degraded",\n "p99_latency_ms": 1546,\n "threshold_rule": "alert"}`}
-                      </pre>
+            ) : (() => {
+              const graphic = TAB_GRAPHICS[activeTab] ?? TAB_GRAPHICS.maintenance;
+              const lightImgFilter = isLight
+                ? { filter: "invert(0.95) hue-rotate(180deg) brightness(1.06) contrast(1.04)" }
+                : undefined;
+              return (
+                /* ── Feature Tabs: Inline Graphic with Diagonal Satellite Cards ── */
+                <div className="w-full relative flex items-center justify-center select-none py-6 sm:py-8 lg:py-10">
+                  <div className={`relative w-full ${graphic.containerMaxWidth} flex items-center justify-center`}>
+                    <div
+                      className={`absolute ${SATELLITE_POSITION_CLASSES[graphic.topCard.position]} z-20 pointer-events-none ${
+                        isLight
+                          ? "drop-shadow-[0_12px_28px_rgba(15,23,42,0.14)]"
+                          : "drop-shadow-[0_18px_36px_rgba(0,0,0,0.85)]"
+                      }`}
+                    >
+                      <img
+                        src={graphic.topCard.src}
+                        alt={graphic.topCard.alt}
+                        style={lightImgFilter}
+                        className={`${graphic.topCard.widthClass} h-auto object-contain opacity-95 hover:opacity-100 transition-opacity`}
+                      />
                     </div>
 
-                    {/* To Be Notified Avatars */}
-                    <div className="p-3.5 rounded-2xl bg-[#181a24] border border-white/[0.1] shadow-[0_16px_36px_-10px_rgba(0,0,0,0.75)]">
-                      <span className="text-[11px] font-mono text-zinc-400 block mb-2">To be notified</span>
-                      <div className="flex items-center gap-1.5">
-                        {["ML", "PA", "UT", "JD", "TE"].map((initials, idx) => (
-                          <div
-                            key={idx}
-                            className="w-6 h-6 rounded-full bg-zinc-800 text-[10px] font-bold text-zinc-200 flex items-center justify-center border border-zinc-700"
-                          >
-                            {initials}
-                          </div>
-                        ))}
-                        <span className="text-[10px] text-zinc-500 ml-1">+ 2 more</span>
-                      </div>
-                    </div>
+                    <img
+                      src={graphic.mainSrc}
+                      alt={graphic.mainAlt}
+                      style={lightImgFilter}
+                      className={`w-full h-auto ${graphic.mainMaxHeight} object-contain transition-opacity duration-300 ${
+                        isLight
+                          ? "opacity-95 hover:opacity-100 drop-shadow-[0_10px_28px_rgba(15,23,42,0.10)]"
+                          : "opacity-80 hover:opacity-90 drop-shadow-[0_10px_35px_rgba(0,0,0,0.4)]"
+                      }`}
+                    />
 
-                    {/* Slow Response Alert Toast */}
-                    <div className="p-3.5 rounded-2xl bg-[#1a1714] border border-amber-500/40 shadow-[0_16px_36px_-10px_rgba(0,0,0,0.75)] flex items-center gap-3">
-                      <div className="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0" />
-                      <div className="flex-1">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[10px] uppercase font-mono font-bold text-amber-400">DEPLOYRA • NOW</span>
-                        </div>
-                        <div className="text-xs font-semibold text-white">Slow response time detected</div>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* ── TAB 3: Incident management tools ── */}
-                {activeTab === "incident-tools" && (
-                  <div key="tab-incident-tools" className="w-full max-w-[380px] mx-auto mb-4 sm:mb-6 lg:mb-0 lg:absolute lg:left-0 xl:-left-6 lg:top-5 lg:bottom-5 lg:w-[280px] xl:w-[310px] flex flex-col justify-between gap-3.5 z-20 pointer-events-auto">
-                    {/* Status Ongoing Card */}
-                    <div className="p-3.5 rounded-2xl bg-[#181a24] border border-white/[0.1] shadow-[0_16px_36px_-10px_rgba(0,0,0,0.75)]">
-                      <span className="text-[10px] text-red-400 uppercase font-mono font-bold block mb-1">Status: Ongoing</span>
-                      <span className="text-[11px] text-zinc-300 font-medium block">Started on Dec 13, 11:32 AM UTC</span>
-                      <div className="mt-2 text-[10px] font-mono text-zinc-400 bg-[#0e1017] p-1.5 rounded border border-white/[0.04]">
-                        503 Service Unavailable
-                      </div>
-                    </div>
-
-                    {/* Traceroute Card */}
-                    <div className="p-3.5 rounded-2xl bg-[#181a24] border border-white/[0.1] shadow-[0_16px_36px_-10px_rgba(0,0,0,0.75)]">
-                      <span className="text-[10px] uppercase font-mono text-zinc-400 block mb-1">Traceroute</span>
-                      <div className="text-[9px] font-mono text-zinc-400 bg-[#0e1017] p-2 rounded leading-relaxed border border-white/[0.04]">
-                        <div>1 192.168.1.1 1.2ms</div>
-                        <div>2 10.0.4.1 4.5ms</div>
-                        <div>3 172.217.16.206 14.1ms</div>
-                        <div className="text-red-400">4 * * * Request timed out</div>
-                      </div>
-                    </div>
-
-                    {/* Activity Feed Snippet */}
-                    <div className="p-3.5 rounded-2xl bg-[#181a24] border border-white/[0.1] shadow-[0_16px_36px_-10px_rgba(0,0,0,0.75)]">
-                      <span className="text-[10px] uppercase font-mono text-zinc-400 block mb-1">Activity log</span>
-                      <div className="text-xs text-zinc-200">
-                        <div>John Doe assigned incident</div>
-                        <div className="text-[10px] text-[#00e599] mt-1">Status page updated</div>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* ── TAB 4: Role-based team access ── */}
-                {activeTab === "role-access" && (
-                  <div key="tab-role-access" className="w-full max-w-[380px] mx-auto mb-4 sm:mb-6 lg:mb-0 lg:absolute lg:left-0 xl:-left-6 lg:top-5 lg:bottom-5 lg:w-[280px] xl:w-[310px] flex flex-col justify-between gap-3.5 z-20 pointer-events-auto">
-                    <div className="p-4 rounded-2xl bg-[#181a24] border border-white/[0.1] shadow-[0_16px_36px_-10px_rgba(0,0,0,0.75)]">
-                      <div className="flex items-center gap-2 mb-3">
-                        <Users className="w-4 h-4 text-[#00e599]" />
-                        <span className="text-xs font-bold text-white">Invite team member</span>
-                      </div>
-
-                      <div className="space-y-2.5 text-xs text-zinc-300">
-                        <div>
-                          <span className="text-[10px] text-zinc-400 block mb-1">E-mail</span>
-                          <div className="px-2.5 py-1.5 rounded bg-[#0e1017] border border-zinc-800 text-[11px] font-mono text-zinc-300">
-                            member@company.com
-                          </div>
-                        </div>
-
-                        <div>
-                          <span className="text-[10px] text-zinc-400 block mb-1">Role</span>
-                          <div className="px-2.5 py-1.5 rounded bg-[#0e1017] border border-zinc-800 text-[11px] font-medium text-white flex items-center justify-between">
-                            <span>Administrator (Full edit)</span>
-                          </div>
-                        </div>
-
-                        <div>
-                          <span className="text-[10px] text-zinc-400 block mb-1">Full name</span>
-                          <div className="px-2.5 py-1.5 rounded bg-[#0e1017] border border-zinc-800 text-[11px] text-zinc-400">
-                            e.g. John Doe
-                          </div>
-                        </div>
-                      </div>
-
-                      <button className="w-full mt-3.5 py-2 rounded-lg bg-[#2563eb] hover:bg-blue-600 text-white font-semibold text-xs transition-colors">
-                        Send invite
-                      </button>
-                    </div>
-
-                    {/* 2FA Pill */}
-                    <div className="p-3 rounded-xl bg-[#181a24] border border-white/[0.1] shadow-lg flex items-center justify-between text-xs text-zinc-200">
-                      <div className="flex items-center gap-2">
-                        <Shield className="w-4 h-4 text-[#00e599]" />
-                        <span>2FA Login Enforced</span>
-                      </div>
-                      <span className="w-2 h-2 rounded-full bg-[#00e599]" />
-                    </div>
-                  </div>
-                )}
-
-                {/* ── TAB 5: Maintenance windows ── */}
-                {activeTab === "maintenance" && (
-                  <div key="tab-maintenance" className="w-full max-w-[380px] mx-auto mb-4 sm:mb-6 lg:mb-0 lg:absolute lg:left-0 xl:-left-6 lg:top-5 lg:bottom-5 lg:w-[280px] xl:w-[310px] flex flex-col justify-between gap-3.5 z-20 pointer-events-auto">
-                    <div className="p-4 rounded-2xl bg-[#181a24] border border-white/[0.1] shadow-[0_16px_36px_-10px_rgba(0,0,0,0.75)]">
-                      <div className="flex items-center justify-between mb-3">
-                        <div>
-                          <span className="text-xs font-bold text-white block">Next maintenance.</span>
-                          <span className="text-[11px] text-zinc-400">Friday night update</span>
-                        </div>
-                        <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-cyan-950 text-cyan-300 border border-cyan-800">
-                          In 3 days
-                        </span>
-                      </div>
-
-                      <div className="space-y-2 text-xs text-zinc-300">
-                        <div className="p-2 rounded bg-[#0e1017] border border-zinc-800">
-                          <span className="text-[10px] text-zinc-400 block">Schedule</span>
-                          <span className="text-[11px] text-white font-medium">Once on April 28, 10:00 PM UTC</span>
-                        </div>
-
-                        <div className="p-2 rounded bg-[#0e1017] border border-zinc-800">
-                          <span className="text-[10px] text-zinc-400 block">Duration</span>
-                          <span className="text-[11px] text-white font-mono">60 minutes</span>
-                        </div>
-                      </div>
-
-                      <div className="mt-3 flex items-center justify-between text-xs text-zinc-300">
-                        <span>Visible on status pages</span>
-                        <span className="w-2 h-2 rounded-full bg-[#00e599]" />
-                      </div>
-                    </div>
-
-                    {/* Suppress Alerts Pill */}
-                    <div className="p-3 rounded-xl bg-[#181a24] border border-white/[0.1] shadow-lg flex items-center justify-between text-xs text-zinc-200">
-                      <div className="flex items-center gap-2">
-                        <Clock className="w-4 h-4 text-[#00e599]" />
-                        <span>Suppress alerts during window</span>
-                      </div>
-                      <span className="text-[10px] font-mono text-[#00e599] font-bold">ACTIVE</span>
-                    </div>
-                  </div>
-                )}
-
-                {/* ── Base Telemetry Dashboard Card ── */}
-                <div className="w-full rounded-2xl bg-[#14161f] border border-white/[0.08] shadow-[0_20px_45px_-15px_rgba(0,0,0,0.7)] p-4 sm:p-6 select-none overflow-hidden relative">
-                  {/* Top Row: example.com Header + Status */}
-                  <div className="flex items-center justify-between pb-4 border-b border-white/[0.06] mb-5">
-                    <div className="flex items-center gap-2.5 sm:gap-3">
-                      <div className="w-7 h-7 rounded-full bg-[#00e599]/15 border border-[#00e599]/30 flex items-center justify-center shrink-0">
-                        <CheckCircle2 className="w-4 h-4 text-[#00e599]" />
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm sm:text-base font-semibold text-white tracking-tight">example.com</span>
-                        </div>
-                        <span className="text-[11px] text-zinc-400 hidden sm:inline-block">HTTP(S) monitor for https://example.com</span>
-                      </div>
-                    </div>
-
-                    <div className="text-right">
-                      <span className="text-[10px] uppercase font-mono text-zinc-500 block">Current status</span>
-                      <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#00e599]">
-                        <span className="w-2 h-2 rounded-full bg-[#00e599]" />
-                        Up
-                      </div>
-                      <span className="text-[10px] text-zinc-500 block">26 seconds ago</span>
-                    </div>
-                  </div>
-
-                  {/* Uptime Stat Blocks */}
-                  <div className="grid grid-cols-2 gap-3 mb-5 lg:w-[58%] lg:ml-auto">
-                    <div className="p-3 rounded-xl bg-[#0e1017] border border-white/[0.06]">
-                      <span className="text-[10px] text-zinc-400 uppercase block mb-1">Last 30 days</span>
-                      <span className="text-base sm:text-lg font-bold text-[#00e599] font-mono">99.999%</span>
-                    </div>
-                    <div className="p-3 rounded-xl bg-[#0e1017] border border-white/[0.06]">
-                      <span className="text-[10px] text-zinc-400 uppercase block mb-1">Last 365 days</span>
-                      <span className="text-base sm:text-lg font-bold text-white font-mono">99.98%</span>
-                    </div>
-                  </div>
-
-                  {/* Response Time Graph Strip */}
-                  <div className="p-3.5 sm:p-4 rounded-xl bg-[#0e1017] border border-white/[0.06] mb-4">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 mb-3">
-                      <span className="text-xs font-semibold text-zinc-300">Response time</span>
-                      <div className="flex items-center gap-3 sm:gap-4 text-[10.5px] sm:text-[11px] font-mono flex-wrap">
-                        <span className="text-zinc-400">
-                          Avg: <strong className="text-white">101.66 ms</strong>
-                        </span>
-                        <span className="text-zinc-400">
-                          Min: <strong className="text-[#00e599]">14.76 ms</strong>
-                        </span>
-                        <span className="text-zinc-400">
-                          Max: <strong className="text-amber-400">1,546 ms</strong>
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Response Sparkline with Clean Green Line & Alert Marker */}
-                    <div className="w-full h-14 sm:h-18 relative">
-                      <svg className="w-full h-full overflow-visible" viewBox="0 0 400 60" preserveAspectRatio="none">
-                        <defs>
-                          <linearGradient id="deep-insights-latency" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor="#00e599" stopOpacity="0.08" />
-                            <stop offset="100%" stopColor="#00e599" stopOpacity="0" />
-                          </linearGradient>
-                        </defs>
-                        <path
-                          d="M 0 48 L 40 45 L 80 47 L 120 44 L 160 46 L 200 44 L 220 14 L 235 44 L 270 46 L 310 43 L 350 45 L 400 44 L 400 60 L 0 60 Z"
-                          fill="url(#deep-insights-latency)"
-                        />
-                        <path
-                          d="M 0 48 L 40 45 L 80 47 L 120 44 L 160 46 L 200 44 L 220 14 L 235 44 L 270 46 L 310 43 L 350 45 L 400 44"
-                          fill="none"
-                          stroke="#00e599"
-                          strokeWidth="2"
-                        />
-                        <circle cx="220" cy="14" r="3.5" fill="#f59e0b" stroke="#14161f" strokeWidth="1.5" />
-                      </svg>
-                    </div>
-                  </div>
-
-                  {/* Latest Incidents Table Rows */}
-                  <div className="space-y-2 text-xs">
-                    <span className="text-[10px] uppercase font-mono text-zinc-500 block">Latest incidents</span>
-                    <div className="flex items-center justify-between p-2 rounded-lg bg-[#0e1017] border border-white/[0.04] text-zinc-300">
-                      <div className="flex items-center gap-2">
-                        <span className="w-2 h-2 rounded-full bg-[#00e599]" />
-                        <span className="font-semibold text-white">Resolved</span>
-                        <span className="text-zinc-400">Internal Server Error</span>
-                      </div>
-                      <span className="text-[11px] text-zinc-500">May 14, 2026 • 2m 14s</span>
+                    <div
+                      className={`absolute ${SATELLITE_POSITION_CLASSES[graphic.bottomCard.position]} z-20 pointer-events-none ${
+                        isLight
+                          ? "drop-shadow-[0_12px_28px_rgba(15,23,42,0.14)]"
+                          : "drop-shadow-[0_18px_36px_rgba(0,0,0,0.85)]"
+                      }`}
+                    >
+                      <img
+                        src={graphic.bottomCard.src}
+                        alt={graphic.bottomCard.alt}
+                        style={lightImgFilter}
+                        className={`${graphic.bottomCard.widthClass} h-auto object-contain opacity-95 hover:opacity-100 transition-opacity`}
+                      />
                     </div>
                   </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
           </div>
         </div>
       </div>

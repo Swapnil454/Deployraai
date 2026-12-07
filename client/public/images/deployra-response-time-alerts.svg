@@ -1,0 +1,187 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 600" width="100%" height="100%" style="background: transparent; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+  <defs>
+    <!-- Line & Area Gradients -->
+    <linearGradient id="lineGlow" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#00e599" stop-opacity="0.95" />
+      <stop offset="55%" stop-color="#00e599" stop-opacity="0.95" />
+      <stop offset="68%" stop-color="#f59e0b" stop-opacity="1.0" />
+      <stop offset="78%" stop-color="#00e599" stop-opacity="0.95" />
+      <stop offset="100%" stop-color="#00e599" stop-opacity="0.95" />
+    </linearGradient>
+
+    <linearGradient id="areaFill" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#00e599" stop-opacity="0.22" />
+      <stop offset="60%" stop-color="#00e599" stop-opacity="0.05" />
+      <stop offset="100%" stop-color="#00e599" stop-opacity="0.0" />
+    </linearGradient>
+
+    <linearGradient id="spikeGlow" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.0" />
+    </linearGradient>
+
+    <filter id="glowFilter" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="3.5" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+
+    <filter id="toastShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#000000" flood-opacity="0.65" />
+    </filter>
+  </defs>
+
+  <!-- ── TOP TELEMETRY BAR ── -->
+  <g transform="translate(60, 35)">
+    <!-- Active Endpoint Pill -->
+    <rect x="0" y="0" width="265" height="36" rx="18" fill="#161822" stroke="rgba(255,255,255,0.08)" stroke-width="1" />
+    <circle cx="18" cy="18" r="4.5" fill="#00e599" />
+    <circle cx="18" cy="18" r="8" fill="#00e599" opacity="0.25" />
+    <text x="34" y="22" fill="#ffffff" font-size="12.5" font-weight="600" letter-spacing="-0.2px">api.deployra.com/health</text>
+    <text x="185" y="22" fill="#71717a" font-size="11" font-family="monospace">30s probe</text>
+
+    <!-- Metrics Stat Chips -->
+    <g transform="translate(290, 0)">
+      <!-- Avg -->
+      <rect x="0" y="0" width="155" height="36" rx="8" fill="#161822" stroke="rgba(255,255,255,0.06)" stroke-width="1" />
+      <text x="14" y="22" fill="#a1a1aa" font-size="11">Average:</text>
+      <text x="72" y="22" fill="#ffffff" font-size="12.5" font-weight="700" font-family="monospace">101.66 ms</text>
+
+      <!-- Min -->
+      <rect x="170" y="0" width="135" height="36" rx="8" fill="#161822" stroke="rgba(255,255,255,0.06)" stroke-width="1" />
+      <text x="184" y="22" fill="#a1a1aa" font-size="11">Min:</text>
+      <text x="216" y="22" fill="#00e599" font-size="12.5" font-weight="700" font-family="monospace">14.76 ms</text>
+
+      <!-- Max / p99 -->
+      <rect x="320" y="0" width="155" height="36" rx="8" fill="#1f1813" stroke="rgba(245,158,11,0.3)" stroke-width="1" />
+      <text x="334" y="22" fill="#f59e0b" font-size="11">p99 Max:</text>
+      <text x="392" y="22" fill="#f59e0b" font-size="12.5" font-weight="700" font-family="monospace">1,546 ms</text>
+
+      <!-- Success Rate -->
+      <rect x="490" y="0" width="140" height="36" rx="8" fill="#161822" stroke="rgba(255,255,255,0.06)" stroke-width="1" />
+      <text x="504" y="22" fill="#a1a1aa" font-size="11">Uptime:</text>
+      <text x="555" y="22" fill="#00e599" font-size="12.5" font-weight="700" font-family="monospace">99.98%</text>
+    </g>
+  </g>
+
+  <!-- ── MAIN CHART CANVAS ── -->
+  <g transform="translate(0, 0)">
+    <!-- 1500 ms (y=140) -->
+    <line x1="90" y1="140" x2="1030" y2="140" stroke="rgba(255,255,255,0.05)" stroke-width="1" stroke-dasharray="3 3" />
+    <text x="80" y="144" fill="#52525b" font-size="11" font-family="monospace" text-anchor="end">1,500 ms</text>
+
+    <!-- 1000 ms (y=220) -->
+    <line x1="90" y1="220" x2="1030" y2="220" stroke="rgba(255,255,255,0.05)" stroke-width="1" stroke-dasharray="3 3" />
+    <text x="80" y="224" fill="#52525b" font-size="11" font-family="monospace" text-anchor="end">1,000 ms</text>
+
+    <!-- 500 ms (y=310) - ALERT THRESHOLD LINE -->
+    <line x1="90" y1="310" x2="1030" y2="310" stroke="rgba(239, 68, 68, 0.55)" stroke-width="1.5" stroke-dasharray="5 4" />
+    <text x="80" y="314" fill="#ef4444" font-size="11" font-family="monospace" text-anchor="end">500 ms</text>
+
+    <!-- Alert Threshold Tag -->
+    <rect x="90" y="296" width="145" height="20" rx="4" fill="rgba(239, 68, 68, 0.15)" stroke="rgba(239, 68, 68, 0.4)" stroke-width="1" />
+    <text x="98" y="310" fill="#f87171" font-size="9.5" font-weight="600" font-family="monospace">ALERT RULE: &gt; 500 ms</text>
+
+    <!-- 200 ms (y=385) -->
+    <line x1="90" y1="385" x2="1030" y2="385" stroke="rgba(255,255,255,0.05)" stroke-width="1" stroke-dasharray="3 3" />
+    <text x="80" y="389" fill="#52525b" font-size="11" font-family="monospace" text-anchor="end">200 ms</text>
+
+    <!-- 0 ms Base line (y=455) -->
+    <line x1="90" y1="455" x2="1030" y2="455" stroke="rgba(255,255,255,0.1)" stroke-width="1" />
+    <text x="80" y="459" fill="#52525b" font-size="11" font-family="monospace" text-anchor="end">0 ms</text>
+
+    <!-- Area Fill Under Path -->
+    <path d="M 90 455 
+             L 90 432 
+             C 140 428, 180 434, 220 430
+             C 260 426, 300 432, 340 428
+             C 380 425, 420 430, 460 426
+             C 500 422, 540 432, 580 428
+             C 620 424, 660 415, 685 350
+             C 700 310, 712 135, 720 135
+             C 728 135, 740 310, 755 365
+             C 775 425, 810 430, 850 428
+             C 890 426, 930 431, 970 427
+             C 1000 424, 1020 428, 1030 426
+             L 1030 455 Z" 
+          fill="url(#areaFill)" />
+
+    <!-- Spike Soft Column Glow -->
+    <rect x="695" y="135" width="50" height="320" fill="url(#spikeGlow)" opacity="0.6" />
+
+    <!-- Main Line Path -->
+    <path d="M 90 432 
+             C 140 428, 180 434, 220 430
+             C 260 426, 300 432, 340 428
+             C 380 425, 420 430, 460 426
+             C 500 422, 540 432, 580 428
+             C 620 424, 660 415, 685 350
+             C 700 310, 712 135, 720 135
+             C 728 135, 740 310, 755 365
+             C 775 425, 810 430, 850 428
+             C 890 426, 930 431, 970 427
+             C 1000 424, 1020 428, 1030 426" 
+          fill="none" 
+          stroke="url(#lineGlow)" 
+          stroke-width="2.5" 
+          filter="url(#glowFilter)" />
+
+    <!-- Normal Pulse Dots -->
+    <circle cx="220" cy="430" r="3.5" fill="#00e599" />
+    <circle cx="340" cy="428" r="3.5" fill="#00e599" />
+    <circle cx="460" cy="426" r="3.5" fill="#00e599" />
+    <circle cx="580" cy="428" r="3.5" fill="#00e599" />
+    <circle cx="850" cy="428" r="3.5" fill="#00e599" />
+    <circle cx="970" cy="427" r="3.5" fill="#00e599" />
+    <!-- Live Head Dot -->
+    <circle cx="1030" cy="426" r="4.5" fill="#00e599" />
+    <circle cx="1030" cy="426" r="10" fill="#00e599" opacity="0.2" />
+
+    <!-- ── SPIKE ANNOTATION PIN AT (720, 135) ── -->
+    <circle cx="720" cy="135" r="16" fill="#f59e0b" opacity="0.18" />
+    <circle cx="720" cy="135" r="8" fill="#f59e0b" opacity="0.4" />
+    <circle cx="720" cy="135" r="4.5" fill="#ffffff" stroke="#f59e0b" stroke-width="2" />
+
+    <!-- Tooltip Callout Box -->
+    <g transform="translate(620, 68)" filter="url(#toastShadow)">
+      <rect x="0" y="0" width="200" height="52" rx="10" fill="#1c1815" stroke="rgba(245, 158, 11, 0.5)" stroke-width="1.2" />
+      <circle cx="18" cy="26" r="5" fill="#f59e0b" />
+      <text x="32" y="21" fill="#ffffff" font-size="12" font-weight="700">1,546 ms Latency Spike</text>
+      <text x="32" y="38" fill="#d4d4d8" font-size="10.5">Threshold: 500 ms (Degraded)</text>
+    </g>
+
+    <!-- ── X-AXIS TIME LABELS ── -->
+    <g transform="translate(0, 478)" fill="#71717a" font-size="11" font-family="monospace">
+      <text x="90" y="0" text-anchor="start">14:00</text>
+      <text x="240" y="0" text-anchor="middle">14:05</text>
+      <text x="400" y="0" text-anchor="middle">14:10</text>
+      <text x="560" y="0" text-anchor="middle">14:15</text>
+      <text x="720" y="0" text-anchor="middle" fill="#f59e0b" font-weight="600">14:20 (Spike)</text>
+      <text x="880" y="0" text-anchor="middle">14:25</text>
+      <text x="1030" y="0" text-anchor="end" fill="#00e599" font-weight="600">Live (Now)</text>
+    </g>
+  </g>
+
+  <!-- ── FLOATING ALERT TOAST (BOTTOM LEFT) ── -->
+  <g transform="translate(90, 510)" filter="url(#toastShadow)">
+    <rect x="0" y="0" width="460" height="60" rx="12" fill="#181a24" stroke="rgba(255,255,255,0.08)" stroke-width="1" />
+    <!-- Alert bell badge -->
+    <rect x="12" y="14" width="32" height="32" rx="8" fill="rgba(239, 68, 68, 0.15)" stroke="rgba(239, 68, 68, 0.3)" stroke-width="1" />
+    <path d="M28 23 C28 20 25 18 22 18 C19 18 16 20 16 23 C16 27 14 28 14 28 L30 28 C30 28 28 27 28 23 Z M20 31 C21 32 23 32 24 31" fill="none" stroke="#f87171" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+    
+    <text x="54" y="29" fill="#ffffff" font-size="12" font-weight="600">Instant Alert Dispatched</text>
+    <text x="54" y="46" fill="#a1a1aa" font-size="10.5">Response time exceeded 500ms • Escalated to Slack &amp; PagerDuty</text>
+    <rect x="390" y="18" width="56" height="24" rx="6" fill="#221f1d" stroke="rgba(245, 158, 11, 0.4)" stroke-width="1" />
+    <text x="418" y="34" fill="#f59e0b" font-size="10" font-family="monospace" font-weight="700" text-anchor="middle">P99</text>
+  </g>
+
+  <!-- Telemetry Summary Pill (Bottom Right) -->
+  <g transform="translate(770, 518)">
+    <rect x="0" y="0" width="260" height="44" rx="10" fill="#161822" stroke="rgba(255,255,255,0.06)" stroke-width="1" />
+    <circle cx="20" cy="22" r="3.5" fill="#00e599" />
+    <text x="34" y="26" fill="#d4d4d8" font-size="11.5">Global P99 SLA: <tspan fill="#00e599" font-weight="600">Healthy</tspan></text>
+    <text x="195" y="26" fill="#71717a" font-size="10.5" font-family="monospace">12 locations</text>
+  </g>
+</svg>
