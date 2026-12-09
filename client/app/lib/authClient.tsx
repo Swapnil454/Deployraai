@@ -112,7 +112,20 @@ export async function exchangeFirebaseToken(
     saveLastLoginMethod(method, email);
   }
 
-  if (data.user?.role === "admin") {
+  let nextPath: string | null = null;
+  if (typeof window !== "undefined") {
+    const qpNext = new URLSearchParams(window.location.search).get("next");
+    const ssNext = sessionStorage.getItem("deployra_post_login_next");
+    if (ssNext) sessionStorage.removeItem("deployra_post_login_next");
+    const candidate = qpNext || ssNext;
+    if (candidate && candidate.startsWith("/") && !candidate.startsWith("//")) {
+      nextPath = candidate;
+    }
+  }
+
+  if (nextPath) {
+    router.push(nextPath);
+  } else if (data.user?.role === "admin") {
     router.push("/admin");
   } else {
     router.push("/dashboard");
@@ -133,6 +146,12 @@ export async function signInWithOAuthProvider(
   providerName: "google" | "github",
   router: AppRouterInstance
 ) {
+  if (typeof window !== "undefined") {
+    const qpNext = new URLSearchParams(window.location.search).get("next");
+    if (qpNext && qpNext.startsWith("/") && !qpNext.startsWith("//")) {
+      sessionStorage.setItem("deployra_post_login_next", qpNext);
+    }
+  }
   const auth = getFirebaseAuth();
   const provider = buildProvider(providerName);
 

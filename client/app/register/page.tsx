@@ -78,7 +78,13 @@ export default function RegisterPage() {
       toast.success(
         "Account created! Please check your email to verify your account before signing in."
       );
-      router.push("/login");
+      const nextParam =
+        typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("next") : null;
+      const loginTarget =
+        nextParam && nextParam.startsWith("/") && !nextParam.startsWith("//")
+          ? `/login?next=${encodeURIComponent(nextParam)}`
+          : "/login";
+      router.push(loginTarget);
     } catch (err: unknown) {
       const firebaseErr = err as { code?: string; message?: string };
       if (firebaseErr?.code === "auth/email-already-in-use") {

@@ -283,10 +283,30 @@ export async function initializeUptimeCronSchema() {
       logo_url TEXT,
       brand_color TEXT DEFAULT '#10B981',
       is_public BOOLEAN NOT NULL DEFAULT TRUE,
+      publish_status TEXT NOT NULL DEFAULT 'draft',
+      requested_by_user_id TEXT,
+      requested_at TIMESTAMPTZ,
+      approved_by_user_id TEXT,
+      approved_at TIMESTAMPTZ,
       password_hash TEXT,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+
+    ALTER TABLE uptime_status_pages
+      ADD COLUMN IF NOT EXISTS publish_status TEXT,
+      ADD COLUMN IF NOT EXISTS requested_by_user_id TEXT,
+      ADD COLUMN IF NOT EXISTS requested_at TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS approved_by_user_id TEXT,
+      ADD COLUMN IF NOT EXISTS approved_at TIMESTAMPTZ;
+
+    UPDATE uptime_status_pages
+    SET publish_status = CASE WHEN is_public THEN 'published' ELSE 'draft' END
+    WHERE publish_status IS NULL;
+
+    ALTER TABLE uptime_status_pages
+      ALTER COLUMN publish_status SET DEFAULT 'draft',
+      ALTER COLUMN publish_status SET NOT NULL;
 
     CREATE TABLE IF NOT EXISTS uptime_status_page_monitors (
       status_page_id UUID REFERENCES uptime_status_pages(id) ON DELETE CASCADE,
@@ -340,5 +360,120 @@ export async function initializeUptimeCronSchema() {
     );
     ALTER TABLE uptime_monitors SET (fillfactor = 70);
     ALTER TABLE uptime_daily_metrics SET (fillfactor = 70);
+
+    CREATE TABLE IF NOT EXISTS uptime_team_members (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      owner_user_id TEXT NOT NULL,
+      member_user_id TEXT,
+      team_name TEXT,
+      name TEXT,
+      email TEXT NOT NULL,
+      phone TEXT,
+      seat_type TEXT NOT NULL DEFAULT 'full' CHECK (seat_type IN ('full', 'notify_only')),
+      role TEXT NOT NULL DEFAULT 'editor' CHECK (role IN ('admin', 'editor', 'viewer', 'notify_only')),
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'active', 'declined', 'revoked')),
+      invite_token TEXT UNIQUE,
+      email_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+      sms_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+      voice_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+      push_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+      push_webhook_url TEXT,
+      delay_seconds INTEGER NOT NULL DEFAULT 0,
+      repeat_interval_seconds INTEGER NOT NULL DEFAULT 0,
+      invited_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      accepted_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE (owner_user_id, email)
+    );
+
+    ALTER TABLE uptime_team_members ADD COLUMN IF NOT EXISTS team_name TEXT;
+    DO $$
+    BEGIN
+      ALTER TABLE uptime_team_members DROP CONSTRAINT IF EXISTS uptime_team_members_status_check;
+      ALTER TABLE uptime_team_members ADD CONSTRAINT uptime_team_members_status_check CHECK (status IN ('pending', 'active', 'declined', 'revoked'));
+    EXCEPTION WHEN OTHERS THEN NULL;
+    END $$;
+
+    CREATE INDEX IF NOT EXISTS idx_uptime_team_members_owner ON uptime_team_members (owner_user_id);
+    CREATE INDEX IF NOT EXISTS idx_uptime_team_members_member_user ON uptime_team_members (member_user_id) WHERE member_user_id IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS idx_uptime_team_members_token ON uptime_team_members (invite_token) WHERE invite_token IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS idx_uptime_team_members_active_lookup ON uptime_team_members (owner_user_id, member_user_id) WHERE seat_type = 'full' AND status = 'active';
+    CREATE INDEX IF NOT EXISTS idx_uptime_team_members_lower_email ON uptime_team_members (LOWER(email)) WHERE seat_type = 'full';
+
+    CREATE TABLE IF NOT EXISTS uptime_monitor_notifications (
+      monitor_id UUID NOT NULL REFERENCES uptime_monitors(id) ON DELETE CASCADE,
+      member_id UUID NOT NULL REFERENCES uptime_team_members(id) ON DELETE CASCADE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (monitor_id, member_id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_uptime_monitor_notifications_member ON uptime_monitor_notifications (member_id);
+
+    CREATE TABLE IF NOT EXISTS uptime_incident_notifications (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      incident_id UUID NOT NULL REFERENCES uptime_incidents(id) ON DELETE CASCADE,
+      member_id UUID NOT NULL REFERENCES uptime_team_members(id) ON DELETE CASCADE,
+      channel TEXT NOT NULL,
+      event_type TEXT NOT NULL DEFAULT 'down',
+      sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_uptime_incident_notifications_lookup
+      ON uptime_incident_notifications (incident_id, member_id, sent_at DESC);
+
+    CREATE TABLE IF NOT EXISTS uptime_integrations (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      user_id TEXT NOT NULL,
+      provider TEXT NOT NULL,
+      name TEXT NOT NULL,
+      config JSONB NOT NULL DEFAULT '{}'::jsonb,
+      enabled BOOLEAN NOT NULL DEFAULT TRUE,
+      notify_up_down BOOLEAN NOT NULL DEFAULT TRUE,
+      notify_ssl BOOLEAN NOT NULL DEFAULT TRUE,
+      last_tested_at TIMESTAMPTZ,
+      last_status TEXT,
+      last_error TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_uptime_integrations_user ON uptime_integrations (user_id);
+
+    CREATE TABLE IF NOT EXISTS uptime_monitor_integrations (
+      monitor_id UUID NOT NULL REFERENCES uptime_monitors(id) ON DELETE CASCADE,
+      integration_id UUID NOT NULL REFERENCES uptime_integrations(id) ON DELETE CASCADE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (monitor_id, integration_id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_uptime_monitor_integrations_integration
+      ON uptime_monitor_integrations (integration_id);
+
+    CREATE TABLE IF NOT EXISTS uptime_incident_integration_logs (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      incident_id UUID NOT NULL REFERENCES uptime_incidents(id) ON DELETE CASCADE,
+      integration_id UUID NOT NULL REFERENCES uptime_integrations(id) ON DELETE CASCADE,
+      event_type TEXT NOT NULL DEFAULT 'down',
+      status_code INTEGER,
+      success BOOLEAN NOT NULL DEFAULT TRUE,
+      error_message TEXT,
+      sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE (incident_id, integration_id, event_type)
+    );
+
+    CREATE TABLE IF NOT EXISTS uptime_api_keys (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      user_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      key_type TEXT NOT NULL CHECK (key_type IN ('main', 'readonly', 'monitor')),
+      monitor_id UUID REFERENCES uptime_monitors(id) ON DELETE CASCADE,
+      key_prefix TEXT NOT NULL,
+      key_hash TEXT NOT NULL UNIQUE,
+      last_used_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_uptime_api_keys_user ON uptime_api_keys (user_id);
   `);
 }

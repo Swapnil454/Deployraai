@@ -1,7 +1,8 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { appendWorkspaceQuery } from "../workspaceApi";
 import {
   AlertCircle,
   CheckCircle2,
@@ -119,8 +120,11 @@ function PaginationBar({ pagination, onChange }: { pagination: Pagination; onCha
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
-export default function IncidentsPage() {
+function IncidentsPageInner() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const workspaceId = searchParams?.get("workspace") || null;
+
   const [incidents, setIncidents]     = useState<Incident[]>([]);
   const [pagination, setPagination]   = useState<Pagination | null>(null);
   const [totals, setTotals]           = useState<Totals | null>(null);
@@ -134,7 +138,7 @@ export default function IncidentsPage() {
     else setRefreshing(true);
     try {
       const params = new URLSearchParams({ page: String(pg), per_page: "20", status: sf });
-      const res = await fetch(`${API}/incidents?${params}`, { credentials: "include" });
+      const res = await fetch(appendWorkspaceQuery(`${API}/incidents?${params}`, workspaceId), { credentials: "include" });
       if (!res.ok) throw new Error("Failed to load incidents");
       const data = await res.json();
       setIncidents(data.incidents);
@@ -146,9 +150,9 @@ export default function IncidentsPage() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [page, statusFilter]);
+  }, [page, statusFilter, workspaceId]);
 
-  useEffect(() => { fetchIncidents(page, statusFilter); }, [page, statusFilter]);
+  useEffect(() => { fetchIncidents(page, statusFilter); }, [page, statusFilter, fetchIncidents]);
 
   // Auto-refresh ongoing incidents every 30s
   useEffect(() => {
@@ -293,7 +297,7 @@ export default function IncidentsPage() {
                   {incidents.map(incident => (
                     <div
                       key={incident.id}
-                      onClick={() => router.push(`/dashboard/uptime-cron/incidents/${incident.id}`)}
+                      onClick={() => router.push(appendWorkspaceQuery(`/dashboard/uptime-cron/incidents/${incident.id}`, workspaceId))}
                       className="group grid cursor-pointer grid-cols-[112px_minmax(180px,1.2fr)_minmax(180px,1.3fr)_165px_165px_124px_20px] items-center gap-4 px-5 py-3 text-[13px] transition-colors hover:bg-[#12141a]"
                     >
                       {/* Status */}
@@ -367,5 +371,13 @@ export default function IncidentsPage() {
         </div>
       </div>
     </main>
+  );
+}
+
+export default function IncidentsPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#09090b]" />}>
+      <IncidentsPageInner />
+    </Suspense>
   );
 }

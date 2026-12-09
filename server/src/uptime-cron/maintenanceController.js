@@ -1,9 +1,10 @@
 import { uptimeDb } from "./db.js";
-
-const owner = (req) => String(req.user.userId);
+import { requireUptimeAccess } from "./teamController.js";
 
 export async function listMaintenanceWindows(req, res) {
-  const userId = owner(req);
+  const ctx = await requireUptimeAccess(req, res, "viewer");
+  if (!ctx) return;
+  const userId = ctx.targetOwnerId;
   const { rows } = await uptimeDb.query(
     `SELECT w.*, 
        COALESCE(json_agg(DISTINCT m.monitor_id) FILTER (WHERE m.monitor_id IS NOT NULL), '[]') as monitor_ids,
@@ -16,11 +17,13 @@ export async function listMaintenanceWindows(req, res) {
      ORDER BY w.created_at DESC`,
     [userId]
   );
-  res.json({ windows: rows });
+  res.json({ windows: rows, workspace_role: ctx.role, workspace_team_name: ctx.teamName, is_owner: ctx.isOwner });
 }
 
 export async function getMaintenanceWindow(req, res) {
-  const userId = owner(req);
+  const ctx = await requireUptimeAccess(req, res, "viewer");
+  if (!ctx) return;
+  const userId = ctx.targetOwnerId;
   const { id } = req.params;
   const { rows } = await uptimeDb.query(
     `SELECT w.*, 
@@ -38,7 +41,9 @@ export async function getMaintenanceWindow(req, res) {
 }
 
 export async function createMaintenanceWindow(req, res) {
-  const userId = owner(req);
+  const ctx = await requireUptimeAccess(req, res, "editor");
+  if (!ctx) return;
+  const userId = ctx.targetOwnerId;
   const { name, timezone, recurrence_type, start_time, duration_minutes, days_of_week, one_time_start_at, monitor_ids } = req.body;
 
   if (!name || !timezone || !recurrence_type || !duration_minutes) {
@@ -90,7 +95,9 @@ export async function updateMaintenanceWindow(req, res) {
 }
 
 export async function deleteMaintenanceWindow(req, res) {
-  const userId = owner(req);
+  const ctx = await requireUptimeAccess(req, res, "admin");
+  if (!ctx) return;
+  const userId = ctx.targetOwnerId;
   const { id } = req.params;
   const { rowCount } = await uptimeDb.query("DELETE FROM uptime_maintenance_windows WHERE id = $1 AND user_id = $2", [id, userId]);
   if (rowCount === 0) return res.status(404).json({ error: "Not found" });
@@ -98,7 +105,9 @@ export async function deleteMaintenanceWindow(req, res) {
 }
 
 export async function toggleMaintenanceWindow(req, res) {
-  const userId = owner(req);
+  const ctx = await requireUptimeAccess(req, res, "editor");
+  if (!ctx) return;
+  const userId = ctx.targetOwnerId;
   const { id } = req.params;
   const { active } = req.body;
   const { rows } = await uptimeDb.query(

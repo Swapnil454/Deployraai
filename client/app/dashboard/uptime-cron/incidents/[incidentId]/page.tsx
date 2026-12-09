@@ -1,15 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useParams, useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { appendWorkspaceQuery } from "../../workspaceApi";
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowLeft,
+  Check,
   CheckCircle2,
-  Clock,
   Copy,
   ExternalLink,
+  Globe,
   Loader2,
   RefreshCw,
 } from "lucide-react";
@@ -54,322 +57,502 @@ interface DetailData {
 
 const API = `${process.env.NEXT_PUBLIC_API_URL || ""}/api/uptime-cron`;
 
-const EVENT_META: Record<string, { label: string; color: string; icon: string }> = {
-  failure_detected: { label: "Failure detected",        color: "text-red-400",     icon: "🔴" },
-  failure_confirmed:{ label: "Failure confirmed",       color: "text-red-400",     icon: "🔴" },
-  resolved:         { label: "Incident resolved",       color: "text-emerald-400", icon: "✅" },
-  slow_detected:    { label: "Slow response detected",  color: "text-amber-400",   icon: "⚠" },
-  slow_confirmed:   { label: "Slow response confirmed", color: "text-amber-400",   icon: "⚠" },
-  slow_resolved:    { label: "Speed restored",          color: "text-emerald-400", icon: "✅" },
+const EVENT_META: Record<
+  string,
+  { label: string; color: string; tone: "danger" | "warning" | "success" }
+> = {
+  failure_detected:  { label: "Failure detected",        color: "text-red-400",     tone: "danger" },
+  failure_confirmed: { label: "Failure confirmed",       color: "text-red-400",     tone: "danger" },
+  resolved:          { label: "Incident resolved",       color: "text-emerald-400", tone: "success" },
+  slow_detected:     { label: "Slow response detected",  color: "text-amber-400",   tone: "warning" },
+  slow_confirmed:    { label: "Slow response confirmed", color: "text-amber-400",   tone: "warning" },
+  slow_resolved:     { label: "Speed restored",          color: "text-emerald-400", tone: "success" },
 };
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function formatDateTime(d: string) {
   return new Date(d).toLocaleString(undefined, {
-    month: "short", day: "numeric", year: "numeric",
-    hour: "2-digit", minute: "2-digit", second: "2-digit",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
   });
 }
 
 function formatDuration(seconds: number): string {
-  if (seconds < 60) return `0h ${Math.floor(seconds / 60)}m ${seconds % 60}s`;
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = seconds % 60;
+  const safe = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(safe / 3600);
+  const m = Math.floor((safe % 3600) / 60);
+  const s = safe % 60;
   return `${h}h ${m}m ${s}s`;
 }
 
-function causeBadge(cause: string, errorMsg: string | null) {
-  const label = errorMsg ?? cause.replace(/_/g, " ");
-  const map: Record<string, string> = {
-    bad_status_code:  "bg-red-500/20 text-red-300 border-red-500/30",
-    timeout:          "bg-orange-500/20 text-orange-300 border-orange-500/30",
-    connection_error: "bg-rose-500/20 text-rose-300 border-rose-500/30",
-    slow_response:    "bg-amber-500/20 text-amber-300 border-amber-500/30",
-  };
-  const cls = map[cause] ?? "bg-zinc-700/50 text-zinc-300 border-zinc-600";
-  return (
-    <span className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-sm font-semibold ${cls}`}>
-      {label}
-    </span>
-  );
+function causeAccent(cause: string): string {
+  if (cause === "slow_response") return "border-l-amber-500 border-[#332917] bg-[#14110b] text-amber-200";
+  if (cause === "timeout") return "border-l-amber-500 border-[#332617] bg-[#14100b] text-amber-200";
+  return "border-l-red-500 border-[#361b1e] bg-[#140d0e] text-red-200";
+}
+
+function formatLocationName(loc: string | null | undefined): string {
+  if (!loc || loc === "default") return "Default Region";
+  return loc;
 }
 
 // ─── Live Timer ───────────────────────────────────────────────────────────────
 
-function LiveDuration({ startedAt, resolvedAt }: { startedAt: string; resolvedAt: string | null }) {
-  const [, setTick] = useState(0);
+function LiveDuration({
+  startedAt,
+  resolvedAt,
+  fallbackSeconds,
+}: {
+  startedAt: string;
+  resolvedAt: string | null;
+  fallbackSeconds: number;
+}) {
+  const [nowMs, setNowMs] = useState<number | null>(null);
+
   useEffect(() => {
     if (resolvedAt) return;
-    const id = setInterval(() => setTick(t => t + 1), 1000);
-    return () => clearInterval(id);
+    const initId = setTimeout(() => setNowMs(Date.now()), 0);
+    const id = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => {
+      clearTimeout(initId);
+      clearInterval(id);
+    };
   }, [resolvedAt]);
-  const endMs  = resolvedAt ? new Date(resolvedAt).getTime() : Date.now();
-  const sec    = Math.floor((endMs - new Date(startedAt).getTime()) / 1000);
-  return <>{formatDuration(Math.max(0, sec))}</>;
+
+  if (resolvedAt) {
+    const sec = Math.floor(
+      (new Date(resolvedAt).getTime() - new Date(startedAt).getTime()) / 1000
+    );
+    return <>{formatDuration(sec)}</>;
+  }
+
+  const sec =
+    nowMs !== null
+      ? Math.floor((nowMs - new Date(startedAt).getTime()) / 1000)
+      : fallbackSeconds;
+  return <>{formatDuration(sec)}</>;
 }
 
 // ─── Response Panel ───────────────────────────────────────────────────────────
 
-type PanelTab = "headers";
-
-function ResponsePanel({ url, method, monitorType, headers }: {
+function ResponsePanel({
+  url,
+  method,
+  monitorType,
+  headers,
+}: {
   url: string;
   method: string;
   monitorType?: string;
   headers: Record<string, string>;
 }) {
-  const [copied, setCopied] = useState(false);
+  const [copiedUrl, setCopiedUrl] = useState(false);
+  const [copiedHeaders, setCopiedHeaders] = useState(false);
 
-  const copy = () => {
+  const copyHeaders = () => {
     navigator.clipboard.writeText(JSON.stringify(headers, null, 2));
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    setCopiedHeaders(true);
+    setTimeout(() => setCopiedHeaders(false), 1800);
   };
 
-  return (
-    <div className="space-y-4">
-      {/* Request card */}
-      <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-4">
-        <h3 className="mb-3 text-sm font-bold text-zinc-200">Request.</h3>
-        <div className="flex items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs font-mono">
-          <span className="shrink-0 rounded bg-indigo-500/20 px-2 py-0.5 text-xs font-bold text-indigo-300">
-            {monitorType && !["http", "api", "keyword"].includes(monitorType) ? monitorType.toUpperCase() : method}
-          </span>
-          <span className="truncate text-zinc-300" title={url}>{url}</span>
-          <button onClick={() => navigator.clipboard.writeText(url)}
-            className="ml-auto shrink-0 rounded p-0.5 hover:bg-zinc-700 transition">
-            <Copy className="h-3.5 w-3.5 text-zinc-500" />
-          </button>
-        </div>
-      </div>
+  const copyUrl = () => {
+    navigator.clipboard.writeText(url);
+    setCopiedUrl(true);
+    setTimeout(() => setCopiedUrl(false), 1800);
+  };
 
-      {/* Response card */}
-      <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-4">
-        <div className="mb-3 flex items-center justify-between">
-          <h3 className="text-sm font-bold text-zinc-200">Response Headers.</h3>
-          <button onClick={copy}
-            className="flex items-center gap-1 rounded border border-zinc-700 px-2 py-0.5 text-xs text-zinc-400 hover:bg-zinc-800 transition">
-            <Copy className="h-3 w-3" />
-            {copied ? "Copied!" : "Copy"}
-          </button>
+  const protocolLabel =
+    monitorType && !["http", "api", "keyword"].includes(monitorType)
+      ? monitorType.toUpperCase()
+      : method;
+
+  return (
+    <div className="space-y-5">
+      {/* Request card */}
+      <section className="overflow-hidden rounded-lg border border-[#1f2026] bg-[#0c0d11]">
+        <div className="border-b border-[#1f2026] bg-[#111217] px-4 py-2.5">
+          <h3 className="text-[13px] font-semibold text-white">Request</h3>
         </div>
-        {Object.keys(headers).length === 0 ? (
-          <p className="text-xs text-zinc-600 italic">No response headers captured yet.</p>
-        ) : (
-          <div className="max-h-72 overflow-y-auto rounded-lg border border-zinc-700/60 bg-zinc-950 p-3">
-            <pre className="text-[11px] leading-5 text-zinc-300 whitespace-pre-wrap break-all">
-              {JSON.stringify(headers, null, 2)}
-            </pre>
+        <div className="p-4">
+          <div className="flex items-center gap-2 rounded-lg border border-[#23252d] bg-[#090a0d] px-3 py-2 text-xs font-mono">
+            <span className="shrink-0 rounded border border-[#272a34] bg-[#161820] px-2 py-0.5 text-[11px] font-semibold text-zinc-200">
+              {protocolLabel}
+            </span>
+            <span className="min-w-0 flex-1 truncate text-zinc-300" title={url}>
+              {url}
+            </span>
+            <button
+              type="button"
+              onClick={copyUrl}
+              title="Copy target"
+              className="shrink-0 rounded p-1 text-zinc-500 transition-colors hover:bg-[#1a1d26] hover:text-zinc-200"
+            >
+              {copiedUrl ? (
+                <Check className="h-3.5 w-3.5 text-emerald-400" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" />
+              )}
+            </button>
           </div>
-        )}
-      </div>
+        </div>
+      </section>
+
+      {/* Response Headers card */}
+      <section className="overflow-hidden rounded-lg border border-[#1f2026] bg-[#0c0d11]">
+        <div className="flex items-center justify-between border-b border-[#1f2026] bg-[#111217] px-4 py-2.5">
+          <h3 className="text-[13px] font-semibold text-white">Response Headers</h3>
+          {Object.keys(headers).length > 0 && (
+            <button
+              type="button"
+              onClick={copyHeaders}
+              className="inline-flex items-center gap-1 rounded border border-[#272a34] bg-[#161820] px-2 py-0.5 text-[11px] font-medium text-zinc-300 transition-colors hover:bg-[#1f222d] hover:text-white"
+            >
+              {copiedHeaders ? (
+                <Check className="h-3 w-3 text-emerald-400" />
+              ) : (
+                <Copy className="h-3 w-3" />
+              )}
+              {copiedHeaders ? "Copied" : "Copy"}
+            </button>
+          )}
+        </div>
+        <div className="p-4">
+          {Object.keys(headers).length === 0 ? (
+            <p className="text-[12.5px] text-zinc-500">
+              No response headers were captured for this check.
+            </p>
+          ) : (
+            <div className="max-h-72 overflow-y-auto rounded-lg border border-[#23252d] bg-[#090a0d] p-3">
+              <pre className="whitespace-pre-wrap break-all font-mono text-[11px] leading-5 text-zinc-300">
+                {JSON.stringify(headers, null, 2)}
+              </pre>
+            </div>
+          )}
+        </div>
+      </section>
     </div>
   );
 }
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
-export default function IncidentDetailPage() {
+function IncidentDetailPageInner() {
   const params = useParams();
+  const searchParams = useSearchParams();
+  const workspaceId = searchParams?.get("workspace") || null;
   const incidentId = params.incidentId as string;
 
-  const [data, setData]       = useState<DetailData | null>(null);
+  const [data, setData] = useState<DetailData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError]     = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
-  const fetch_ = async (silent = false) => {
-    if (!silent) setLoading(true);
-    else setRefreshing(true);
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
     try {
-      const res = await fetch(`${API}/incidents/${incidentId}`, { credentials: "include" });
+      const res = await fetch(
+        appendWorkspaceQuery(`${API}/incidents/${incidentId}`, workspaceId),
+        { credentials: "include" }
+      );
       if (!res.ok) throw new Error("Incident not found");
       setData(await res.json());
       setError(null);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to load incident");
     } finally {
-      setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, [incidentId, workspaceId]);
 
-  useEffect(() => { fetch_(); }, [incidentId]);
+  useEffect(() => {
+    let active = true;
+    fetch(appendWorkspaceQuery(`${API}/incidents/${incidentId}`, workspaceId), {
+      credentials: "include",
+    })
+      .then(async (res) => {
+        if (!res.ok) throw new Error("Incident not found");
+        return (await res.json()) as DetailData;
+      })
+      .then((json) => {
+        if (!active) return;
+        setData(json);
+        setError(null);
+      })
+      .catch((e: unknown) => {
+        if (!active) return;
+        setError(e instanceof Error ? e.message : "Failed to load incident");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [incidentId, workspaceId]);
 
-  // Auto-refresh if ongoing
+  // Auto-refresh ongoing incidents every 30s
   useEffect(() => {
     if (!data || data.incident.resolved_at) return;
-    const id = setInterval(() => fetch_(true), 30_000);
+    const id = setInterval(() => void handleRefresh(), 30_000);
     return () => clearInterval(id);
-  }, [data]);
+  }, [data, handleRefresh]);
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-zinc-950">
-        <Loader2 className="h-8 w-8 animate-spin text-zinc-600" />
+      <div className="flex w-full flex-auto shrink-0 items-center justify-center bg-[#09090b]">
+        <Loader2 className="h-6 w-6 animate-spin text-zinc-500" />
       </div>
     );
   }
 
   if (error || !data) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-zinc-950 text-zinc-500">
-        <AlertCircle className="h-10 w-10 text-red-500" />
-        <p className="text-sm">{error ?? "Incident not found"}</p>
-        <Link href="/dashboard/uptime-cron/incidents"
-          className="text-xs text-indigo-400 hover:underline">← Back to incidents</Link>
+      <div className="flex w-full flex-auto shrink-0 flex-col items-center justify-center gap-4 bg-[#09090b] px-6 text-zinc-400">
+        <AlertCircle className="h-9 w-9 text-red-400" />
+        <p className="text-[13.5px] text-zinc-300">{error ?? "Incident not found"}</p>
+        <Link
+          href={appendWorkspaceQuery("/dashboard/uptime-cron/incidents", workspaceId)}
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#23252d] bg-[#111217] px-4 text-[13px] font-medium text-zinc-200 hover:bg-[#191b22]"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Back to incidents
+        </Link>
       </div>
     );
   }
 
   const { incident, activity, response_headers } = data;
   const isOngoing = incident.status === "ongoing";
+  const protocolLabel = ["http", "api", "keyword"].includes(incident.monitor_type)
+    ? incident.http_method
+    : incident.monitor_type.toUpperCase();
+
+  const distinctRegions = Array.from(
+    new Set(activity.map((a) => formatLocationName(a.location)))
+  );
+  const regions = distinctRegions.length > 0 ? distinctRegions : ["Default Region"];
 
   return (
-    <main className="min-h-screen bg-zinc-950 pb-20 text-white">
-      {/* ── Hero header ── */}
-      <div className={`border-b px-8 py-8 ${isOngoing ? "border-red-900/30 bg-red-950/10" : "border-emerald-900/20 bg-emerald-950/5"}`}>
-        <div className="mx-auto max-w-7xl">
-          <Link href="/dashboard/uptime-cron/incidents"
-            className="mb-4 inline-flex items-center gap-1.5 text-xs text-zinc-500 hover:text-zinc-300 transition">
-            <ArrowLeft className="h-3.5 w-3.5" /> Back to incidents
+    <main className="w-full min-w-0 flex-auto shrink-0 bg-[#09090b] px-6 py-7 pb-16 text-zinc-100 lg:px-10">
+      <div className="mx-auto w-full max-w-7xl space-y-6">
+        {/* ── Header ── */}
+        <div>
+          <Link
+            href={appendWorkspaceQuery("/dashboard/uptime-cron/incidents", workspaceId)}
+            className="mb-4 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-zinc-500 transition-colors hover:text-zinc-200"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>Back to incidents</span>
           </Link>
 
-          <div className="flex items-start gap-4">
-            {/* Status dot */}
-            <div className={`mt-1 h-5 w-5 shrink-0 rounded-full ${isOngoing ? "bg-red-500 animate-pulse" : "bg-emerald-500"}`} />
-
-            <div className="flex-1 min-w-0">
-              <h1 className="text-xl font-bold text-white leading-snug">
-                {isOngoing ? "Ongoing" : "Resolved"} incident on{" "}
-                <span className="text-indigo-300 break-all">{incident.monitor_url}</span>
-              </h1>
-              <p className="mt-1 flex items-center gap-2 text-sm text-zinc-500">
-                <span className="font-mono text-xs bg-zinc-800 rounded px-1.5 py-0.5">
-                  {["http", "api", "keyword"].includes(incident.monitor_type) ? incident.http_method : incident.monitor_type.toUpperCase()}
+          <header className="flex flex-col justify-between gap-4 border-b border-[#1f2026] pb-6 md:flex-row md:items-end">
+            <div className="min-w-0 space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {isOngoing ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-md border border-[#361b1e] bg-[#180e10] px-2.5 py-0.5 text-[11.5px] font-medium text-red-400">
+                    <span className="h-1.5 w-1.5 rounded-full bg-red-500 animate-pulse" />
+                    Ongoing Incident
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 rounded-md border border-[#1a3326] bg-[#0e1a14] px-2.5 py-0.5 text-[11.5px] font-medium text-emerald-400">
+                    <CheckCircle2 className="h-3 w-3" />
+                    Resolved Incident
+                  </span>
+                )}
+                <span className="rounded border border-[#23252d] bg-[#14161c] px-2 py-0.5 font-mono text-[11px] font-medium text-zinc-300">
+                  {protocolLabel}
                 </span>
-                monitor for
-                <a href={incident.monitor_url} target="_blank" rel="noopener noreferrer"
-                  className="flex items-center gap-1 text-zinc-400 hover:text-indigo-400 transition">
-                  {incident.monitor_url}
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </a>
+              </div>
+
+              <h1 className="break-all text-2xl font-semibold tracking-tight text-white">
+                {incident.monitor_url}
+              </h1>
+
+              <p className="flex flex-wrap items-center gap-2 text-[13px] text-zinc-400">
+                <span>Started {formatDateTime(incident.started_at)}</span>
+                {incident.resolved_at && (
+                  <>
+                    <span className="text-zinc-600">&middot;</span>
+                    <span>Resolved {formatDateTime(incident.resolved_at)}</span>
+                  </>
+                )}
               </p>
             </div>
 
-            <div className="flex shrink-0 items-center gap-3">
-              <button onClick={() => fetch_(true)} disabled={refreshing}
-                className="flex items-center gap-2 rounded-lg border border-zinc-700 px-3 py-2 text-xs font-semibold text-zinc-300 hover:bg-zinc-800 transition disabled:opacity-50">
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleRefresh()}
+                disabled={refreshing}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#23252d] bg-[#111217] px-3.5 text-[13px] font-medium text-zinc-300 transition-colors hover:border-[#323540] hover:text-white disabled:opacity-50"
+              >
                 <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
-                Refresh
+                <span>Refresh</span>
               </button>
-              <Link href={`/dashboard/uptime-cron/monitoring/${incident.monitor_id}`}
-                className="flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-500 transition">
-                Go to monitor
+              <Link
+                href={appendWorkspaceQuery(
+                  `/dashboard/uptime-cron/monitoring/${incident.monitor_id}`,
+                  workspaceId
+                )}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-white px-4 text-[13px] font-semibold text-black transition-colors hover:bg-zinc-200"
+              >
+                <span>Go to monitor</span>
                 <ExternalLink className="h-3.5 w-3.5" />
               </Link>
             </div>
-          </div>
+          </header>
         </div>
-      </div>
 
-      {/* ── Body ── */}
-      <div className="mx-auto max-w-7xl px-8 pt-8">
-        <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
+        {/* ── Body ── */}
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
           {/* Left column */}
-          <div className="space-y-6">
+          <div className="min-w-0 space-y-5">
             {/* Root cause card */}
-            <div className="rounded-xl border border-zinc-800 bg-zinc-900/30 p-6">
-              <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-zinc-600">Root cause</p>
-              <div className="flex items-center gap-3">
-                {causeBadge(incident.cause, incident.first_error_message)}
-                <span className="text-sm text-zinc-400">in Default Region</span>
+            <section className="overflow-hidden rounded-lg border border-[#1f2026] bg-[#0c0d11]">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1f2026] bg-[#111217] px-5 py-3">
+                <h2 className="text-[13.5px] font-semibold text-white">Root cause</h2>
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-[#23252d] bg-[#161820] px-2.5 py-0.5 text-[11px] font-medium text-zinc-300">
+                  <Globe className="h-3 w-3 text-zinc-400" />
+                  {regions[0]}
+                </span>
               </div>
-            </div>
+              <div className="p-5">
+                <div
+                  className={`rounded-lg border border-l-2 px-4 py-3 text-[13px] leading-relaxed break-words ${causeAccent(
+                    incident.cause
+                  )}`}
+                >
+                  {incident.first_error_message ?? incident.cause.replace(/_/g, " ")}
+                </div>
+              </div>
+            </section>
 
-            {/* Status + Duration row */}
-            <div className="grid grid-cols-2 gap-4">
-              <div className="rounded-xl border border-zinc-800 bg-zinc-900/30 p-5">
-                <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-zinc-600">Status</p>
-                {isOngoing ? (
-                  <>
-                    <p className="text-lg font-bold text-red-400">Ongoing</p>
-                    <p className="mt-1 text-xs text-zinc-600">
-                      Started at {formatDateTime(incident.started_at)}
-                    </p>
-                  </>
-                ) : (
-                  <>
-                    <p className="text-lg font-bold text-emerald-400">Resolved</p>
-                    <p className="mt-1 text-xs text-zinc-600">
-                      Started at {formatDateTime(incident.started_at)}
-                    </p>
-                    <p className="text-xs text-zinc-600">
-                      Resolved at {formatDateTime(incident.resolved_at!)}
-                    </p>
-                  </>
-                )}
-              </div>
-              <div className="rounded-xl border border-zinc-800 bg-zinc-900/30 p-5">
-                <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-zinc-600">Duration</p>
-                <p className="text-2xl font-bold tabular-nums text-white">
-                  <LiveDuration startedAt={incident.started_at} resolvedAt={incident.resolved_at} />
+            {/* Key metrics grid */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div className="rounded-lg border border-[#1f2026] bg-[#0c0d11] p-4">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                  Status
                 </p>
-                {incident.affected_checks > 0 && (
-                  <p className="mt-1 text-xs text-zinc-600">{incident.affected_checks} failed check{incident.affected_checks !== 1 ? "s" : ""}</p>
-                )}
+                <p
+                  className={`mt-1.5 text-lg font-semibold ${
+                    isOngoing ? "text-red-400" : "text-emerald-400"
+                  }`}
+                >
+                  {isOngoing ? "Ongoing" : "Resolved"}
+                </p>
+                <p className="mt-1 text-[12px] text-zinc-400">
+                  Since {formatDateTime(incident.started_at)}
+                </p>
               </div>
-            </div>
 
-            {/* Region card */}
-            <div className="rounded-xl border border-zinc-800 bg-zinc-900/30 p-5">
-              <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-zinc-600">Regions</p>
-              <div className={`flex items-center gap-3 rounded-lg border px-4 py-3 text-sm font-semibold
-                ${isOngoing ? "border-red-800/40 bg-red-900/10 text-red-300" : "border-emerald-800/40 bg-emerald-900/10 text-emerald-300"}`}>
-                {isOngoing
-                  ? <AlertCircle className="h-4 w-4 text-red-400" />
-                  : <CheckCircle2 className="h-4 w-4 text-emerald-400" />}
-                Default Region
+              <div className="rounded-lg border border-[#1f2026] bg-[#0c0d11] p-4">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                  Duration
+                </p>
+                <p className="mt-1.5 text-lg font-semibold tabular-nums text-white">
+                  <LiveDuration
+                    startedAt={incident.started_at}
+                    resolvedAt={incident.resolved_at}
+                    fallbackSeconds={incident.duration_seconds}
+                  />
+                </p>
+                <p className="mt-1 text-[12px] text-zinc-400">
+                  {incident.affected_checks} failed check{incident.affected_checks !== 1 ? "s" : ""}
+                </p>
+              </div>
+
+              <div className="rounded-lg border border-[#1f2026] bg-[#0c0d11] p-4">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                  Affected Region
+                </p>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {regions.map((region) => (
+                    <span
+                      key={region}
+                      className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[12px] font-medium ${
+                        isOngoing
+                          ? "border-[#361b1e] bg-[#180e10] text-red-300"
+                          : "border-[#1a3326] bg-[#0e1a14] text-emerald-300"
+                      }`}
+                    >
+                      {isOngoing ? (
+                        <AlertCircle className="h-3.5 w-3.5 text-red-400" />
+                      ) : (
+                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                      )}
+                      {region}
+                    </span>
+                  ))}
+                </div>
               </div>
             </div>
 
             {/* Activity log */}
-            <div className="rounded-xl border border-zinc-800 bg-zinc-900/30">
-              <div className="border-b border-zinc-800 px-6 py-4">
-                <h2 className="text-base font-bold text-white">Activity log.</h2>
+            <section className="overflow-hidden rounded-lg border border-[#1f2026] bg-[#0c0d11]">
+              <div className="flex items-center justify-between border-b border-[#1f2026] bg-[#111217] px-5 py-3">
+                <h2 className="text-[13.5px] font-semibold text-white">Activity log</h2>
+                <span className="text-[11.5px] text-zinc-500 tabular-nums">
+                  {activity.length} {activity.length === 1 ? "entry" : "entries"}
+                </span>
               </div>
+
               {activity.length === 0 ? (
-                <div className="flex items-center justify-center py-10 text-sm text-zinc-600">
-                  No activity yet
+                <div className="py-10 text-center text-[13px] text-zinc-500">
+                  No activity recorded yet.
                 </div>
               ) : (
-                <div className="divide-y divide-zinc-800/50 px-6">
-                  {activity.map(entry => {
-                    const meta = EVENT_META[entry.event_type] ?? { label: entry.event_type, color: "text-zinc-400", icon: "•" };
+                <div className="divide-y divide-[#181920]">
+                  {activity.map((entry) => {
+                    const meta = EVENT_META[entry.event_type] ?? {
+                      label: entry.event_type.replace(/_/g, " "),
+                      color: "text-zinc-300",
+                      tone: "warning" as const,
+                    };
                     return (
-                      <div key={entry.id} className="flex items-start gap-4 py-3.5">
-                        <span className="mt-0.5 text-base shrink-0">{meta.icon}</span>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                            <span className={`text-sm font-semibold ${meta.color}`}>{meta.label}</span>
-                            {entry.status_code && (
-                              <span className="inline-block rounded bg-zinc-800 px-1.5 py-0.5 text-[11px] font-bold font-mono text-zinc-300">
-                                {entry.status_code}
-                              </span>
+                      <div
+                        key={entry.id}
+                        className="flex flex-col gap-2 px-5 py-3.5 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
+                      >
+                        <div className="flex min-w-0 items-start gap-3">
+                          <span className="mt-0.5 shrink-0">
+                            {meta.tone === "success" ? (
+                              <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                            ) : meta.tone === "warning" ? (
+                              <AlertTriangle className="h-4 w-4 text-amber-400" />
+                            ) : (
+                              <AlertCircle className="h-4 w-4 text-red-400" />
                             )}
-                            {entry.response_time_ms && (
-                              <span className="text-xs text-zinc-600">{entry.response_time_ms}ms</span>
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className={`text-[13px] font-semibold ${meta.color}`}>
+                                {meta.label}
+                              </span>
+                              {entry.status_code !== null && (
+                                <span className="rounded border border-[#23252d] bg-[#14161c] px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-zinc-300">
+                                  HTTP {entry.status_code}
+                                </span>
+                              )}
+                              {entry.response_time_ms !== null && (
+                                <span className="font-mono text-[11.5px] text-zinc-400 tabular-nums">
+                                  {entry.response_time_ms} ms
+                                </span>
+                              )}
+                            </div>
+                            {entry.message && (
+                              <p className="mt-1 break-words text-[12px] leading-relaxed text-zinc-400">
+                                {entry.message}
+                              </p>
                             )}
                           </div>
-                          {entry.message && (
-                            <p className="mt-0.5 text-xs text-zinc-500 truncate" title={entry.message}>
-                              {entry.message}
-                            </p>
-                          )}
                         </div>
-                        <div className="shrink-0 text-right text-xs text-zinc-600">
+
+                        <div className="shrink-0 pl-7 text-[11.5px] text-zinc-500 tabular-nums sm:pl-0 sm:text-right">
                           {formatDateTime(entry.occurred_at)}
                         </div>
                       </div>
@@ -377,11 +560,11 @@ export default function IncidentDetailPage() {
                   })}
                 </div>
               )}
-            </div>
+            </section>
           </div>
 
-          {/* Right column — Request + Response */}
-          <div className="space-y-4">
+          {/* Right column — Request + Response + Stats */}
+          <div className="min-w-0 space-y-5">
             <ResponsePanel
               url={incident.monitor_url}
               method={incident.http_method}
@@ -389,31 +572,44 @@ export default function IncidentDetailPage() {
               headers={response_headers}
             />
 
-            {/* Affected checks */}
-            <div className="rounded-xl border border-zinc-800 bg-zinc-900/30 p-4">
-              <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-zinc-600">Stats</p>
-              <div className="space-y-2 text-sm">
-                <div className="flex justify-between text-zinc-400">
-                  <span>Failed checks</span>
-                  <span className="font-bold text-red-400">{incident.affected_checks}</span>
+            <section className="overflow-hidden rounded-lg border border-[#1f2026] bg-[#0c0d11]">
+              <div className="border-b border-[#1f2026] bg-[#111217] px-4 py-2.5">
+                <h3 className="text-[13px] font-semibold text-white">Stats</h3>
+              </div>
+              <div className="divide-y divide-[#181920] px-4 text-[13px]">
+                <div className="flex items-center justify-between py-2.5">
+                  <span className="text-zinc-400">Failed checks</span>
+                  <span className="font-semibold text-red-400 tabular-nums">
+                    {incident.affected_checks}
+                  </span>
                 </div>
-                <div className="flex justify-between text-zinc-400">
-                  <span>Check interval</span>
-                  <span className="font-mono text-zinc-300">
+                <div className="flex items-center justify-between py-2.5">
+                  <span className="text-zinc-400">Check interval</span>
+                  <span className="font-mono text-zinc-200 tabular-nums">
                     {incident.interval_seconds < 60
                       ? `${incident.interval_seconds}s`
                       : `${incident.interval_seconds / 60}m`}
                   </span>
                 </div>
-                <div className="flex justify-between text-zinc-400">
-                  <span>Activity entries</span>
-                  <span className="font-mono text-zinc-300">{activity.length}</span>
+                <div className="flex items-center justify-between py-2.5">
+                  <span className="text-zinc-400">Activity entries</span>
+                  <span className="font-mono text-zinc-200 tabular-nums">
+                    {activity.length}
+                  </span>
                 </div>
               </div>
-            </div>
+            </section>
           </div>
         </div>
       </div>
     </main>
+  );
+}
+
+export default function IncidentDetailPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#09090b]" />}>
+      <IncidentDetailPageInner />
+    </Suspense>
   );
 }

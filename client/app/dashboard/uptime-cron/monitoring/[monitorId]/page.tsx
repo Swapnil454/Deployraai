@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { appendWorkspaceQuery, hasWorkspacePermission } from "../../workspaceApi";
 import {
   CheckCircle2,
   ChevronLeft,
@@ -452,15 +453,20 @@ function PaginationBar({ pagination, onChange }: { pagination: Pagination; onCha
 
 // ─── Main page ────────────────────────────────────────────────────────────────
 
-export default function MonitorDetailPage() {
+function MonitorDetailPageInner() {
   const params  = useParams();
   const router  = useRouter();
+  const searchParams = useSearchParams();
+  const workspaceId = searchParams?.get("workspace") || null;
   const monitorId = params?.monitorId as string;
 
   // Dashboard data (header + chart + summary)
-  const [data, setData]       = useState<DashboardData | null>(null);
+  const [data, setData]       = useState<(DashboardData & { workspace_role?: string }) | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError]     = useState<string | null>(null);
+  const workspaceRole = data?.workspace_role || "owner";
+  const canEdit = hasWorkspacePermission(workspaceRole, "editor");
+  const canAdmin = hasWorkspacePermission(workspaceRole, "admin");
 
   // Chart controls
   const [chartWindow, setChartWindow] = useState<ChartWindow>("1h");
@@ -497,8 +503,8 @@ export default function MonitorDetailPage() {
   const fetchData = useCallback(async (silent = false) => {
     if (!silent) setError(null);
     try {
-      const res = await fetch(`${API}/monitors/${monitorId}`, { credentials: "include" });
-      if (res.status === 404) { router.replace("/dashboard/uptime-cron"); return; }
+      const res = await fetch(appendWorkspaceQuery(`${API}/monitors/${monitorId}`, workspaceId), { credentials: "include" });
+      if (res.status === 404) { router.replace(appendWorkspaceQuery("/dashboard/uptime-cron", workspaceId)); return; }
       if (!res.ok) throw new Error(`Server error ${res.status}`);
       setData(await res.json());
     } catch (e: unknown) {
@@ -506,7 +512,7 @@ export default function MonitorDetailPage() {
     } finally {
       setLoading(false);
     }
-  }, [monitorId, router]);
+  }, [monitorId, router, workspaceId]);
 
   // ── Fetch checks (paginated, filtered) ──────────────────────────────────────
 
@@ -519,7 +525,7 @@ export default function MonitorDetailPage() {
         filter,
         ...(window !== "all" ? { window } : {}),
       });
-      const res = await fetch(`${API}/monitors/${monitorId}/checks?${qs}`, { credentials: "include" });
+      const res = await fetch(appendWorkspaceQuery(`${API}/monitors/${monitorId}/checks?${qs}`, workspaceId), { credentials: "include" });
       if (!res.ok) return;
       const json = await res.json();
       setChecks(json.checks);
@@ -527,7 +533,7 @@ export default function MonitorDetailPage() {
     } finally {
       setChecksLoading(false);
     }
-  }, [monitorId]);
+  }, [monitorId, workspaceId]);
 
   useEffect(() => { fetchData(); }, [fetchData]);
 
@@ -556,7 +562,7 @@ export default function MonitorDetailPage() {
     setPauseError(null);
     const newPaused = !data.monitor.is_paused;
     try {
-      const res = await fetch(`${API}/monitors/${monitorId}/pause`, {
+      const res = await fetch(appendWorkspaceQuery(`${API}/monitors/${monitorId}/pause`, workspaceId), {
         method: "PATCH", credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ paused: newPaused }),
@@ -577,9 +583,9 @@ export default function MonitorDetailPage() {
     setDeleting(true);
     setDeleteError(null);
     try {
-      const res = await fetch(`${API}/monitors/${monitorId}`, { method: "DELETE", credentials: "include" });
+      const res = await fetch(appendWorkspaceQuery(`${API}/monitors/${monitorId}`, workspaceId), { method: "DELETE", credentials: "include" });
       if (!res.ok) { const j = await res.json().catch(() => ({})); throw new Error(j.error || `Error ${res.status}`); }
-      router.replace("/dashboard/uptime-cron");
+      router.replace(appendWorkspaceQuery("/dashboard/uptime-cron", workspaceId));
     } catch (e: unknown) {
       setDeleteError(e instanceof Error ? e.message : "Failed to delete");
       setDeleting(false);
@@ -601,7 +607,7 @@ export default function MonitorDetailPage() {
       <main className="flex min-h-full flex-col items-center justify-center gap-4 bg-black text-white">
         <XCircle className="h-10 w-10 text-red-500" />
         <p className="text-zinc-400">{error ?? "Monitor not found"}</p>
-        <Link href="/dashboard/uptime-cron" className="text-sm text-indigo-400 hover:underline">← Back to monitors</Link>
+        <Link href={appendWorkspaceQuery("/dashboard/uptime-cron", workspaceId)} className="text-sm text-indigo-400 hover:underline">← Back to monitors</Link>
       </main>
     );
   }
@@ -662,7 +668,7 @@ export default function MonitorDetailPage() {
           {/* ── Header ── */}
           <header className="flex flex-col gap-4 border-b border-zinc-800 pb-6 sm:flex-row sm:items-start sm:justify-between">
             <div className="flex items-start gap-3">
-              <Link href="/dashboard/uptime-cron"
+              <Link href={appendWorkspaceQuery("/dashboard/uptime-cron", workspaceId)}
                 className="mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-zinc-800 text-zinc-400 transition hover:border-zinc-600 hover:text-white">
                 <ChevronLeft className="h-4 w-4" />
               </Link>
@@ -709,15 +715,19 @@ export default function MonitorDetailPage() {
                   className="grid h-9 w-9 place-items-center rounded-lg border border-zinc-800 text-zinc-400 transition hover:border-zinc-600 hover:text-white">
                   <RefreshCw className="h-4 w-4" />
                 </button>
-                <button onClick={handlePauseToggle} disabled={pausing}
-                  className="inline-flex h-9 items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-900 px-3 text-sm font-semibold text-zinc-300 transition hover:bg-zinc-800 disabled:cursor-wait disabled:opacity-50">
-                  {pausing ? <Loader2 className="h-4 w-4 animate-spin" /> : monitor.is_paused ? <Play className="h-4 w-4 text-emerald-400" /> : <Pause className="h-4 w-4" />}
-                  {monitor.is_paused ? "Resume" : "Pause"}
-                </button>
-                <button onClick={() => { setShowDeleteModal(true); setDeleteError(null); }} title="Delete monitor"
-                  className="grid h-9 w-9 place-items-center rounded-lg border border-zinc-800 text-zinc-500 transition hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-400">
-                  <Trash2 className="h-4 w-4" />
-                </button>
+                {canEdit && (
+                  <button onClick={handlePauseToggle} disabled={pausing}
+                    className="inline-flex h-9 items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-900 px-3 text-sm font-semibold text-zinc-300 transition hover:bg-zinc-800 disabled:cursor-wait disabled:opacity-50">
+                    {pausing ? <Loader2 className="h-4 w-4 animate-spin" /> : monitor.is_paused ? <Play className="h-4 w-4 text-emerald-400" /> : <Pause className="h-4 w-4" />}
+                    {monitor.is_paused ? "Resume" : "Pause"}
+                  </button>
+                )}
+                {canAdmin && (
+                  <button onClick={() => { setShowDeleteModal(true); setDeleteError(null); }} title="Delete monitor"
+                    className="grid h-9 w-9 place-items-center rounded-lg border border-zinc-800 text-zinc-500 transition hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-400">
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                )}
               </div>
               {pauseError  && <p className="text-xs text-red-400">{pauseError}</p>}
               {deleteError && <p className="text-xs text-red-400">{deleteError}</p>}
@@ -779,7 +789,7 @@ export default function MonitorDetailPage() {
                     <div className="mt-2.5 flex flex-col gap-1.5">
                       <p className="text-xs text-red-400/70">Incident ongoing</p>
                       {incidents.find((i) => !i.resolved_at) && (
-                        <Link href={`/dashboard/uptime-cron/incidents/${incidents.find((i) => !i.resolved_at)?.id}`}
+                        <Link href={appendWorkspaceQuery(`/dashboard/uptime-cron/incidents/${incidents.find((i) => !i.resolved_at)?.id}`, workspaceId)}
                           className="inline-flex max-w-max items-center gap-1.5 rounded-md bg-red-500/10 px-2.5 py-1 text-xs font-semibold text-red-400 border border-red-500/20 hover:bg-red-500/20 transition">
                           View Incident <ExternalLink className="h-3 w-3" />
                         </Link>
@@ -880,7 +890,7 @@ export default function MonitorDetailPage() {
                 </div>
                 {incidents.slice(0, incidentPage).map((inc) => (
                   <Link key={inc.id}
-                    href={`/dashboard/uptime-cron/incidents/${inc.id}`}
+                    href={appendWorkspaceQuery(`/dashboard/uptime-cron/incidents/${inc.id}`, workspaceId)}
                     className="grid grid-cols-2 items-start gap-4 border-b border-zinc-800/40 px-6 py-3 last:border-b-0 md:grid-cols-4 md:items-center hover:bg-zinc-800/30 transition cursor-pointer group">
                     <div className="flex items-center gap-2">
                       {inc.resolved_at
@@ -1050,5 +1060,13 @@ export default function MonitorDetailPage() {
         </div>
       </main>
     </>
+  );
+}
+
+export default function MonitorDetailPage() {
+  return (
+    <Suspense fallback={<div className="min-h-full bg-black" />}>
+      <MonitorDetailPageInner />
+    </Suspense>
   );
 }

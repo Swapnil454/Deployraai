@@ -3,6 +3,32 @@ import { validateMonitorPayload } from "./validation.js";
 import { isMonitorUnderMaintenance } from "./maintenanceEvaluation.js";
 import { ch } from "../utils/clickhouse.js";
 import { getProberSystemStatus, setAutoNativeProber } from "./service.js";
+import { ensureTeamSchema, requireUptimeAccess } from "./teamController.js";
+import { ensureIntegrationsSchema, syncMonitorIntegrations } from "./integrationController.js";
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function syncMonitorNotificationMembers(monitorId, ownerUserId, memberIds) {
+  await ensureTeamSchema();
+  await uptimeDb.query(`DELETE FROM uptime_monitor_notifications WHERE monitor_id = $1`, [monitorId]);
+  const cleanIds = Array.isArray(memberIds)
+    ? [...new Set(memberIds.filter((id) => typeof id === "string" && UUID_RE.test(id)))]
+    : [];
+  if (cleanIds.length === 0) return [];
+
+  const { rows: owned } = await uptimeDb.query(
+    `SELECT id FROM uptime_team_members WHERE owner_user_id = $1 AND id = ANY($2::uuid[])`,
+    [ownerUserId, cleanIds]
+  );
+  const validIds = owned.map((r) => r.id);
+  for (const memberId of validIds) {
+    await uptimeDb.query(
+      `INSERT INTO uptime_monitor_notifications (monitor_id, member_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+      [monitorId, memberId]
+    );
+  }
+  return validIds;
+}
 
 const owner = (req) => String(req.user.userId);
 
@@ -15,18 +41,22 @@ async function ensureDefaultGroup(userId) {
 }
 
 export async function listGroups(req, res) {
-  const userId = owner(req);
+  const ctx = await requireUptimeAccess(req, res, "viewer");
+  if (!ctx) return;
+  const userId = ctx.targetOwnerId;
   await ensureDefaultGroup(userId);
   const { rows } = await uptimeDb.query("SELECT * FROM uptime_groups WHERE user_id = $1 ORDER BY created_at", [userId]);
-  res.json({ groups: rows });
+  res.json({ groups: rows, workspace_role: ctx.role, workspace_team_name: ctx.teamName, is_owner: ctx.isOwner });
 }
 
 export async function createGroup(req, res) {
+  const ctx = await requireUptimeAccess(req, res, "admin");
+  if (!ctx) return;
   const name = String(req.body.name || "").trim();
   if (!name || name.length > 80) return res.status(400).json({ error: "Group name must be between 1 and 80 characters." });
   const { rows } = await uptimeDb.query(
     "INSERT INTO uptime_groups (user_id, name) VALUES ($1, $2) ON CONFLICT (user_id, name) DO UPDATE SET name = EXCLUDED.name RETURNING *",
-    [owner(req), name],
+    [ctx.targetOwnerId, name],
   );
   res.status(201).json({ group: rows[0] });
 }
@@ -39,7 +69,10 @@ export async function createGroup(req, res) {
  * - open incident count
  */
 export async function listMonitors(req, res) {
-  const userId = owner(req);
+  await Promise.all([ensureTeamSchema(), ensureIntegrationsSchema()]);
+  const ctx = await requireUptimeAccess(req, res, "viewer");
+  if (!ctx) return;
+  const userId = ctx.targetOwnerId;
 
   const { rows } = await uptimeDb.query(
     `
@@ -50,6 +83,14 @@ export async function listMonitors(req, res) {
       COALESCE(hs.next_expected_at, m.next_expected_at) AS next_expected_at,
       COALESCE(hs.last_ping_at, m.last_checked_at) AS last_checked_at,
       g.name AS group_name,
+      COALESCE(
+        (SELECT ARRAY_AGG(mn.member_id) FROM uptime_monitor_notifications mn WHERE mn.monitor_id = m.id),
+        '{}'::uuid[]
+      ) AS notification_member_ids,
+      COALESCE(
+        (SELECT ARRAY_AGG(mi.integration_id) FROM uptime_monitor_integrations mi WHERE mi.monitor_id = m.id),
+        '{}'::uuid[]
+      ) AS notification_integration_ids,
 
       -- 24-hour uptime % (using daily metrics)
       (
@@ -113,7 +154,13 @@ export async function listMonitors(req, res) {
   }));
 
   const system_status = await getProberSystemStatus();
-  res.json({ monitors: monitorsWithMaintenance, system_status });
+  res.json({
+    monitors: monitorsWithMaintenance,
+    system_status,
+    workspace_role: ctx.role,
+    workspace_team_name: ctx.teamName,
+    is_owner: ctx.isOwner,
+  });
 }
 
 export async function getSystemStatus(req, res) {
@@ -127,6 +174,8 @@ export async function getSystemStatus(req, res) {
 
 export async function toggleAutoNativeProber(req, res) {
   try {
+    const ctx = await requireUptimeAccess(req, res, "admin");
+    if (!ctx) return;
     const { enabled } = req.body;
     const auto_native = setAutoNativeProber(enabled);
     const system_status = await getProberSystemStatus();
@@ -141,18 +190,29 @@ export async function toggleAutoNativeProber(req, res) {
  * last 30 days of checks for the response chart, and last 20 incidents.
  */
 export async function getMonitorDashboard(req, res) {
+  await Promise.all([ensureTeamSchema(), ensureIntegrationsSchema()]);
+  const ctx = await requireUptimeAccess(req, res, "viewer");
+  if (!ctx) return;
   const monitorResult = await uptimeDb.query(
     `SELECT m.*,
             COALESCE(hs.status, m.status) AS status,
             COALESCE(hs.last_ping_at, m.last_ping_at) AS last_ping_at,
             COALESCE(hs.next_expected_at, m.next_expected_at) AS next_expected_at,
             COALESCE(hs.last_ping_at, m.last_checked_at) AS last_checked_at,
-            g.name AS group_name 
+            g.name AS group_name,
+            COALESCE(
+              (SELECT ARRAY_AGG(mn.member_id) FROM uptime_monitor_notifications mn WHERE mn.monitor_id = m.id),
+              '{}'::uuid[]
+            ) AS notification_member_ids,
+            COALESCE(
+              (SELECT ARRAY_AGG(mi.integration_id) FROM uptime_monitor_integrations mi WHERE mi.monitor_id = m.id),
+              '{}'::uuid[]
+            ) AS notification_integration_ids 
      FROM uptime_monitors m 
      LEFT JOIN uptime_groups g ON g.id = m.group_id 
      LEFT JOIN uptime_heartbeat_state hs ON hs.id = m.id AND m.monitor_type = 'heartbeat'
      WHERE m.id = $1 AND m.user_id = $2`,
-    [req.params.monitorId, owner(req)],
+    [req.params.monitorId, ctx.targetOwnerId],
   );
   const monitor = monitorResult.rows[0];
   if (!monitor) return res.status(404).json({ error: "Monitor not found." });
@@ -287,6 +347,9 @@ export async function getMonitorDashboard(req, res) {
     },
     up_since: monitor.status === "up" ? upSince.rows[0]?.up_since : null,
     mtbf_hours,
+    workspace_role: ctx.role,
+    workspace_team_name: ctx.teamName,
+    is_owner: ctx.isOwner,
   });
 }
 
@@ -299,9 +362,11 @@ export async function getMonitorDashboard(req, res) {
  *   window  = 1h | 3h | 6h | 12h (default: all time)
  */
 export async function listChecks(req, res) {
+  const ctx = await requireUptimeAccess(req, res, "viewer");
+  if (!ctx) return;
   const monitorResult = await uptimeDb.query(
     "SELECT id FROM uptime_monitors WHERE id = $1 AND user_id = $2",
-    [req.params.monitorId, owner(req)],
+    [req.params.monitorId, ctx.targetOwnerId],
   );
   if (!monitorResult.rowCount) return res.status(404).json({ error: "Monitor not found." });
 
@@ -435,8 +500,10 @@ export async function listChecks(req, res) {
 
 export async function createMonitor(req, res) {
   try {
+    const ctx = await requireUptimeAccess(req, res, "admin");
+    if (!ctx) return;
     const monitor = validateMonitorPayload(req.body);
-    const userId = owner(req);
+    const userId = ctx.targetOwnerId;
     const defaultGroup = await ensureDefaultGroup(userId);
     monitor.group_id ||= defaultGroup.id;
     if (monitor.group_id) {
@@ -538,13 +605,31 @@ export async function createMonitor(req, res) {
         monitor.managed_by || 'engine',
       ],
     );
-    res.status(201).json({ monitor: rows[0] });
+    let notification_member_ids = [];
+    if (Array.isArray(req.body.notification_member_ids)) {
+      notification_member_ids = await syncMonitorNotificationMembers(
+        rows[0].id,
+        userId,
+        req.body.notification_member_ids
+      );
+    }
+    let notification_integration_ids = [];
+    if (Array.isArray(req.body.notification_integration_ids)) {
+      notification_integration_ids = await syncMonitorIntegrations(
+        rows[0].id,
+        userId,
+        req.body.notification_integration_ids
+      );
+    }
+    res.status(201).json({ monitor: { ...rows[0], notification_member_ids, notification_integration_ids } });
   } catch (error) {
     res.status(400).json({ error: error.message || "Invalid monitor configuration." });
   }
 }
 
 export async function pauseMonitor(req, res) {
+  const ctx = await requireUptimeAccess(req, res, "editor");
+  if (!ctx) return;
   const isPaused = Boolean(req.body.paused);
   const { rows } = await uptimeDb.query(
     `UPDATE uptime_monitors 
@@ -553,7 +638,7 @@ export async function pauseMonitor(req, res) {
          next_expected_at = CASE WHEN $3 THEN next_expected_at ELSE NOW() + make_interval(secs => interval_seconds + COALESCE(grace_period_seconds, 0)) END,
          updated_at = NOW() 
      WHERE id = $1 AND user_id = $2 RETURNING *`,
-    [req.params.monitorId, owner(req), isPaused],
+    [req.params.monitorId, ctx.targetOwnerId, isPaused],
   );
   if (!rows[0]) return res.status(404).json({ error: "Monitor not found." });
 
@@ -574,7 +659,9 @@ export async function pauseMonitor(req, res) {
 
 export async function updateMonitor(req, res) {
   try {
-    const userId = owner(req);
+    const ctx = await requireUptimeAccess(req, res, "editor");
+    if (!ctx) return;
+    const userId = ctx.targetOwnerId;
     const monitor = validateMonitorPayload(req.body);
 
     if (monitor.group_id) {
@@ -696,16 +783,40 @@ export async function updateMonitor(req, res) {
       ],
     );
     if (!rows[0]) return res.status(404).json({ error: "Monitor not found." });
-    res.json({ monitor: rows[0] });
+    let notification_member_ids;
+    if (Array.isArray(req.body.notification_member_ids)) {
+      notification_member_ids = await syncMonitorNotificationMembers(
+        rows[0].id,
+        userId,
+        req.body.notification_member_ids
+      );
+    }
+    let notification_integration_ids;
+    if (Array.isArray(req.body.notification_integration_ids)) {
+      notification_integration_ids = await syncMonitorIntegrations(
+        rows[0].id,
+        userId,
+        req.body.notification_integration_ids
+      );
+    }
+    res.json({
+      monitor: {
+        ...rows[0],
+        ...(notification_member_ids !== undefined ? { notification_member_ids } : {}),
+        ...(notification_integration_ids !== undefined ? { notification_integration_ids } : {}),
+      },
+    });
   } catch (error) {
     res.status(400).json({ error: error.message || "Invalid monitor configuration." });
   }
 }
 
 export async function deleteMonitor(req, res) {
+  const ctx = await requireUptimeAccess(req, res, "admin");
+  if (!ctx) return;
   const { rowCount } = await uptimeDb.query(
     "DELETE FROM uptime_monitors WHERE id = $1 AND user_id = $2",
-    [req.params.monitorId, owner(req)],
+    [req.params.monitorId, ctx.targetOwnerId],
   );
   if (!rowCount) return res.status(404).json({ error: "Monitor not found." });
   res.json({ success: true });
@@ -720,7 +831,9 @@ export async function deleteMonitor(req, res) {
  *   per_page = rows per page             (default: 20, max: 100)
  */
 export async function listIncidents(req, res) {
-  const userId = owner(req);
+  const ctx = await requireUptimeAccess(req, res, "viewer");
+  if (!ctx) return;
+  const userId = ctx.targetOwnerId;
   const status  = req.query.status   ?? "all";   // all | ongoing | degraded | resolved
   const page    = Math.max(1, parseInt(req.query.page     ?? "1",  10));
   const perPage = Math.min(100, Math.max(1, parseInt(req.query.per_page ?? "20", 10)));
@@ -802,7 +915,9 @@ export async function listIncidents(req, res) {
  * Full incident detail: info + activity log + request/response snapshot.
  */
 export async function getIncident(req, res) {
-  const userId = owner(req);
+  const ctx = await requireUptimeAccess(req, res, "viewer");
+  if (!ctx) return;
+  const userId = ctx.targetOwnerId;
 
   // Fetch incident + monitor (ownership check via JOIN)
   const incResult = await uptimeDb.query(
@@ -1211,10 +1326,12 @@ function plan(hours) {
 
 export async function getMonitorLatency(req, res) {
   try {
+    const ctx = await requireUptimeAccess(req, res, "viewer");
+    if (!ctx) return;
     const { monitorId } = req.params;
     if (!/^[0-9a-f-]{36}$/i.test(monitorId)) return res.status(400).end();
 
-    const authCheck = await uptimeDb.query("SELECT id FROM uptime_monitors WHERE id = $1 AND user_id = $2", [monitorId, owner(req)]);
+    const authCheck = await uptimeDb.query("SELECT id FROM uptime_monitors WHERE id = $1 AND user_id = $2", [monitorId, ctx.targetOwnerId]);
     if (!authCheck.rowCount) return res.status(404).end();
 
     const hours = Math.min(Number(req.query.hours) || 24, 24 * 90);
@@ -1249,10 +1366,12 @@ export async function getMonitorLatency(req, res) {
 
 export async function getMonitorUptime(req, res) {
   try {
+    const ctx = await requireUptimeAccess(req, res, "viewer");
+    if (!ctx) return;
     const { monitorId } = req.params;
     if (!/^[0-9a-f-]{36}$/i.test(monitorId)) return res.status(400).end();
 
-    const authCheck = await uptimeDb.query("SELECT id FROM uptime_monitors WHERE id = $1 AND user_id = $2", [monitorId, owner(req)]);
+    const authCheck = await uptimeDb.query("SELECT id FROM uptime_monitors WHERE id = $1 AND user_id = $2", [monitorId, ctx.targetOwnerId]);
     if (!authCheck.rowCount) return res.status(404).end();
 
     const hours = Math.min(Number(req.query.hours) || 24, 24 * 90);

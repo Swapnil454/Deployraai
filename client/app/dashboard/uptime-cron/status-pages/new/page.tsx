@@ -1,38 +1,57 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Globe, Loader2, Lock, Save } from "lucide-react";
 import MonitorSelectionList, {
   type SelectableMonitor,
   type SelectedMonitorConfig,
 } from "../MonitorSelectionList";
+import SlugInput, { normalizeStatusSlug } from "../SlugInput";
+import { appendWorkspaceQuery, hasWorkspacePermission, notifyWorkspacesUpdated } from "../../workspaceApi";
 
-export default function NewStatusPage() {
+function NewStatusPageInner() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const workspaceId = searchParams?.get("workspace") || null;
+
   const [monitors, setMonitors] = useState<SelectableMonitor[]>([]);
+  const [workspaceRole, setWorkspaceRole] = useState<string>("owner");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showValidationErrors, setShowValidationErrors] = useState(false);
 
+  const canEdit = hasWorkspacePermission(workspaceRole, "editor");
+  const canAdmin = hasWorkspacePermission(workspaceRole, "admin");
+
   // Form state
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
+  const [slugTaken, setSlugTaken] = useState(false);
   const [isPublic, setIsPublic] = useState(true);
+  const [requestPublish, setRequestPublish] = useState(true);
   const [slugModified, setSlugModified] = useState(false);
   const [selectedMap, setSelectedMap] = useState<Record<string, SelectedMonitorConfig>>({});
 
   const API = `${process.env.NEXT_PUBLIC_API_URL || ""}/api/uptime-cron`;
 
+  const handleSlugStatusChange = useCallback(
+    (status: { checking: boolean; available: boolean | null }) => {
+      setSlugTaken(!status.checking && status.available === false);
+    },
+    []
+  );
+
   useEffect(() => {
     let active = true;
-    fetch(`${API}/monitors`, { credentials: "include" })
+    fetch(appendWorkspaceQuery(`${API}/monitors`, workspaceId), { credentials: "include" })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error("Failed to load monitors"))))
       .then((data) => {
         if (!active) return;
         setMonitors(data.monitors || []);
+        if (data.workspace_role) setWorkspaceRole(data.workspace_role);
         setLoading(false);
       })
       .catch((err) => {
@@ -43,7 +62,7 @@ export default function NewStatusPage() {
     return () => {
       active = false;
     };
-  }, [API]);
+  }, [API, workspaceId]);
 
   const handleTitleChange = (val: string) => {
     setTitle(val);
@@ -86,6 +105,15 @@ export default function NewStatusPage() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanSlug = normalizeStatusSlug(slug);
+    if (!cleanSlug) {
+      setError("Please enter a valid URL slug using letters or numbers.");
+      return;
+    }
+    if (slugTaken) {
+      setError("That URL slug is already taken. Choose another slug or pick the suggested one.");
+      return;
+    }
     const entries = Object.entries(selectedMap);
     const hasMissingFields = entries.some(
       ([, cfg]) => !cfg.display_name.trim() || !cfg.description.trim()
@@ -106,21 +134,23 @@ export default function NewStatusPage() {
         description: cfg.description.trim(),
       }));
 
-      const res = await fetch(`${API}/status-pages`, {
+      const res = await fetch(appendWorkspaceQuery(`${API}/status-pages`, workspaceId), {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title,
-          slug,
-          is_public: isPublic,
+          slug: cleanSlug,
+          is_public: canAdmin ? isPublic : false,
+          request_publish: canAdmin ? false : requestPublish,
           monitors: monitorPayload,
           monitor_ids: entries.map(([id]) => id),
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to create status page");
-      router.push("/dashboard/uptime-cron/status-pages");
+      notifyWorkspacesUpdated();
+      router.push(appendWorkspaceQuery("/dashboard/uptime-cron/status-pages", workspaceId));
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to create status page");
       setSaving(false);
@@ -135,12 +165,31 @@ export default function NewStatusPage() {
     );
   }
 
+  if (!canEdit) {
+    return (
+      <main className="w-full flex-auto shrink-0 bg-[#09090b] px-6 py-12 text-zinc-100 lg:px-10">
+        <div className="mx-auto max-w-xl rounded-xl border border-[#1f2026] bg-[#0c0d11] p-8 text-center">
+          <h1 className="text-lg font-semibold text-white">Viewer access is read-only</h1>
+          <p className="mt-2 text-[13px] text-zinc-400">
+            Viewers cannot create or modify status pages. Ask the team owner or an admin for Editor access.
+          </p>
+          <Link
+            href={appendWorkspaceQuery("/dashboard/uptime-cron/status-pages", workspaceId)}
+            className="mt-5 inline-flex h-9 items-center rounded-lg bg-white px-4 text-[13px] font-semibold text-black hover:bg-zinc-200"
+          >
+            Back to status pages
+          </Link>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main className="w-full flex-auto shrink-0 bg-[#09090b] px-6 py-7 pb-16 text-zinc-100 lg:px-10">
       <form onSubmit={handleSave} className="mx-auto w-full max-w-7xl space-y-6">
         <div>
           <Link
-            href="/dashboard/uptime-cron/status-pages"
+            href={appendWorkspaceQuery("/dashboard/uptime-cron/status-pages", workspaceId)}
             className="mb-4 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-zinc-500 transition-colors hover:text-zinc-200"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
@@ -169,7 +218,15 @@ export default function NewStatusPage() {
               ) : (
                 <Save className="h-3.5 w-3.5" />
               )}
-              <span>{saving ? "Creating…" : "Create status page"}</span>
+              <span>
+                {saving
+                  ? "Creating…"
+                  : canAdmin
+                    ? "Create status page"
+                    : requestPublish
+                      ? "Create & request publish"
+                      : "Create draft"}
+              </span>
             </button>
           </header>
         </div>
@@ -186,7 +243,7 @@ export default function NewStatusPage() {
             <h2 className="text-[13.5px] font-semibold text-white">1. General settings</h2>
           </div>
 
-          <div className="grid gap-4 p-5 lg:grid-cols-12 lg:items-end">
+          <div className="grid gap-4 p-5 lg:grid-cols-12 lg:items-start">
             <label className="block lg:col-span-4">
               <span className="mb-1.5 block text-[12.5px] font-medium text-zinc-300">
                 Status Page Name
@@ -201,57 +258,76 @@ export default function NewStatusPage() {
               />
             </label>
 
-            <label className="block lg:col-span-4">
-              <span className="mb-1.5 block text-[12.5px] font-medium text-zinc-300">
-                URL Slug
-              </span>
-              <div className="flex h-10 overflow-hidden rounded-lg border border-[#23252d] bg-[#090a0d] transition-colors focus-within:border-zinc-500">
-                <span className="inline-flex shrink-0 items-center whitespace-nowrap border-r border-[#23252d] bg-[#14161c] px-3 font-mono text-[12px] text-zinc-400">
-                  /status-page/
-                </span>
-                <input
-                  required
-                  type="text"
-                  value={slug}
-                  onChange={(e) => {
-                    setSlug(e.target.value);
-                    setSlugModified(true);
-                  }}
-                  placeholder="my-company"
-                  className="min-w-0 flex-1 bg-transparent px-3 text-[13.5px] text-white placeholder-zinc-600 outline-none"
-                />
-              </div>
-            </label>
+            <SlugInput
+              value={slug}
+              onChange={(next, fromUser) => {
+                setSlug(next);
+                if (fromUser) setSlugModified(true);
+              }}
+              apiBase={API}
+              onStatusChange={handleSlugStatusChange}
+            />
 
-            <div className="flex h-10 items-center justify-between gap-3 rounded-lg border border-[#23252d] bg-[#0e1015] px-3.5 lg:col-span-4">
-              <div className="flex min-w-0 items-center gap-2.5">
-                {isPublic ? (
-                  <Globe className="h-4 w-4 shrink-0 text-emerald-400" />
-                ) : (
-                  <Lock className="h-4 w-4 shrink-0 text-zinc-500" />
-                )}
-                <span className="truncate text-[13px] font-medium text-zinc-200">
-                  {isPublic ? "Public page" : "Private (members only)"}
-                </span>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={isPublic}
-                aria-label="Make this status page public"
-                onClick={() => setIsPublic((v) => !v)}
-                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-colors ${
-                  isPublic
-                    ? "border-emerald-500/60 bg-emerald-500"
-                    : "border-[#2a2d37] bg-[#181a20]"
-                }`}
-              >
-                <span
-                  className={`inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform ${
-                    isPublic ? "translate-x-4.5" : "translate-x-0.5"
-                  }`}
-                />
-              </button>
+            <div className="flex h-10 items-center justify-between gap-3 rounded-lg border border-[#23252d] bg-[#0e1015] px-3.5 lg:col-span-4 lg:mt-[24px]">
+              {canAdmin ? (
+                <>
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    {isPublic ? (
+                      <Globe className="h-4 w-4 shrink-0 text-emerald-400" />
+                    ) : (
+                      <Lock className="h-4 w-4 shrink-0 text-zinc-500" />
+                    )}
+                    <span className="truncate text-[13px] font-medium text-zinc-200">
+                      {isPublic ? "Public page" : "Private (members only)"}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={isPublic}
+                    aria-label="Make this status page public"
+                    onClick={() => setIsPublic((v) => !v)}
+                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-colors ${
+                      isPublic
+                        ? "border-emerald-500/60 bg-emerald-500"
+                        : "border-[#2a2d37] bg-[#181a20]"
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform ${
+                        isPublic ? "translate-x-4.5" : "translate-x-0.5"
+                      }`}
+                    />
+                  </button>
+                </>
+              ) : (
+                <>
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <Lock className="h-4 w-4 shrink-0 text-amber-400" />
+                    <span className="truncate text-[12.5px] font-medium text-zinc-200">
+                      {requestPublish ? "Request Admin approval to publish" : "Save as private draft"}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={requestPublish}
+                    aria-label="Request admin approval to publish"
+                    onClick={() => setRequestPublish((v) => !v)}
+                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-colors ${
+                      requestPublish
+                        ? "border-amber-500/60 bg-amber-500"
+                        : "border-[#2a2d37] bg-[#181a20]"
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform ${
+                        requestPublish ? "translate-x-4.5" : "translate-x-0.5"
+                      }`}
+                    />
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </section>
@@ -263,12 +339,13 @@ export default function NewStatusPage() {
           showValidationErrors={showValidationErrors}
           onToggleMonitor={toggleMonitor}
           onUpdateField={updateMonitorField}
+          workspaceId={workspaceId}
         />
 
         {/* Bottom Actions */}
         <div className="flex items-center justify-end gap-3 border-t border-[#1f2026] pt-5">
           <Link
-            href="/dashboard/uptime-cron/status-pages"
+            href={appendWorkspaceQuery("/dashboard/uptime-cron/status-pages", workspaceId)}
             className="inline-flex h-9 items-center rounded-lg border border-[#23252d] bg-[#111217] px-4 text-[13px] font-medium text-zinc-300 transition-colors hover:border-[#323540] hover:text-white"
           >
             Cancel
@@ -283,10 +360,26 @@ export default function NewStatusPage() {
             ) : (
               <Save className="h-3.5 w-3.5" />
             )}
-            <span>{saving ? "Creating…" : "Create status page"}</span>
+            <span>
+              {saving
+                ? "Creating…"
+                : canAdmin
+                  ? "Create status page"
+                  : requestPublish
+                    ? "Create & request publish"
+                    : "Create draft"}
+            </span>
           </button>
         </div>
       </form>
     </main>
+  );
+}
+
+export default function NewStatusPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#09090b]" />}>
+      <NewStatusPageInner />
+    </Suspense>
   );
 }

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { HelpCircle, Plus, Search, X } from "lucide-react";
+import { appendWorkspaceQuery } from "../workspaceApi";
 
 export interface SelectableMonitor {
   id: string;
@@ -28,6 +29,7 @@ interface MonitorSelectionListProps {
     field: keyof SelectedMonitorConfig,
     value: string
   ) => void;
+  workspaceId?: string | null;
 }
 
 function StatusIndicator({ status }: { status: string }) {
@@ -53,6 +55,7 @@ export default function MonitorSelectionList({
   showValidationErrors = false,
   onToggleMonitor,
   onUpdateField,
+  workspaceId = null,
 }: MonitorSelectionListProps) {
   const [availableQuery, setAvailableQuery] = useState("");
 
@@ -79,7 +82,7 @@ export default function MonitorSelectionList({
         <div className="px-5 py-12 text-center text-[13px] text-zinc-500">
           You haven&apos;t created any monitors yet.{" "}
           <Link
-            href="/dashboard/uptime-cron/monitoring/new"
+            href={appendWorkspaceQuery("/dashboard/uptime-cron/monitoring/new", workspaceId)}
             className="font-medium text-white underline underline-offset-4"
           >
             Create a monitor first
@@ -103,7 +106,7 @@ export default function MonitorSelectionList({
               Set the public display title and optional hover description (shown inside the <code className="text-zinc-400">?</code> tooltip) for each service.
             </p>
           </div>
-          <span className="rounded-md border border-[#23252d] bg-[#161820] px-2.5 py-1 font-mono text-[11.5px] font-medium tabular-nums text-zinc-300">
+          <span className="rounded-md bg-[#232630] px-2.5 py-1 font-mono text-[11.5px] font-semibold tabular-nums text-white">
             {selectedIds.length} selected
           </span>
         </div>
@@ -144,12 +147,12 @@ export default function MonitorSelectionList({
                     <div className="flex min-w-0 items-center gap-2.5">
                       <StatusIndicator status={m.status} />
                       <span
-                        className="min-w-0 truncate font-mono text-[12px] text-zinc-300"
+                        className="min-w-0 flex-1 truncate font-mono text-[12.5px] text-zinc-200"
                         title={target}
                       >
                         {target}
                       </span>
-                      <span className="shrink-0 rounded border border-[#22242c] bg-[#14161c] px-1.5 py-0.5 font-mono text-[10px] uppercase text-zinc-500">
+                      <span className="shrink-0 rounded-md bg-[#232630] px-2 py-0.5 font-mono text-[10.5px] font-semibold uppercase tracking-wide text-zinc-100">
                         {m.monitor_type}
                       </span>
                     </div>
@@ -263,10 +266,10 @@ export default function MonitorSelectionList({
                   </div>
 
                   <div className="flex shrink-0 items-center gap-2.5">
-                    <span className="rounded border border-[#22242c] bg-[#14161c] px-1.5 py-0.5 font-mono text-[10px] uppercase text-zinc-500">
+                    <span className="rounded-md bg-[#232630] px-2 py-0.5 font-mono text-[10.5px] font-semibold uppercase tracking-wide text-zinc-100">
                       {m.monitor_type}
                     </span>
-                    <span className="inline-flex items-center gap-1 rounded-md border border-[#23252d] bg-[#14161c] px-2 py-0.5 text-[11.5px] font-medium text-zinc-300 transition-colors group-hover:border-white group-hover:bg-white group-hover:text-black">
+                    <span className="inline-flex items-center gap-1 rounded-md bg-[#2a2e3b] px-2.5 py-1 text-[11.5px] font-medium text-white transition-colors group-hover:bg-white group-hover:text-black">
                       <Plus className="h-3 w-3" />
                       Add
                     </span>

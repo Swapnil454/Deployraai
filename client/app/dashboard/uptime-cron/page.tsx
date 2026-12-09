@@ -1,8 +1,9 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { appendWorkspaceQuery, hasWorkspacePermission } from "./workspaceApi";
 import {
   Activity,
   ChevronDown,
@@ -21,6 +22,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import TeamNotifySelector from "./TeamNotifySelector";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -85,6 +87,8 @@ interface Monitor {
   packet_count: number | null;
   packet_timeout: number | null;
   under_maintenance?: boolean;
+  notification_member_ids?: string[];
+  notification_integration_ids?: string[];
 }
 
 interface SystemStatus {
@@ -159,9 +163,10 @@ function Sparkbar({ sparkline }: { sparkline: boolean[] }) {
 
 // ─── Edit Slide-Over Panel ────────────────────────────────────────────────────
 
-function EditPanel({ monitor, groups, onClose, onSaved }: {
+function EditPanel({ monitor, groups, workspaceId, onClose, onSaved }: {
   monitor: Monitor;
   groups: Array<{ id: string; name: string }>;
+  workspaceId?: string | null;
   onClose: () => void;
   onSaved: (updated: Monitor) => void;
 }) {
@@ -212,6 +217,12 @@ function EditPanel({ monitor, groups, onClose, onSaved }: {
   const [apiResponseSizeLimit, setApiResponseSizeLimit] = useState(
     monitor.api_response_size_limit_kb ? String(monitor.api_response_size_limit_kb) : "512"
   );
+  const [notificationMemberIds, setNotificationMemberIds] = useState<string[]>(
+    Array.isArray(monitor.notification_member_ids) ? monitor.notification_member_ids : []
+  );
+  const [notificationIntegrationIds, setNotificationIntegrationIds] = useState<string[]>(
+    Array.isArray(monitor.notification_integration_ids) ? monitor.notification_integration_ids : []
+  );
 
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const val = e.target.type === "checkbox" ? (e.target as HTMLInputElement).checked : e.target.value;
@@ -256,6 +267,8 @@ function EditPanel({ monitor, groups, onClose, onSaved }: {
         api_assertions:            form.monitor_type === "api" ? apiAssertions.map(({ id, ...rest }) => rest) : null,
         api_assertion_logic:       form.monitor_type === "api" ? apiAssertionLogic : null,
         api_response_size_limit_kb:form.monitor_type === "api" ? Number(apiResponseSizeLimit) : null,
+        notification_member_ids:   notificationMemberIds,
+        notification_integration_ids: notificationIntegrationIds,
       };
 
       if ((form.monitor_type === "ping" || form.monitor_type === "port") && form.url) {
@@ -276,7 +289,7 @@ function EditPanel({ monitor, groups, onClose, onSaved }: {
         throw new Error(`Timeout (${body.timeout_seconds}s) must be less than check interval (${formatInterval(body.interval_seconds)})`);
       }
 
-      const res = await fetch(`${API}/monitors/${monitor.id}`, {
+      const res = await fetch(appendWorkspaceQuery(`${API}/monitors/${monitor.id}`, workspaceId), {
         method: "PATCH",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
@@ -654,6 +667,19 @@ function EditPanel({ monitor, groups, onClose, onSaved }: {
             </div>
           )}
 
+          {/* Who will notify you? */}
+          <div className="rounded-xl border border-zinc-800 bg-zinc-900/30 p-4 space-y-3">
+            <p className="text-xs font-bold text-zinc-400 uppercase tracking-wider">Who will notify you?</p>
+            <TeamNotifySelector
+              selectedIds={notificationMemberIds}
+              onChange={setNotificationMemberIds}
+              selectedIntegrationIds={notificationIntegrationIds}
+              onIntegrationsChange={setNotificationIntegrationIds}
+              compact
+              workspaceId={workspaceId}
+            />
+          </div>
+
           {error && (
             <div className="rounded-lg border border-red-800 bg-red-900/20 px-4 py-2.5 text-sm text-red-300">
               {error}
@@ -681,9 +707,12 @@ function EditPanel({ monitor, groups, onClose, onSaved }: {
 import { createPortal } from "react-dom";
 
 function MonitorActions({
-  monitor, onPause, onDelete, onEdit, pendingDelete, deletingId, cancelDelete,
+  monitor, workspaceId, canEdit, canAdmin, onPause, onDelete, onEdit, pendingDelete, deletingId, cancelDelete,
 }: {
   monitor: Monitor;
+  workspaceId?: string | null;
+  canEdit: boolean;
+  canAdmin: boolean;
   onPause: (id: string, paused: boolean) => void;
   onDelete: (id: string) => void;
   onEdit: (monitor: Monitor) => void;
@@ -769,52 +798,62 @@ function MonitorActions({
           className="z-[999] w-52 overflow-hidden rounded-lg border border-[#23252d] bg-[#111217] py-1 shadow-xl"
         >
           <Link
-            href={`/dashboard/uptime-cron/monitoring/${monitor.id}`}
+            href={appendWorkspaceQuery(`/dashboard/uptime-cron/monitoring/${monitor.id}`, workspaceId)}
             className="flex items-center gap-2.5 px-3.5 py-2 text-[13px] text-zinc-200 hover:bg-[#191b22]"
             onClick={() => setOpen(false)}
           >
             <Activity className="h-3.5 w-3.5 text-zinc-400" /> View dashboard
           </Link>
-          <button
-            onClick={(e) => { e.stopPropagation(); setOpen(false); onEdit(monitor); }}
-            className="flex w-full items-center gap-2.5 px-3.5 py-2 text-[13px] text-zinc-200 hover:bg-[#191b22]"
-          >
-            <Edit2 className="h-3.5 w-3.5 text-zinc-400" /> Edit monitor
-          </button>
+          {canEdit && (
+            <button
+              onClick={(e) => { e.stopPropagation(); setOpen(false); onEdit(monitor); }}
+              className="flex w-full items-center gap-2.5 px-3.5 py-2 text-[13px] text-zinc-200 hover:bg-[#191b22]"
+            >
+              <Edit2 className="h-3.5 w-3.5 text-zinc-400" /> Edit monitor
+            </button>
+          )}
           <a href={monitor.url} target="_blank" rel="noopener noreferrer"
             className="flex items-center gap-2.5 px-3.5 py-2 text-[13px] text-zinc-200 hover:bg-[#191b22]"
             onClick={() => setOpen(false)}
           >
             <ExternalLink className="h-3.5 w-3.5 text-zinc-400" /> Visit URL
           </a>
-          <button
-            onClick={(e) => { e.stopPropagation(); setOpen(false); onPause(monitor.id, !monitor.is_paused); }}
-            className="flex w-full items-center gap-2.5 px-3.5 py-2 text-[13px] text-zinc-200 hover:bg-[#191b22]"
-          >
-            {monitor.is_paused ? <Play className="h-3.5 w-3.5 text-zinc-400" /> : <Pause className="h-3.5 w-3.5 text-zinc-400" />}
-            {monitor.is_paused ? "Resume" : "Pause"}
-          </button>
-          <div className="my-1 border-t border-[#1f2026]" />
-          {isPending ? (
-            <div className="flex items-center gap-1 px-3 py-1.5">
-              <span className="flex-1 text-xs text-red-400">Sure?</span>
-              <button onClick={(e) => { e.stopPropagation(); setOpen(false); onDelete(monitor.id); }}
-                className="rounded bg-red-600 px-2 py-1 text-xs font-semibold text-white hover:bg-red-500">
-                {isDeleting ? <Loader2 className="h-3 w-3 animate-spin" /> : "Delete"}
+          {canEdit && (
+            <>
+              <button
+                onClick={(e) => { e.stopPropagation(); setOpen(false); onPause(monitor.id, !monitor.is_paused); }}
+                className="flex w-full items-center gap-2.5 px-3.5 py-2 text-[13px] text-zinc-200 hover:bg-[#191b22]"
+              >
+                {monitor.is_paused ? <Play className="h-3.5 w-3.5 text-zinc-400" /> : <Pause className="h-3.5 w-3.5 text-zinc-400" />}
+                {monitor.is_paused ? "Resume" : "Pause"}
               </button>
-              <button onClick={(e) => { e.stopPropagation(); setOpen(false); cancelDelete(); }}
-                className="rounded bg-[#1e2028] px-2 py-1 text-xs font-semibold text-zinc-300 hover:bg-[#272a34]">
-                Cancel
-              </button>
-            </div>
-          ) : (
-            <button
-              onClick={(e) => { e.stopPropagation(); setOpen(false); onDelete(monitor.id); }}
-              className="flex w-full items-center gap-2.5 px-3.5 py-2 text-[13px] text-red-400 hover:bg-[#1c1315]"
-            >
-              {isDeleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-              Delete
-            </button>
+              {canAdmin && (
+                <>
+                  <div className="my-1 border-t border-[#1f2026]" />
+                  {isPending ? (
+                    <div className="flex items-center gap-1 px-3 py-1.5">
+                      <span className="flex-1 text-xs text-red-400">Sure?</span>
+                      <button onClick={(e) => { e.stopPropagation(); setOpen(false); onDelete(monitor.id); }}
+                        className="rounded bg-red-600 px-2 py-1 text-xs font-semibold text-white hover:bg-red-500">
+                        {isDeleting ? <Loader2 className="h-3 w-3 animate-spin" /> : "Delete"}
+                      </button>
+                      <button onClick={(e) => { e.stopPropagation(); setOpen(false); cancelDelete(); }}
+                        className="rounded bg-[#1e2028] px-2 py-1 text-xs font-semibold text-zinc-300 hover:bg-[#272a34]">
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      onClick={(e) => { e.stopPropagation(); setOpen(false); onDelete(monitor.id); }}
+                      className="flex w-full items-center gap-2.5 px-3.5 py-2 text-[13px] text-red-400 hover:bg-[#1c1315]"
+                    >
+                      {isDeleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                      Delete
+                    </button>
+                  )}
+                </>
+              )}
+            </>
           )}
         </div>,
         document.body
@@ -826,9 +865,12 @@ function MonitorActions({
 // ─── Monitor row ──────────────────────────────────────────────────────────────
 
 function MonitorRow({
-  monitor, onPause, onDelete, onEdit, pendingDelete, deletingId, cancelDelete,
+  monitor, workspaceId, canEdit, canAdmin, onPause, onDelete, onEdit, pendingDelete, deletingId, cancelDelete,
 }: {
   monitor: Monitor;
+  workspaceId?: string | null;
+  canEdit: boolean;
+  canAdmin: boolean;
   onPause: (id: string, paused: boolean) => void;
   onDelete: (id: string) => void;
   onEdit: (monitor: Monitor) => void;
@@ -869,7 +911,7 @@ function MonitorRow({
   return (
     // Use div + onClick instead of <Link> wrapper to avoid nested <a> from actions menu
     <div
-      onClick={() => router.push(`/dashboard/uptime-cron/monitoring/${monitor.id}`)}
+      onClick={() => router.push(appendWorkspaceQuery(`/dashboard/uptime-cron/monitoring/${monitor.id}`, workspaceId))}
       className="group flex cursor-pointer items-center gap-3.5 px-4 py-3 transition-colors hover:bg-[#12141a]"
     >
       <StatusDot status={monitor.status} under_maintenance={monitor.under_maintenance} />
@@ -929,6 +971,9 @@ function MonitorRow({
       <div onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}>
         <MonitorActions
           monitor={monitor}
+          workspaceId={workspaceId}
+          canEdit={canEdit}
+          canAdmin={canAdmin}
           onPause={onPause}
           onDelete={onDelete}
           onEdit={onEdit}
@@ -944,10 +989,13 @@ function MonitorRow({
 // ─── Group section ────────────────────────────────────────────────────────────
 
 function GroupSection({
-  name, monitors, onPause, onDelete, onEdit, pendingDelete, deletingId, cancelDelete,
+  name, monitors, workspaceId, canEdit, canAdmin, onPause, onDelete, onEdit, pendingDelete, deletingId, cancelDelete,
 }: {
   name: string;
   monitors: Monitor[];
+  workspaceId?: string | null;
+  canEdit: boolean;
+  canAdmin: boolean;
   onPause: (id: string, paused: boolean) => void;
   onDelete: (id: string) => void;
   onEdit: (monitor: Monitor) => void;
@@ -976,7 +1024,7 @@ function GroupSection({
       {!collapsed && (
         <div className="divide-y divide-[#181920]">
           {monitors.map((m) => (
-            <MonitorRow key={m.id} monitor={m}
+            <MonitorRow key={m.id} monitor={m} workspaceId={workspaceId} canEdit={canEdit} canAdmin={canAdmin}
               onPause={onPause} onDelete={onDelete} onEdit={onEdit}
               pendingDelete={pendingDelete} deletingId={deletingId} cancelDelete={cancelDelete} />
           ))}
@@ -1034,11 +1082,18 @@ function SummaryBar({ monitors }: { monitors: Monitor[] }) {
 
 // ─── Main page ────────────────────────────────────────────────────────────────
 
-export default function UptimeCronMonitoringPage() {
+function UptimeCronMonitoringPageInner() {
+  const searchParams = useSearchParams();
+  const workspaceId = searchParams?.get("workspace") || null;
+
   const [monitors, setMonitors]     = useState<Monitor[]>([]);
   const [groups, setGroups]         = useState<Array<{ id: string; name: string }>>([]);
   const [systemStatus, setSystemStatus] = useState<SystemStatus | null>(null);
+  const [workspaceRole, setWorkspaceRole] = useState<string>("owner");
+  const [workspaceTeamName, setWorkspaceTeamName] = useState<string | null>(null);
   const [loading, setLoading]       = useState(true);
+  const canEdit = hasWorkspacePermission(workspaceRole, "editor");
+  const canAdmin = hasWorkspacePermission(workspaceRole, "admin");
   const [search, setSearch]         = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | MonitorStatus>("all");
   const [filterOpen, setFilterOpen] = useState(false);
@@ -1049,11 +1104,11 @@ export default function UptimeCronMonitoringPage() {
   const filterRef = useRef<HTMLDivElement>(null);
 
   async function handleToggleAutoNative() {
-    if (!systemStatus || togglingAutoNative) return;
+    if (!canAdmin || !systemStatus || togglingAutoNative) return;
     const nextVal = !systemStatus.auto_native_prober;
     setTogglingAutoNative(true);
     try {
-      const res = await fetch(`${API}/system-status/auto-native`, {
+      const res = await fetch(appendWorkspaceQuery(`${API}/system-status/auto-native`, workspaceId), {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
@@ -1073,17 +1128,19 @@ export default function UptimeCronMonitoringPage() {
   const fetchMonitors = useCallback(async () => {
     try {
       const [mRes, gRes] = await Promise.all([
-        fetch(`${API}/monitors`, { credentials: "include" }),
-        fetch(`${API}/groups`,   { credentials: "include" }),
+        fetch(appendWorkspaceQuery(`${API}/monitors`, workspaceId), { credentials: "include" }),
+        fetch(appendWorkspaceQuery(`${API}/groups`, workspaceId),   { credentials: "include" }),
       ]);
       if (mRes.ok) {
         const d = await mRes.json();
         setMonitors(d.monitors ?? []);
         if (d.system_status) setSystemStatus(d.system_status);
+        if (d.workspace_role) setWorkspaceRole(d.workspace_role);
+        setWorkspaceTeamName(d.workspace_team_name || null);
       }
       if (gRes.ok) { const d = await gRes.json(); setGroups(d.groups  ?? []); }
     } catch { /* silent */ } finally { setLoading(false); }
-  }, []);
+  }, [workspaceId]);
 
   useEffect(() => { fetchMonitors(); }, [fetchMonitors]);
   useEffect(() => { const id = setInterval(fetchMonitors, 30_000); return () => clearInterval(id); }, [fetchMonitors]);
@@ -1104,7 +1161,7 @@ export default function UptimeCronMonitoringPage() {
 
   async function handlePause(id: string, paused: boolean) {
     setMonitors((ms) => ms.map((m) => m.id === id ? { ...m, is_paused: paused, status: paused ? "paused" : "pending" } : m));
-    await fetch(`${API}/monitors/${id}/pause`, {
+    await fetch(appendWorkspaceQuery(`${API}/monitors/${id}/pause`, workspaceId), {
       method: "PATCH", credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ paused }),
@@ -1117,7 +1174,7 @@ export default function UptimeCronMonitoringPage() {
     setDeletingId(id);
     setPendingDelete(null);
     try {
-      await fetch(`${API}/monitors/${id}`, { method: "DELETE", credentials: "include" });
+      await fetch(appendWorkspaceQuery(`${API}/monitors/${id}`, workspaceId), { method: "DELETE", credentials: "include" });
       setMonitors((ms) => ms.filter((m) => m.id !== id));
     } catch { fetchMonitors(); }
     finally { setDeletingId(null); }
@@ -1152,7 +1209,7 @@ export default function UptimeCronMonitoringPage() {
           <header className="flex flex-col justify-between gap-4 border-b border-[#1f2026] pb-6 md:flex-row md:items-end">
             <div>
               <p className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.16em] text-zinc-400">
-                Uptime Monitoring
+                {workspaceTeamName ? `Uptime Cron Job (${workspaceTeamName}) · ${workspaceRole}` : "Uptime Monitoring"}
               </p>
               <div className="flex flex-wrap items-center gap-3">
                 <h1 className="flex items-center gap-2.5 text-2xl font-semibold tracking-tight text-white">
@@ -1189,7 +1246,7 @@ export default function UptimeCronMonitoringPage() {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {systemStatus && (
+              {systemStatus && canAdmin && (
                 <button
                   onClick={handleToggleAutoNative}
                   disabled={togglingAutoNative}
@@ -1213,10 +1270,12 @@ export default function UptimeCronMonitoringPage() {
                 title="Refresh">
                 <RefreshCw className="h-3.5 w-3.5" />
               </button>
-              <Link href="/dashboard/uptime-cron/monitoring/new"
-                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-white px-3.5 text-[13px] font-semibold text-black transition-colors hover:bg-zinc-200">
-                <Plus className="h-3.5 w-3.5" /> New monitor
-              </Link>
+              {canAdmin && (
+                <Link href={appendWorkspaceQuery("/dashboard/uptime-cron/monitoring/new", workspaceId)}
+                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-white px-3.5 text-[13px] font-semibold text-black transition-colors hover:bg-zinc-200">
+                  <Plus className="h-3.5 w-3.5" /> New monitor
+                </Link>
+              )}
             </div>
           </header>
 
@@ -1307,8 +1366,8 @@ export default function UptimeCronMonitoringPage() {
                   ? "Create an HTTP monitor to check your website, API, or scheduled endpoint."
                   : "Try clearing the search or changing the status filter."}
               </p>
-              {monitors.length === 0 && (
-                <Link href="/dashboard/uptime-cron/monitoring/new"
+              {monitors.length === 0 && canAdmin && (
+                <Link href={appendWorkspaceQuery("/dashboard/uptime-cron/monitoring/new", workspaceId)}
                   className="mt-5 inline-flex h-9 items-center gap-1.5 rounded-lg bg-white px-4 text-[13px] font-semibold text-black transition-colors hover:bg-zinc-200">
                   <Plus className="h-3.5 w-3.5" /> Create your first monitor
                 </Link>
@@ -1323,6 +1382,7 @@ export default function UptimeCronMonitoringPage() {
               {Object.entries(grouped).map(([groupName, groupMonitors]) => (
                 <GroupSection
                   key={groupName} name={groupName} monitors={groupMonitors}
+                  workspaceId={workspaceId} canEdit={canEdit} canAdmin={canAdmin}
                   onPause={handlePause} onDelete={handleDelete} onEdit={setEditingMonitor}
                   pendingDelete={pendingDelete} deletingId={deletingId} cancelDelete={() => setPendingDelete(null)}
                 />
@@ -1333,14 +1393,23 @@ export default function UptimeCronMonitoringPage() {
       </main>
 
       {/* Edit slide-over */}
-      {editingMonitor && (
+      {editingMonitor && canEdit && (
         <EditPanel
           monitor={editingMonitor}
           groups={groups}
+          workspaceId={workspaceId}
           onClose={() => setEditingMonitor(null)}
           onSaved={handleSaved}
         />
       )}
     </>
+  );
+}
+
+export default function UptimeCronMonitoringPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#09090b]" />}>
+      <UptimeCronMonitoringPageInner />
+    </Suspense>
   );
 }

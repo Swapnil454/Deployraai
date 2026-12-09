@@ -7,6 +7,8 @@ import { runPortCheck } from "./portChecker.js";
 import { runDnsCheck } from "./dnsChecker.js";
 import { runUdpCheck } from "./udpChecker.js";
 import { refreshMaintenanceCache, isMonitorUnderMaintenance } from "./maintenanceEvaluation.js";
+import { dispatchIncidentTeamAlerts, dispatchPendingIncidentAlerts } from "./teamController.js";
+import { dispatchIncidentIntegrationAlerts, dispatchPendingIntegrationAlerts } from "./integrationController.js";
 import crypto from "node:crypto";
 
 const TICK_MS = 15_000;
@@ -348,16 +350,21 @@ async function persistCheck(monitor, result) {
     await logActivity(newIncidentId, checkLogId, "failure_detected",
       result.errorMessage ?? `${result.cause} detected`,
       result.statusCode, result.responseTimeMs, loc);
+    await dispatchIncidentTeamAlerts({ monitor, incidentId: newIncidentId, eventType: "down", result });
+    await dispatchIncidentIntegrationAlerts({ monitor, incidentId: newIncidentId, eventType: "down", result });
   }
   if (updatedIncidentId) {
     await logActivity(updatedIncidentId, checkLogId, "failure_confirmed",
       result.errorMessage ?? `${result.cause} confirmed`,
       result.statusCode, result.responseTimeMs, loc);
+    await dispatchIncidentTeamAlerts({ monitor, incidentId: updatedIncidentId, eventType: "repeat", result });
   }
   if (resolvedIncidentId) {
     await logActivity(resolvedIncidentId, checkLogId, "resolved",
       "Incident resolved — monitor is back up",
       result.statusCode, result.responseTimeMs, loc);
+    await dispatchIncidentTeamAlerts({ monitor, incidentId: resolvedIncidentId, eventType: "resolved", result });
+    await dispatchIncidentIntegrationAlerts({ monitor, incidentId: resolvedIncidentId, eventType: "resolved", result });
   }
   if (newSlowIncidentId) {
     await logActivity(newSlowIncidentId, checkLogId, "slow_detected",
@@ -516,7 +523,17 @@ export async function runUptimeCronTick() {
   }
 }
 
+let alertSweepTimer = null;
+
 export function startUptimeCronScheduler() {
+  if (!alertSweepTimer) {
+    void Promise.all([dispatchPendingIncidentAlerts(), dispatchPendingIntegrationAlerts()]);
+    alertSweepTimer = setInterval(() => {
+      void dispatchPendingIncidentAlerts();
+      void dispatchPendingIntegrationAlerts();
+    }, 15000);
+  }
+
   const autoNative = isAutoNativeProberEnabled();
   if (!autoNative) {
     console.log("[Uptime Cron] AUTO_NATIVE_PROBER is disabled (false). Node.js native prober scheduler will NOT run.");
