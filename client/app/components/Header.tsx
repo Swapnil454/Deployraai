@@ -7,11 +7,20 @@ import { Menu, X } from "lucide-react";
 import DeployraLogo from "./DeployraLogo";
 
 export default function Header() {
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState<Record<string, unknown> | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const pathname = usePathname();
 
+  const isStandalonePage =
+    pathname.startsWith("/dashboard") ||
+    pathname.startsWith("/login") ||
+    pathname.startsWith("/register") ||
+    pathname.startsWith("/signup") ||
+    pathname.startsWith("/status-page") ||
+    pathname.startsWith("/admin");
+
   useEffect(() => {
+    if (isStandalonePage) return;
     const fetchUser = async () => {
       try {
         const response = await fetch(
@@ -22,12 +31,12 @@ export default function Header() {
           const userData = await response.json();
           setUser(userData);
         }
-      } catch (error) {
+      } catch {
         // Silently fail if not logged in
       }
     };
     fetchUser();
-  }, []);
+  }, [isStandalonePage]);
 
   const handleLogout = async () => {
     try {
@@ -46,39 +55,35 @@ export default function Header() {
   };
 
   // Hide header on dashboard and dedicated standalone pages
-  if (
-    pathname.startsWith("/dashboard") ||
-    pathname.startsWith("/login") ||
-    pathname.startsWith("/signup") ||
-    pathname.startsWith("/status-page") ||
-    pathname.startsWith("/admin")
-  ) {
+  if (isStandalonePage) {
     return null;
   }
 
   const navLinks = [
-    { label: "Product", href: "#features" },
-    { label: "Developers", href: "/docs" },
-    { label: "Resources", href: "/docs" },
-    { label: "Pricing", href: "#pricing" },
-    { label: "Company", href: "#about" },
+    { label: "Product", href: "/product" },
+    { label: "Developers", href: "/docs/integrations" },
+    { label: "Resources", href: "/pricing" },
+    { label: "Pricing", href: "/pricing" },
+    { label: "Company", href: "/about" },
   ];
 
   return (
-    <div className="home-theme-root">
+    <>
       {/* ── Top Announcement Banner (Scrolls away with page naturally) ─── */}
-      <div className="w-full bg-[#011910] py-2 sm:py-2.5 px-4 text-center text-[13px] text-white/95 tracking-normal select-none relative z-40">
-        <span>Migrating production infrastructure? Get up to $10K in migration credits. </span>
-        <Link
-          href="/login"
-          className="underline hover:text-white transition-colors ml-1 font-normal underline-offset-2"
-        >
-          Apply now
-        </Link>
+      <div className="home-theme-root w-full">
+        <div className="w-full bg-[#011910] py-2 sm:py-2.5 px-4 text-center text-[13px] text-white/95 tracking-normal select-none relative z-40">
+          <span>Migrating production infrastructure? Get up to $10K in migration credits. </span>
+          <Link
+            href="/register"
+            className="underline hover:text-white transition-colors ml-1 font-normal underline-offset-2"
+          >
+            Apply now
+          </Link>
+        </div>
       </div>
 
       {/* ── Main Navigation Bar (Sticks to top of screen on scroll) ── */}
-      <header className="sticky top-0 z-50 w-full bg-[#111111] font-sans select-none">
+      <header className="home-theme-root sticky top-0 z-50 w-full bg-[#111111] font-sans select-none">
         <nav className="w-full h-[68px] bg-[#111111] border-b border-zinc-800/70 flex items-center justify-between pl-6 sm:pl-8 pr-0">
         {/* Left Section: Logo + Navigation Links */}
         <div className="flex items-center gap-8 lg:gap-11 h-full">
@@ -125,7 +130,7 @@ export default function Header() {
             </Link>
           ) : (
             <Link
-              href="/login"
+              href="/register"
               className="h-full bg-white text-black font-normal text-[15.5px] px-8 lg:px-10 flex items-center justify-center transition-colors hover:bg-zinc-100 active:bg-zinc-200 whitespace-nowrap border-l border-zinc-200/20"
             >
               Get started
@@ -196,6 +201,6 @@ export default function Header() {
         </div>
       )}
     </header>
-    </div>
+    </>
   );
 }

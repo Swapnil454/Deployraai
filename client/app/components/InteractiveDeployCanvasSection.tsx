@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import { useTheme } from "./ThemeContext";
 import {
   Rocket,
   Network,
@@ -341,6 +342,7 @@ const PROFILING_FLAME_FRAMES: FlameFrame[] = [
 ];
 
 export default function InteractiveDeployCanvasSection() {
+  const { isLight } = useTheme();
   const [activeStage, setActiveStage] = useState<StageKey>("deploy");
   const shellRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState<number>(960);
@@ -1202,7 +1204,9 @@ export default function InteractiveDeployCanvasSection() {
             ═════════════════════════════════════════════════════════════ */}
         <div
           ref={shellRef}
-          className="relative w-full rounded-2xl border border-white/[0.08] bg-[#0c0d14] shadow-[0_8px_30px_rgba(0,0,0,0.25)] overflow-hidden flex flex-col min-h-[500px] sm:min-h-[560px] md:min-h-[590px] aspect-[16/11] sm:aspect-[16/10] antialiased [text-rendering:geometricPrecision]"
+          className={`relative w-full rounded-2xl border bg-[#0c0d14] shadow-[0_8px_30px_rgba(0,0,0,0.25)] overflow-hidden flex flex-col min-h-[500px] sm:min-h-[560px] md:min-h-[590px] aspect-[16/11] sm:aspect-[16/10] antialiased [text-rendering:geometricPrecision] ${
+            isLight ? "border-black/[0.22]" : "border-white/[0.20]"
+          }`}
         >
           
           {/* ── Virtual Mouse Cursor & Click Wave Ripple ──────────────── */}
@@ -4886,7 +4890,11 @@ export default function InteractiveDeployCanvasSection() {
             FLOATING DOCK NAVIGATOR (Floating on bottom border on center)
             ═════════════════════════════════════════════════════════════ */}
         <div className="absolute bottom-6 sm:bottom-8 left-1/2 -translate-x-1/2 translate-y-1/2 z-40 flex items-center justify-center max-w-[calc(100%-20px)] pointer-events-auto">
-          <div className="flex items-center gap-0.5 p-1 rounded-xl bg-[#13111c] border border-white/[0.14] shadow-[0_4px_16px_rgba(0,0,0,0.35)] backdrop-blur-md shrink-0 max-w-full overflow-x-auto no-scrollbar">
+          <div
+            className={`flex items-center gap-0.5 p-1 rounded-xl bg-[#13111c] border shadow-[0_4px_16px_rgba(0,0,0,0.35)] backdrop-blur-md shrink-0 max-w-full overflow-x-auto no-scrollbar ${
+              isLight ? "border-black/[0.20]" : "border-white/[0.18]"
+            }`}
+          >
             {STAGES.map((stage, idx) => {
               const Icon = stage.icon;
               const isActive = activeStage === stage.id;

@@ -3,71 +3,109 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, Loader2, Save } from "lucide-react";
-
-interface Monitor {
-  id: string;
-  url: string | null;
-  target_host: string | null;
-  dns_hostname: string | null;
-  monitor_type: string;
-  status: string;
-}
+import { ArrowLeft, Globe, Loader2, Lock, Save } from "lucide-react";
+import MonitorSelectionList, {
+  type SelectableMonitor,
+  type SelectedMonitorConfig,
+} from "../MonitorSelectionList";
 
 export default function NewStatusPage() {
   const router = useRouter();
-  const [monitors, setMonitors] = useState<Monitor[]>([]);
+  const [monitors, setMonitors] = useState<SelectableMonitor[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showValidationErrors, setShowValidationErrors] = useState(false);
 
   // Form state
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
   const [isPublic, setIsPublic] = useState(true);
-  const [selectedMonitorIds, setSelectedMonitorIds] = useState<Set<string>>(new Set());
+  const [slugModified, setSlugModified] = useState(false);
+  const [selectedMap, setSelectedMap] = useState<Record<string, SelectedMonitorConfig>>({});
 
   const API = `${process.env.NEXT_PUBLIC_API_URL || ""}/api/uptime-cron`;
 
   useEffect(() => {
     let active = true;
     fetch(`${API}/monitors`, { credentials: "include" })
-      .then(r => r.ok ? r.json() : Promise.reject(new Error("Failed to load monitors")))
-      .then(data => {
-        if (active) {
-          setMonitors(data.monitors || []);
-          setLoading(false);
-        }
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("Failed to load monitors"))))
+      .then((data) => {
+        if (!active) return;
+        setMonitors(data.monitors || []);
+        setLoading(false);
       })
-      .catch(err => {
-        if (active) {
-          setError(err.message);
-          setLoading(false);
-        }
+      .catch((err) => {
+        if (!active) return;
+        setError(err.message);
+        setLoading(false);
       });
-    return () => { active = false; };
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [API]);
 
-  // Auto-generate slug from title if user hasn't typed in slug manually
-  const [slugModified, setSlugModified] = useState(false);
-  useEffect(() => {
+  const handleTitleChange = (val: string) => {
+    setTitle(val);
     if (!slugModified) {
-      setSlug(title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, ""));
+      setSlug(
+        val
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/(^-|-$)/g, "")
+      );
     }
-  }, [title, slugModified]);
+  };
 
-  const toggleMonitor = (id: string) => {
-    const next = new Set(selectedMonitorIds);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    setSelectedMonitorIds(next);
+  const toggleMonitor = (monitor: SelectableMonitor) => {
+    setSelectedMap((prev) => {
+      const next = { ...prev };
+      if (next[monitor.id]) {
+        delete next[monitor.id];
+      } else {
+        next[monitor.id] = { display_name: "", description: "" };
+      }
+      return next;
+    });
+  };
+
+  const updateMonitorField = (
+    monitorId: string,
+    field: keyof SelectedMonitorConfig,
+    value: string
+  ) => {
+    setSelectedMap((prev) => {
+      const current = prev[monitorId];
+      if (!current) return prev;
+      return {
+        ...prev,
+        [monitorId]: { ...current, [field]: value },
+      };
+    });
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    const entries = Object.entries(selectedMap);
+    const hasMissingFields = entries.some(
+      ([, cfg]) => !cfg.display_name.trim() || !cfg.description.trim()
+    );
+    if (hasMissingFields) {
+      setShowValidationErrors(true);
+      setError("Please provide a Display Title and Description for every selected monitor.");
+      return;
+    }
+
     setSaving(true);
     setError(null);
+    setShowValidationErrors(false);
     try {
+      const monitorPayload = entries.map(([monitor_id, cfg]) => ({
+        monitor_id,
+        display_name: cfg.display_name.trim(),
+        description: cfg.description.trim(),
+      }));
+
       const res = await fetch(`${API}/status-pages`, {
         method: "POST",
         credentials: "include",
@@ -76,142 +114,179 @@ export default function NewStatusPage() {
           title,
           slug,
           is_public: isPublic,
-          monitor_ids: Array.from(selectedMonitorIds)
-        })
+          monitors: monitorPayload,
+          monitor_ids: entries.map(([id]) => id),
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to create status page");
       router.push("/dashboard/uptime-cron/status-pages");
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to create status page");
       setSaving(false);
     }
   };
 
   if (loading) {
     return (
-      <div className="flex h-full items-center justify-center bg-black">
-        <Loader2 className="w-8 h-8 text-zinc-600 animate-spin" />
+      <div className="flex w-full flex-auto shrink-0 items-center justify-center bg-[#09090b]">
+        <Loader2 className="h-6 w-6 animate-spin text-zinc-500" />
       </div>
     );
   }
 
   return (
-    <main className="min-h-full bg-black px-6 py-8 text-zinc-100 lg:px-10">
-      <div className="mx-auto w-full max-w-4xl">
-        <Link href="/dashboard/uptime-cron/status-pages" className="inline-flex items-center gap-1.5 text-xs text-zinc-500 hover:text-zinc-300 transition mb-6">
-          <ArrowLeft className="w-3.5 h-3.5" /> Back to status pages
-        </Link>
-        
-        <header className="mb-8">
-          <h1 className="text-3xl font-bold tracking-tight text-white">Create status page.</h1>
-          <p className="mt-2 text-sm text-zinc-400">Configure your public-facing status page and select which monitors to display.</p>
-        </header>
+    <main className="w-full flex-auto shrink-0 bg-[#09090b] px-6 py-7 pb-16 text-zinc-100 lg:px-10">
+      <form onSubmit={handleSave} className="mx-auto w-full max-w-7xl space-y-6">
+        <div>
+          <Link
+            href="/dashboard/uptime-cron/status-pages"
+            className="mb-4 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-zinc-500 transition-colors hover:text-zinc-200"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>Back to status pages</span>
+          </Link>
+
+          <header className="flex flex-col justify-between gap-4 border-b border-[#1f2026] pb-6 sm:flex-row sm:items-end">
+            <div>
+              <p className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.16em] text-zinc-400">
+                Status Pages
+              </p>
+              <h1 className="text-2xl font-semibold tracking-tight text-white">
+                Create status page
+              </h1>
+              <p className="mt-1.5 text-[13.5px] text-zinc-400">
+                Configure your public-facing status page and customize each displayed service.
+              </p>
+            </div>
+            <button
+              type="submit"
+              disabled={saving || !title || !slug}
+              className="inline-flex h-9 items-center gap-1.5 self-start rounded-lg bg-white px-4 text-[12.5px] font-semibold text-black transition-colors hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-50 sm:self-auto"
+            >
+              {saving ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Save className="h-3.5 w-3.5" />
+              )}
+              <span>{saving ? "Creating…" : "Create status page"}</span>
+            </button>
+          </header>
+        </div>
 
         {error && (
-          <div className="mb-6 p-4 rounded-lg bg-red-900/20 border border-red-900/50 text-red-400 text-sm">
+          <div className="rounded-lg border border-[#361b1e] border-l-2 border-l-red-500 bg-[#140e0f] px-4 py-3 text-[13px] text-red-300">
             {error}
           </div>
         )}
 
-        <form onSubmit={handleSave} className="space-y-8">
-          <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-6 space-y-6">
-            <h2 className="text-lg font-bold text-white mb-4 border-b border-zinc-800 pb-2">1. Global settings</h2>
-            
-            <div className="grid gap-6 sm:grid-cols-2">
-              <label className="block text-sm font-semibold">
+        {/* Section 1: General Settings */}
+        <section className="overflow-hidden rounded-lg border border-[#1f2026] bg-[#0c0d11]">
+          <div className="border-b border-[#1f2026] bg-[#111217] px-5 py-3">
+            <h2 className="text-[13.5px] font-semibold text-white">1. General settings</h2>
+          </div>
+
+          <div className="grid gap-4 p-5 lg:grid-cols-12 lg:items-end">
+            <label className="block lg:col-span-4">
+              <span className="mb-1.5 block text-[12.5px] font-medium text-zinc-300">
                 Status Page Name
-                <input 
-                  required
-                  type="text" 
-                  value={title}
-                  onChange={e => setTitle(e.target.value)}
-                  placeholder="e.g. DeployAI Systems"
-                  className="mt-2 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none transition"
-                />
-              </label>
-
-              <label className="block text-sm font-semibold">
-                URL Slug
-                <div className="mt-2 flex rounded-lg shadow-sm">
-                  <span className="inline-flex items-center rounded-l-lg border border-r-0 border-zinc-700 bg-zinc-800 px-3 text-sm text-zinc-400">
-                    /status-page/
-                  </span>
-                  <input
-                    required
-                    type="text"
-                    value={slug}
-                    onChange={e => {
-                      setSlug(e.target.value);
-                      setSlugModified(true);
-                    }}
-                    placeholder="my-company"
-                    className="w-full rounded-none rounded-r-lg border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none transition"
-                  />
-                </div>
-              </label>
-            </div>
-
-            <label className="flex items-center gap-3">
-              <input 
-                type="checkbox" 
-                checked={isPublic}
-                onChange={e => setIsPublic(e.target.checked)}
-                className="rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500 focus:ring-offset-zinc-900" 
+              </span>
+              <input
+                required
+                type="text"
+                value={title}
+                onChange={(e) => handleTitleChange(e.target.value)}
+                placeholder="e.g. Deployra Systems"
+                className="h-10 w-full rounded-lg border border-[#23252d] bg-[#090a0d] px-3 text-[13.5px] text-white placeholder-zinc-600 outline-none transition-colors focus:border-zinc-500"
               />
-              <span className="text-sm font-semibold">Make this status page public (accessible to anyone)</span>
             </label>
-          </div>
 
-          <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-6">
-            <h2 className="text-lg font-bold text-white mb-2 border-b border-zinc-800 pb-2 flex items-center justify-between">
-              <span>2. Monitors on status page</span>
-              <span className="text-xs font-normal text-zinc-400 bg-zinc-800 px-2 py-0.5 rounded-full">{selectedMonitorIds.size} selected</span>
-            </h2>
-            <p className="text-sm text-zinc-400 mb-4">Select the monitors you want to display on this status page.</p>
-
-            {monitors.length === 0 ? (
-              <div className="text-center py-8 text-zinc-500 text-sm border border-dashed border-zinc-800 rounded-lg">
-                You haven't created any monitors yet. <Link href="/dashboard/uptime-cron/monitoring/new" className="text-emerald-400 hover:underline">Create a monitor first</Link>.
+            <label className="block lg:col-span-4">
+              <span className="mb-1.5 block text-[12.5px] font-medium text-zinc-300">
+                URL Slug
+              </span>
+              <div className="flex h-10 overflow-hidden rounded-lg border border-[#23252d] bg-[#090a0d] transition-colors focus-within:border-zinc-500">
+                <span className="inline-flex shrink-0 items-center whitespace-nowrap border-r border-[#23252d] bg-[#14161c] px-3 font-mono text-[12px] text-zinc-400">
+                  /status-page/
+                </span>
+                <input
+                  required
+                  type="text"
+                  value={slug}
+                  onChange={(e) => {
+                    setSlug(e.target.value);
+                    setSlugModified(true);
+                  }}
+                  placeholder="my-company"
+                  className="min-w-0 flex-1 bg-transparent px-3 text-[13.5px] text-white placeholder-zinc-600 outline-none"
+                />
               </div>
+            </label>
+
+            <div className="flex h-10 items-center justify-between gap-3 rounded-lg border border-[#23252d] bg-[#0e1015] px-3.5 lg:col-span-4">
+              <div className="flex min-w-0 items-center gap-2.5">
+                {isPublic ? (
+                  <Globe className="h-4 w-4 shrink-0 text-emerald-400" />
+                ) : (
+                  <Lock className="h-4 w-4 shrink-0 text-zinc-500" />
+                )}
+                <span className="truncate text-[13px] font-medium text-zinc-200">
+                  {isPublic ? "Public page" : "Private (members only)"}
+                </span>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={isPublic}
+                aria-label="Make this status page public"
+                onClick={() => setIsPublic((v) => !v)}
+                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-colors ${
+                  isPublic
+                    ? "border-emerald-500/60 bg-emerald-500"
+                    : "border-[#2a2d37] bg-[#181a20]"
+                }`}
+              >
+                <span
+                  className={`inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform ${
+                    isPublic ? "translate-x-4.5" : "translate-x-0.5"
+                  }`}
+                />
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {/* Section 2: Monitors */}
+        <MonitorSelectionList
+          monitors={monitors}
+          selectedMap={selectedMap}
+          showValidationErrors={showValidationErrors}
+          onToggleMonitor={toggleMonitor}
+          onUpdateField={updateMonitorField}
+        />
+
+        {/* Bottom Actions */}
+        <div className="flex items-center justify-end gap-3 border-t border-[#1f2026] pt-5">
+          <Link
+            href="/dashboard/uptime-cron/status-pages"
+            className="inline-flex h-9 items-center rounded-lg border border-[#23252d] bg-[#111217] px-4 text-[13px] font-medium text-zinc-300 transition-colors hover:border-[#323540] hover:text-white"
+          >
+            Cancel
+          </Link>
+          <button
+            type="submit"
+            disabled={saving || !title || !slug}
+            className="inline-flex h-9 items-center gap-2 rounded-lg bg-white px-5 text-[13px] font-semibold text-black transition-colors hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {saving ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
             ) : (
-              <div className="space-y-2 max-h-96 overflow-y-auto pr-2 custom-scrollbar">
-                {monitors.map(m => {
-                  const target = m.url || m.target_host || m.dns_hostname || "Unknown target";
-                  const isSelected = selectedMonitorIds.has(m.id);
-                  return (
-                    <label key={m.id} className={`flex items-center gap-4 p-3 rounded-lg border cursor-pointer transition ${isSelected ? "border-emerald-500/50 bg-emerald-500/5" : "border-zinc-800 bg-zinc-900/50 hover:border-zinc-700"}`}>
-                      <input 
-                        type="checkbox" 
-                        checked={isSelected}
-                        onChange={() => toggleMonitor(m.id)}
-                        className="rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500 focus:ring-offset-zinc-900" 
-                      />
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className={`h-2 w-2 rounded-full ${m.status === 'up' ? 'bg-emerald-500' : m.status === 'down' ? 'bg-red-500' : m.status === 'paused' ? 'bg-zinc-500' : 'bg-amber-500'}`} />
-                          <span className="font-semibold text-sm truncate">{target}</span>
-                        </div>
-                        <div className="text-xs text-zinc-500 mt-1 uppercase tracking-wider font-mono">{m.monitor_type}</div>
-                      </div>
-                    </label>
-                  );
-                })}
-              </div>
+              <Save className="h-3.5 w-3.5" />
             )}
-          </div>
-
-          <div className="flex justify-end pt-4">
-            <button 
-              type="submit" 
-              disabled={saving || !title || !slug}
-              className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed text-white px-6 py-2.5 rounded-lg text-sm font-bold transition">
-              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-              {saving ? "Creating..." : "Create status page"}
-            </button>
-          </div>
-        </form>
-      </div>
+            <span>{saving ? "Creating…" : "Create status page"}</span>
+          </button>
+        </div>
+      </form>
     </main>
   );
 }

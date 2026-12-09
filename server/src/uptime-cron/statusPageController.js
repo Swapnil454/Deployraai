@@ -7,12 +7,69 @@ const owner = (req) => {
   return req.user.userId;
 };
 
+let ensureColumnsPromise = null;
+async function ensureStatusPageMonitorColumns() {
+  if (!ensureColumnsPromise) {
+    ensureColumnsPromise = uptimeDb
+      .query(
+        `ALTER TABLE uptime_status_page_monitors
+           ADD COLUMN IF NOT EXISTS display_name TEXT,
+           ADD COLUMN IF NOT EXISTS description TEXT`
+      )
+      .catch((err) => {
+        ensureColumnsPromise = null;
+        throw err;
+      });
+  }
+  await ensureColumnsPromise;
+}
+
+function normalizeMonitorEntries(monitorsInput, monitorIdsInput) {
+  const seen = new Set();
+  const entries = [];
+
+  if (Array.isArray(monitorsInput)) {
+    for (const item of monitorsInput) {
+      const monitorId = item && typeof item === "object" ? item.monitor_id : null;
+      if (!monitorId || seen.has(monitorId)) continue;
+      seen.add(monitorId);
+      entries.push({
+        monitor_id: monitorId,
+        display_name:
+          typeof item.display_name === "string" && item.display_name.trim()
+            ? item.display_name.trim()
+            : null,
+        description:
+          typeof item.description === "string" && item.description.trim()
+            ? item.description.trim()
+            : null,
+      });
+    }
+    return entries;
+  }
+
+  if (Array.isArray(monitorIdsInput)) {
+    for (const monitorId of monitorIdsInput) {
+      if (!monitorId || seen.has(monitorId)) continue;
+      seen.add(monitorId);
+      entries.push({
+        monitor_id: monitorId,
+        display_name: null,
+        description: null,
+      });
+    }
+  }
+
+  return entries;
+}
+
 /**
  * GET /api/uptime-cron/status-pages
  * List all status pages for a user
  */
 export async function getStatusPages(req, res) {
   try {
+    await ensureStatusPageMonitorColumns();
     const userId = owner(req);
     const result = await uptimeDb.query(
       `SELECT sp.*, 
@@ -24,8 +81,10 @@ export async function getStatusPages(req, res) {
             'url', m.url,
             'target_host', m.target_host,
             'dns_hostname', m.dns_hostname,
+            'display_name', spm.display_name,
+            'description', spm.description,
             'status', COALESCE(hs.status, m.status)
-          )
+          ) ORDER BY spm.sort_order ASC
         ) FILTER (WHERE spm.monitor_id IS NOT NULL), '[]'::json) as monitors
        FROM uptime_status_pages sp
        LEFT JOIN uptime_status_page_monitors spm ON spm.status_page_id = sp.id
@@ -47,6 +106,7 @@ export async function getStatusPages(req, res) {
  */
 export async function getStatusPage(req, res) {
   try {
+    await ensureStatusPageMonitorColumns();
     const userId = owner(req);
     const { id } = req.params;
     
@@ -60,9 +120,11 @@ export async function getStatusPage(req, res) {
             'url', m.url,
             'target_host', m.target_host,
             'dns_hostname', m.dns_hostname,
+            'display_name', spm.display_name,
+            'description', spm.description,
             'status', COALESCE(hs.status, m.status),
             'sort_order', spm.sort_order
-          )
+          ) ORDER BY spm.sort_order ASC
         ) FILTER (WHERE spm.monitor_id IS NOT NULL), '[]'::json) as monitors
        FROM uptime_status_pages sp
        LEFT JOIN uptime_status_page_monitors spm ON spm.status_page_id = sp.id
@@ -88,8 +150,10 @@ export async function getStatusPage(req, res) {
  */
 export async function createStatusPage(req, res) {
   try {
+    await ensureStatusPageMonitorColumns();
     const userId = owner(req);
-    const { title, slug, monitor_ids = [], is_public = true } = req.body;
+    const { title, slug, monitors, monitor_ids = [], is_public = true } = req.body;
+    const monitorEntries = normalizeMonitorEntries(monitors, monitor_ids);
     
     if (!title || !slug) {
       return res.status(400).json({ error: "Title and slug are required" });
@@ -104,12 +168,12 @@ export async function createStatusPage(req, res) {
     const newPage = insertRes.rows[0];
 
     // Insert monitors
-    for (let i = 0; i < monitor_ids.length; i++) {
-      const monitorId = monitor_ids[i];
+    for (let i = 0; i < monitorEntries.length; i++) {
+      const entry = monitorEntries[i];
       await uptimeDb.query(
-        `INSERT INTO uptime_status_page_monitors (status_page_id, monitor_id, sort_order)
-         VALUES ($1, $2, $3)`,
-        [newPage.id, monitorId, i]
+        `INSERT INTO uptime_status_page_monitors (status_page_id, monitor_id, sort_order, display_name, description)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [newPage.id, entry.monitor_id, i, entry.display_name, entry.description]
       );
     }
 
@@ -128,9 +192,10 @@ export async function createStatusPage(req, res) {
  */
 export async function updateStatusPage(req, res) {
   try {
+    await ensureStatusPageMonitorColumns();
     const userId = owner(req);
     const { id } = req.params;
-    const { title, slug, monitor_ids = [], is_public } = req.body;
+    const { title, slug, monitors, monitor_ids = [], is_public } = req.body;
 
     // Verify ownership
     const checkRes = await uptimeDb.query(`SELECT id FROM uptime_status_pages WHERE id = $1 AND user_id = $2`, [id, userId]);
@@ -142,16 +207,17 @@ export async function updateStatusPage(req, res) {
       [title, slug, is_public, id]
     );
 
-    if (req.body.monitor_ids) {
+    if (Array.isArray(req.body.monitors) || Array.isArray(req.body.monitor_ids)) {
+      const monitorEntries = normalizeMonitorEntries(monitors, monitor_ids);
       // Re-sync monitors: delete all existing, then insert new ones
       await uptimeDb.query(`DELETE FROM uptime_status_page_monitors WHERE status_page_id = $1`, [id]);
       
-      for (let i = 0; i < monitor_ids.length; i++) {
-        const monitorId = monitor_ids[i];
+      for (let i = 0; i < monitorEntries.length; i++) {
+        const entry = monitorEntries[i];
         await uptimeDb.query(
-          `INSERT INTO uptime_status_page_monitors (status_page_id, monitor_id, sort_order)
-           VALUES ($1, $2, $3)`,
-          [id, monitorId, i]
+          `INSERT INTO uptime_status_page_monitors (status_page_id, monitor_id, sort_order, display_name, description)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [id, entry.monitor_id, i, entry.display_name, entry.description]
         );
       }
     }
@@ -186,6 +252,7 @@ export async function deleteStatusPage(req, res) {
  */
 export async function getPublicStatusPage(req, res) {
   try {
+    await ensureStatusPageMonitorColumns();
     const { slug } = req.params;
     
     // 1. Get status page config
@@ -218,12 +285,16 @@ export async function getPublicStatusPage(req, res) {
       }
     }
 
-    // 2. Get monitors with current status (sanitized)
+    // 2. Get monitors with current status (sanitized: display_name & optional description, never raw URL)
     const monitorsRes = await uptimeDb.query(
       `SELECT 
          m.id, 
-         COALESCE(m.url, m.target_host, m.dns_hostname) AS target,
-         m.monitor_type, 
+         COALESCE(
+           NULLIF(BTRIM(spm.display_name), ''),
+           NULLIF(REGEXP_REPLACE(COALESCE(m.url, m.target_host, m.dns_hostname, ''), '^https?://([^/?#]+).*$', '\\1'), ''),
+           COALESCE(m.url, m.target_host, m.dns_hostname, 'Service')
+         ) AS display_name,
+         NULLIF(BTRIM(spm.description), '') AS description,
          COALESCE(hs.status, m.status) AS status,
          m.interval_seconds,
          COALESCE(hs.last_ping_at, m.last_checked_at) AS last_checked_at,

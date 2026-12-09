@@ -268,7 +268,9 @@ html[data-theme="light"] .home-theme-root .text-amber-300 {
   color: #d97706;
 }
 
-/* Preserve white text inside solid colored CTA / status badges */
+/* Preserve white text inside solid colored CTA / dark buttons / status badges */
+html[data-theme="light"] .home-theme-root .bg-slate-950,
+html[data-theme="light"] .home-theme-root .bg-slate-900,
 html[data-theme="light"] .home-theme-root .bg-emerald-600,
 html[data-theme="light"] .home-theme-root .bg-blue-600,
 html[data-theme="light"] .home-theme-root .bg-indigo-600,
@@ -277,6 +279,11 @@ html[data-theme="light"] .home-theme-root .bg-red-600,
 html[data-theme="light"] .home-theme-root .bg-\[\#2563eb\],
 html[data-theme="light"] .home-theme-root .bg-\[\#5865F2\],
 html[data-theme="light"] .home-theme-root .bg-\[\#3b82f6\],
+html[data-theme="light"] .home-theme-root .bg-slate-950.text-white,
+html[data-theme="light"] .home-theme-root .bg-slate-900.text-white,
+html[data-theme="light"] .home-theme-root .bg-emerald-600.text-white,
+html[data-theme="light"] .home-theme-root .bg-slate-950 .text-white,
+html[data-theme="light"] .home-theme-root .bg-slate-900 .text-white,
 html[data-theme="light"] .home-theme-root .bg-emerald-600 .text-white,
 html[data-theme="light"] .home-theme-root .bg-blue-600 .text-white,
 html[data-theme="light"] .home-theme-root .bg-indigo-600 .text-white,

@@ -48,6 +48,8 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      data-theme="dark"
+      style={{ colorScheme: "dark" }}
       className={`h-full antialiased dark ${dmSans.variable} ${outfit.variable} ${jakarta.variable} ${serifDisplay.variable} font-sans`}
       suppressHydrationWarning
     >

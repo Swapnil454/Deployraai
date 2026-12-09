@@ -381,7 +381,7 @@ export default function AgentStackCtaSection() {
           </p>
 
           <Link
-            href="/login"
+            href="/register"
             className="inline-flex items-center justify-center gap-2 bg-white hover:bg-zinc-200 text-black font-semibold text-[14px] sm:text-[15px] px-7 py-3 rounded-full transition-colors shadow-[0_8px_24px_-6px_rgba(255,255,255,0.2)] group"
           >
             <span>Deploy your app for free</span>

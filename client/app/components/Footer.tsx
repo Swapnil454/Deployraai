@@ -23,7 +23,7 @@ const FOOTER_GROUPS: FooterGroup[] = [
   {
     title: "Platform",
     links: [
-      { label: "Cloud Deployments", href: "/dashboard/deployments" },
+      { label: "Cloud Deployments", href: "/dashboard/deployments/fullstack" },
       { label: "Deployra Workflows", href: "/dashboard/workflows" },
       { label: "Uptime & Cron Jobs", href: "/dashboard/uptime-cron" },
       { label: "Synthetic Monitoring", href: "/dashboard/monitoring" },
@@ -37,7 +37,7 @@ const FOOTER_GROUPS: FooterGroup[] = [
   {
     title: "Features",
     links: [
-      { label: "Zero-Code Observability", href: "/dashboard/observability" },
+      { label: "Zero-Code Observability", href: "/dashboard/observability/dashboards" },
       { label: "Real-Time Log Rules", href: "/dashboard/log-rules" },
       { label: "Alert Response Center", href: "/dashboard/alerts" },
       { label: "SLO Tracking", href: "/dashboard/slos" },
@@ -62,7 +62,7 @@ const FOOTER_GROUPS: FooterGroup[] = [
   {
     title: "Resources",
     links: [
-      { label: "Get Started", href: "/login" },
+      { label: "Get Started", href: "/register" },
       { label: "Dashboard", href: "/dashboard" },
       { label: "New Deployment", href: "/dashboard/new-deployment" },
       { label: "Support Center", href: "/dashboard/support" },
@@ -73,20 +73,20 @@ const FOOTER_GROUPS: FooterGroup[] = [
   {
     title: "Company",
     links: [
-      { label: "About", href: "/#about" },
-      { label: "Product", href: "/#features" },
-      { label: "Pricing", href: "/#pricing" },
-      { label: "Contact", href: "/dashboard/support" },
+      { label: "About", href: "/about" },
+      { label: "Product", href: "/product" },
+      { label: "Pricing", href: "/pricing" },
+      { label: "Contact", href: "/contact" },
     ],
   },
   {
     title: "Legal",
     links: [
-      { label: "Privacy Policy", href: "#privacy" },
-      { label: "Security", href: "#security" },
-      { label: "Terms of Use", href: "#terms" },
-      { label: "SLA Policy", href: "#sla" },
-      { label: "Acceptable Use", href: "#aup" },
+      { label: "Privacy Policy", href: "/privacy" },
+      { label: "Security", href: "/security" },
+      { label: "Terms of Use", href: "/terms" },
+      { label: "SLA Policy", href: "/sla" },
+      { label: "Acceptable Use", href: "/aup" },
     ],
   },
   {
@@ -117,15 +117,15 @@ export default function Footer() {
 
   return (
     <footer className="relative z-10 w-full bg-[#0b0b0d] border-t border-white/[0.08] text-zinc-400 font-sans">
-      <div className="max-w-[1380px] mx-auto px-6 sm:px-10 lg:px-14 pt-12 pb-7">
+      <div className="max-w-[1380px] mx-auto px-6 sm:px-10 lg:px-14 pt-8 pb-5">
         {/* ── 6-Column Navigation Grid (Row 1: Core, Row 2: Compare & Socials after AI Auto-Fix) ── */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-x-6 xl:gap-x-8 gap-y-10 lg:gap-y-10 pb-10">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-x-6 xl:gap-x-8 gap-y-6 lg:gap-y-6 pb-6">
           {FOOTER_GROUPS.map((group) => (
             <div key={group.title} className={group.colClass}>
-              <h3 className="text-[14.5px] font-semibold text-white tracking-tight mb-3.5">
+              <h3 className="text-[13.5px] font-semibold text-white tracking-tight mb-2.5">
                 {group.title}
               </h3>
-              <ul className="space-y-2.5">
+              <ul className="space-y-1.5">
                 {group.links.map((item) => (
                   <li key={item.label}>
                     {item.external ? (
@@ -133,14 +133,14 @@ export default function Footer() {
                         href={item.href}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-[13.5px] text-zinc-400 hover:text-white transition-colors"
+                        className="text-[13px] text-zinc-400 hover:text-white transition-colors"
                       >
                         {item.label}
                       </a>
                     ) : (
                       <Link
                         href={item.href}
-                        className="text-[13.5px] text-zinc-400 hover:text-white transition-colors"
+                        className="text-[13px] text-zinc-400 hover:text-white transition-colors"
                       >
                         {item.label}
                       </Link>
@@ -153,7 +153,7 @@ export default function Footer() {
         </div>
 
         {/* ── Bottom Status, Copyright & Mode Switcher Bar ── */}
-        <div className="pt-6 border-t border-white/[0.14] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div className="pt-4 border-t border-white/[0.14] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-4 sm:gap-5">
             <Link
               href="/"
@@ -181,7 +181,7 @@ export default function Footer() {
             <div
               role="group"
               aria-label="Theme mode selector"
-              className={`inline-flex items-center gap-0.5 p-[3px] rounded-lg border transition-colors ${
+              className={`inline-flex items-center gap-0.5 p-[2px] rounded-md border transition-colors ${
                 isLight
                   ? "border-slate-300/90 bg-slate-200/85"
                   : "border-white/[0.12] bg-[#090a0d]"
@@ -192,30 +192,30 @@ export default function Footer() {
                 onClick={() => handleThemeChange("light")}
                 aria-label="Light mode"
                 aria-pressed={themeMode === "light"}
-                className={`px-2.5 py-[6px] rounded-[5px] transition-all cursor-pointer ${
+                className={`px-2 py-1 rounded-[4px] transition-all cursor-pointer ${
                   themeMode === "light"
-                    ? "bg-white text-amber-500 shadow-[0_1px_3px_rgba(15,23,42,0.16)] ring-1 ring-slate-900/10"
+                    ? "bg-white text-slate-900 shadow-2xs ring-1 ring-slate-900/10"
                     : isLight
                       ? "text-slate-500 hover:text-slate-800"
                       : "text-zinc-500 hover:text-zinc-300"
                 }`}
               >
-                <Sun className="w-3.5 h-3.5" />
+                <Sun className="w-3 h-3" />
               </button>
               <button
                 type="button"
                 onClick={() => handleThemeChange("dark")}
                 aria-label="Dark mode"
                 aria-pressed={themeMode === "dark"}
-                className={`px-2.5 py-[6px] rounded-[5px] transition-all cursor-pointer ${
+                className={`px-2 py-1 rounded-[4px] transition-all cursor-pointer ${
                   themeMode === "dark"
-                    ? "bg-[#272a34] text-sky-300 shadow-[0_1px_3px_rgba(0,0,0,0.5)] ring-1 ring-white/15"
+                    ? "bg-[#22252e] text-white shadow-2xs ring-1 ring-white/15"
                     : isLight
                       ? "text-slate-500 hover:text-slate-800"
                       : "text-zinc-500 hover:text-zinc-300"
                 }`}
               >
-                <Moon className="w-3.5 h-3.5" />
+                <Moon className="w-3 h-3" />
               </button>
             </div>
           </div>

@@ -292,8 +292,14 @@ export async function initializeUptimeCronSchema() {
       status_page_id UUID REFERENCES uptime_status_pages(id) ON DELETE CASCADE,
       monitor_id UUID REFERENCES uptime_monitors(id) ON DELETE CASCADE,
       sort_order INTEGER NOT NULL DEFAULT 0,
+      display_name TEXT,
+      description TEXT,
       PRIMARY KEY (status_page_id, monitor_id)
     );
+
+    ALTER TABLE uptime_status_page_monitors
+      ADD COLUMN IF NOT EXISTS display_name TEXT,
+      ADD COLUMN IF NOT EXISTS description TEXT;
 
     CREATE INDEX IF NOT EXISTS idx_uptime_status_pages_user_id ON uptime_status_pages(user_id);
     CREATE INDEX IF NOT EXISTS idx_uptime_status_pages_slug ON uptime_status_pages(slug);
