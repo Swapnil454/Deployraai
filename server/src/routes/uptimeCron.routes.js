@@ -25,7 +25,10 @@ import {
 
 import {
   listIntegrations, createIntegration, updateIntegration, testIntegration, deleteIntegration,
-  createUptimeApiKey, deleteUptimeApiKey, externalGetMonitors
+  createUptimeApiKey, deleteUptimeApiKey,
+  externalGetMonitors, externalGetMonitorDetail, externalGetIncidents,
+  externalCreateMonitor, externalPauseMonitor, externalDeleteMonitor,
+  externalMcpInfo, externalMcpHandler
 } from "../uptime-cron/integrationController.js";
 
 const router = express.Router();
@@ -37,6 +40,13 @@ router.get("/status/:slug", getPublicStatusPage);
 router.get("/invites/:token", getInviteDetails);
 router.get("/system-status", getSystemStatus);
 router.get("/external/monitors", externalGetMonitors);
+router.get("/external/monitors/:monitorId", externalGetMonitorDetail);
+router.post("/external/monitors", externalCreateMonitor);
+router.patch("/external/monitors/:monitorId/pause", externalPauseMonitor);
+router.delete("/external/monitors/:monitorId", externalDeleteMonitor);
+router.get("/external/incidents", externalGetIncidents);
+router.get("/external/mcp", externalMcpInfo);
+router.post("/external/mcp", externalMcpHandler);
 
 // Protected endpoints
 router.use(requireAuth);

@@ -694,15 +694,18 @@ function IntegrationsPageInner() {
   const mainKeys = apiKeys.filter((k) => k.key_type === "main" || k.key_type === "readonly");
   const monitorKeys = apiKeys.filter((k) => k.key_type === "monitor");
 
+  const externalApiBase = `${
+    process.env.NEXT_PUBLIC_API_URL ||
+    (typeof window !== "undefined" ? window.location.origin : "http://localhost:5000")
+  }/api/uptime-cron/external`;
+
   const mcpConfigJson = JSON.stringify(
     {
       mcpServers: {
         "deployra-uptime": {
-          command: "npx",
-          args: ["-y", "@deployra/uptime-mcp"],
-          env: {
-            DEPLOYRA_API_BASE: `${typeof window !== "undefined" ? window.location.origin : "https://your-domain.com"}/api/uptime-cron/external`,
-            DEPLOYRA_API_KEY: createdPlaintextKey || "dpr_up_YOUR_API_KEY",
+          url: `${externalApiBase}/mcp`,
+          headers: {
+            "X-API-Key": createdPlaintextKey || "dpr_up_YOUR_API_KEY",
           },
         },
       },
@@ -1080,7 +1083,7 @@ function IntegrationsPageInner() {
                         </div>
                       </div>
                       <Link
-                        href="/docs/integrations"
+                        href="/docs/uptime-api"
                         className="inline-flex h-8.5 shrink-0 items-center gap-1.5 rounded-lg border border-[#272a34] bg-[#14161c] px-3.5 text-[12.5px] font-medium text-zinc-200 transition-colors hover:bg-[#1c1f28]"
                       >
                         <ExternalLink className="h-3.5 w-3.5" />
@@ -1486,13 +1489,13 @@ function IntegrationsPageInner() {
               <div>
                 <p className="mb-1.5 font-medium text-white">REST API Example</p>
                 <pre className="overflow-x-auto rounded-lg border border-[#23252d] bg-[#090a0d] p-3 font-mono text-[11.5px] text-zinc-300">
-                  {`curl -H "X-API-Key: ${createdPlaintextKey || "dpr_up_YOUR_KEY"}" \\\n  ${typeof window !== "undefined" ? window.location.origin : "http://localhost:3000"}/api/uptime-cron/external/monitors`}
+                  {`curl -H "X-API-Key: ${createdPlaintextKey || "dpr_up_YOUR_KEY"}" \\\n  ${externalApiBase}/monitors`}
                 </pre>
               </div>
 
               <div>
                 <div className="mb-1.5 flex items-center justify-between">
-                  <p className="font-medium text-white">MCP Client Configuration</p>
+                  <p className="font-medium text-white">MCP Client Configuration (Streamable HTTP)</p>
                   <button
                     type="button"
                     onClick={() => {
@@ -1508,6 +1511,13 @@ function IntegrationsPageInner() {
                 </div>
                 <pre className="overflow-x-auto rounded-lg border border-[#23252d] bg-[#090a0d] p-3 font-mono text-[11.5px] text-zinc-300">
                   {mcpConfigJson}
+                </pre>
+              </div>
+
+              <div>
+                <p className="mb-1.5 font-medium text-white">Quick MCP Tools List Test</p>
+                <pre className="overflow-x-auto rounded-lg border border-[#23252d] bg-[#090a0d] p-3 font-mono text-[11.5px] text-zinc-300">
+                  {`curl -X POST ${externalApiBase}/mcp \\\n  -H "Content-Type: application/json" \\\n  -H "X-API-Key: ${createdPlaintextKey || "dpr_up_YOUR_KEY"}" \\\n  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`}
                 </pre>
               </div>
             </div>
