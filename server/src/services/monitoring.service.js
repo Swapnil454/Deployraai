@@ -102,6 +102,7 @@ export const createDefaultMonitors = async (projectId, passedFrontendUrl = null,
 
   if (frontendUrl) {
     let feMonitor = await Monitor.findOne({ projectId, type: 'frontend' });
+    let shouldProbe = false;
     if (!feMonitor) {
       feMonitor = new Monitor({
         userId: project.userId,
@@ -114,14 +115,20 @@ export const createDefaultMonitors = async (projectId, passedFrontendUrl = null,
       });
       await feMonitor.save();
       createdCount++;
+      shouldProbe = true;
     } else if (feMonitor.url !== frontendUrl) {
       feMonitor.url = frontendUrl;
       await feMonitor.save();
+      shouldProbe = true;
+    }
+    if (shouldProbe || !feMonitor.lastCheckedAt) {
+      void runMonitorCheck(feMonitor._id).catch(() => {});
     }
   }
 
   if (backendUrl) {
     let beMonitor = await Monitor.findOne({ projectId, type: 'backend' });
+    let shouldProbe = false;
     if (!beMonitor) {
       beMonitor = new Monitor({
         userId: project.userId,
@@ -134,9 +141,14 @@ export const createDefaultMonitors = async (projectId, passedFrontendUrl = null,
       });
       await beMonitor.save();
       createdCount++;
+      shouldProbe = true;
     } else if (beMonitor.url !== backendUrl) {
       beMonitor.url = backendUrl;
       await beMonitor.save();
+      shouldProbe = true;
+    }
+    if (shouldProbe || !beMonitor.lastCheckedAt) {
+      void runMonitorCheck(beMonitor._id).catch(() => {});
     }
   }
 

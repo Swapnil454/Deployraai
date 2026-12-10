@@ -1,4 +1,5 @@
 import Fastify from 'fastify';
+import { createGunzip } from 'node:zlib';
 import rateLimit from '@fastify/rate-limit';
 import cors from '@fastify/cors';
 // import { redis } from './redis.js';
@@ -19,7 +20,16 @@ const app = Fastify({
 app.register(cors, {
   origin: '*',
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'x-rum-key'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'x-rum-key', 'x-tracepilot-project-id', 'x-yourplatform-project', 'x-yourplatform-deploy', 'x-deploy-id', 'x-project-id', 'x-service-name', 'x-profile-type'],
+});
+
+// Decompress gzip OTLP payloads sent by Go / Python OpenTelemetry exporters
+app.addHook('preParsing', async (req, _reply, payload) => {
+  const encoding = req.headers['content-encoding'];
+  if (encoding && String(encoding).toLowerCase().includes('gzip')) {
+    return payload.pipe(createGunzip());
+  }
+  return payload;
 });
 
 // Global content type parser for profiling binary data

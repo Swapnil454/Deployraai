@@ -2,7 +2,8 @@
 
 import { useState, useEffect, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, Loader2, Activity, Server, Cpu, Database, Network, Calendar, Filter, ChevronDown, ChevronUp } from "lucide-react";
+import Link from "next/link";
+import { ArrowLeft, Loader2, Activity, Server, Cpu, Database, Network, Calendar, Filter, ChevronDown, ChevronUp, Globe, ArrowRight } from "lucide-react";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { ObservabilitySetup } from "@/components/observability/ObservabilitySetup";
 
@@ -25,6 +26,14 @@ export default function InfrastructurePage() {
   const [isGroupDropdownOpen, setIsGroupDropdownOpen] = useState(false);
   const [isTimeDropdownOpen, setIsTimeDropdownOpen] = useState(false);
   const [showAllReplicas, setShowAllReplicas] = useState(false);
+
+  const isFrontendOnly = Boolean(
+    project &&
+    ((project.configuration?.backendPlatform === "none" &&
+      project.configuration?.frontendPlatform &&
+      project.configuration.frontendPlatform !== "none") ||
+      (project.analysis?.frontend?.present && !project.analysis?.backend?.present))
+  );
 
   useEffect(() => {
     fetchMetrics();
@@ -288,6 +297,47 @@ export default function InfrastructurePage() {
         {loading && metricsData.length === 0 ? (
           <div className="flex h-64 items-center justify-center">
             <Loader2 className="h-8 w-8 animate-spin text-indigo-500" />
+          </div>
+        ) : isFrontendOnly && metricsData.length === 0 ? (
+          <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-8">
+            <div className="flex flex-col md:flex-row md:items-start justify-between gap-6">
+              <div className="space-y-3 max-w-2xl">
+                <div className="inline-flex items-center gap-2 rounded-full border border-zinc-800 bg-zinc-900 px-3 py-1 text-xs font-medium text-zinc-300">
+                  <Globe className="h-3.5 w-3.5 text-blue-400" />
+                  Static Frontend SPA ({project?.configuration?.frontendPlatform || "Browser"})
+                </div>
+                <h2 className="text-xl font-bold text-white">
+                  No Server Container Infrastructure
+                </h2>
+                <p className="text-sm text-zinc-400 leading-relaxed">
+                  This project is a client-side React SPA (<code className="text-zinc-300">backendPlatform: none</code>) served directly to users&apos; browsers as static assets. Browser bundles do not run on a persistent server runtime, so server CPU, memory, and Kubernetes pod metrics do not apply.
+                </p>
+                <p className="text-sm text-zinc-500">
+                  Your browser SDK (<code className="text-zinc-300">@swapnil454/tracepilot/react</code>) sends Web Vitals, user interactions, errors, and session replay to Observability instead.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-3 shrink-0">
+                <Link
+                  href={`/dashboard/observability/rum/${projectId}`}
+                  className="inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-medium text-black hover:bg-zinc-200 transition-colors"
+                >
+                  Open Frontend RUM
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+                <Link
+                  href={`/dashboard/observability/sessions/${projectId}`}
+                  className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900 px-4 py-2 text-sm font-medium text-zinc-200 hover:bg-zinc-800 transition-colors"
+                >
+                  Session Replays
+                </Link>
+                <Link
+                  href={`/dashboard/${projectId}/traces`}
+                  className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900 px-4 py-2 text-sm font-medium text-zinc-200 hover:bg-zinc-800 transition-colors"
+                >
+                  Traces
+                </Link>
+              </div>
+            </div>
           </div>
         ) : (
           <div className="space-y-12">

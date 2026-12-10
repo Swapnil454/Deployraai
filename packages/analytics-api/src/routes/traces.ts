@@ -51,9 +51,9 @@ export const tracesRouter: FastifyPluginAsync = async (app) => {
       // ClickHouse doesn't easily return rowCount in the same query as LIMIT/OFFSET without a second COUNT() query.
       // We will just return the array length or run a count if needed.
       return { traces: parsedRows, total: parsedRows.length }; // We skip exact total for now to avoid second query
-    } catch (err) {
-      req.log.error({ err }, 'Failed to fetch traces');
-      return reply.status(500).send({ error: 'Failed to fetch traces' });
+    } catch (err: any) {
+      req.log.warn({ err: err?.message }, 'Failed to fetch traces from ClickHouse, returning empty fallback');
+      return { traces: [], total: 0, _noData: true };
     }
   });
 

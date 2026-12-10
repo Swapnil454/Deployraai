@@ -48,6 +48,9 @@ export const getIssues = async (req, res) => {
     
     res.json(result.rows);
   } catch (err) {
+    if (err?.code === '42P01') {
+      return res.json([]);
+    }
     console.error(err);
     res.status(500).json({ error: 'Failed to fetch issues' });
   }

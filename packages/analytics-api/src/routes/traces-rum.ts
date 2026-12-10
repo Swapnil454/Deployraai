@@ -34,8 +34,8 @@ export const tracesRumRouter: FastifyPluginAsync = async (app) => {
       const rows = await res.json<any>();
       return { vitals: rows };
     } catch (error: any) {
-      req.log.error(error);
-      return reply.status(500).send({ error: 'Internal server error' });
+      req.log.warn({ err: error?.message }, 'RUM /vitals ClickHouse fallback');
+      return { vitals: [], _noData: true };
     }
   });
 
@@ -82,8 +82,8 @@ export const tracesRumRouter: FastifyPluginAsync = async (app) => {
 
       return { routes: Array.from(routesMap.values()) };
     } catch (error: any) {
-      req.log.error(error);
-      return reply.status(500).send({ error: 'Internal server error' });
+      req.log.warn({ err: error?.message }, 'RUM /vitals/routes ClickHouse fallback');
+      return { routes: [], _noData: true };
     }
   });
 
@@ -168,23 +168,25 @@ export const tracesRumRouter: FastifyPluginAsync = async (app) => {
         }
       }
 
-      // Merge query results
+      // Merge query results (normalize space-separated ClickHouse DateTime to strict ISO-8601)
       rows.forEach((row: any) => {
-        const timeStr = row.bucket.endsWith('Z') ? row.bucket : row.bucket + 'Z';
+        const rawBucket = String(row.bucket || '').replace(' ', 'T');
+        const timeStr = rawBucket.endsWith('Z') ? rawBucket : `${rawBucket}Z`;
         const timeKey = new Date(timeStr).getTime();
+        if (Number.isNaN(timeKey)) return;
         if (!timeseriesMap.has(timeKey)) {
-          timeseriesMap.set(timeKey, { timestamp: timeKey, timestampISO: row.bucket });
+          timeseriesMap.set(timeKey, { timestamp: timeKey, timestampISO: new Date(timeKey).toISOString() });
         }
         timeseriesMap.get(timeKey)[row.metric] = {
-          p75_value: row.p75_value,
-          sample_count: row.sample_count
+          p75_value: Number(row.p75_value),
+          sample_count: Number(row.sample_count)
         };
       });
 
       return { timeseries: Array.from(timeseriesMap.values()).sort((a: any, b: any) => a.timestamp - b.timestamp) };
     } catch (error: any) {
-      req.log.error(error);
-      return reply.status(500).send({ error: 'Internal server error' });
+      req.log.warn({ err: error?.message }, 'RUM /vitals/timeseries ClickHouse fallback');
+      return { timeseries: [], _noData: true };
     }
   });
 
@@ -247,11 +249,8 @@ export const tracesRumRouter: FastifyPluginAsync = async (app) => {
         client.release();
       }
     } catch (error: any) {
-      if (error?.code === '42P01' || error?.message?.includes('does not exist')) {
-        return { sessions: [] };
-      }
-      req.log.error(error);
-      return reply.status(500).send({ error: 'Internal server error' });
+      req.log.warn({ err: error?.message }, 'RUM /sessions Postgres fallback');
+      return { sessions: [], _noData: true };
     }
   });
 

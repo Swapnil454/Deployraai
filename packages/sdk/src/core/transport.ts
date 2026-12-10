@@ -10,8 +10,9 @@ export function createExporter() {
   return new OTLPTraceExporter({
     url: `${config.collectorUrl}/v1/traces`,
     headers: {
-      // Bearer token scoped to this project — validated by ingestor
+      // Bearer token or raw project ID scoped to this project — validated by ingestor
       'Authorization': `Bearer ${config.token}`,
+      'x-tracepilot-project-id': config.projectId || config.token,
       'X-YourPlatform-Project': config.projectId,
       'X-YourPlatform-Deploy': config.deployId,
       'Content-Type': 'application/json',
@@ -28,6 +29,7 @@ export function createMetricExporter() {
     url: `${config.collectorUrl}/v1/metrics`,
     headers: {
       'Authorization': `Bearer ${config.token}`,
+      'x-tracepilot-project-id': config.projectId || config.token,
       'X-YourPlatform-Project': config.projectId,
       'X-YourPlatform-Deploy': config.deployId,
       'Content-Type': 'application/json',

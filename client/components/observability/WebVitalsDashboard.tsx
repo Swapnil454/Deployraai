@@ -176,22 +176,17 @@ export function WebVitalsDashboard({
     );
   };
 
-  // Process route breakdown
+  // Process route breakdown (always show real measurements even with < 10 samples)
   const routeRows = routeVitals.map(r => {
     const lcp = r.metrics['LCP'];
     const inp = r.metrics['INP'];
     const cls = r.metrics['CLS'];
-    
-    // Sum samples to roughly determine route traffic (using LCP as proxy since it fires reliably)
-    const samples = (lcp?.sample_count || 0) + (inp?.sample_count || 0) + (cls?.sample_count || 0);
-    
-    let routeGrade = 'good';
-    let hasData = false;
 
-    if (samples < 10) {
-      routeGrade = 'insufficient';
-    } else {
-      hasData = true;
+    const samples = (lcp?.sample_count || 0) + (inp?.sample_count || 0) + (cls?.sample_count || 0);
+    const hasData = Boolean(lcp || inp || cls || Object.keys(r.metrics || {}).length > 0);
+
+    let routeGrade = 'insufficient';
+    if (hasData) {
       const grades = [];
       if (lcp) grades.push(getGrade('LCP', lcp.p75_value));
       if (inp) grades.push(getGrade('INP', inp.p75_value));
@@ -199,6 +194,7 @@ export function WebVitalsDashboard({
 
       if (grades.includes('poor')) routeGrade = 'poor';
       else if (grades.includes('needs-improvement')) routeGrade = 'needs-improvement';
+      else if (grades.length > 0) routeGrade = 'good';
     }
 
     return { ...r, samples, routeGrade, lcp, inp, cls, hasData };
@@ -233,8 +229,9 @@ export function WebVitalsDashboard({
                   domain={['dataMin', 'dataMax']}
                   tickFormatter={(unixTime) => {
                     const d = new Date(unixTime);
-                    // Determine format based on timespan (roughly check if range is > 24h)
-                    const range = timeseries[timeseries.length - 1].timestamp - timeseries[0].timestamp;
+                    const range = timeseries.length > 1
+                      ? timeseries[timeseries.length - 1].timestamp - timeseries[0].timestamp
+                      : 0;
                     if (range > 24 * 60 * 60 * 1000) return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
                     return d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
                   }}
@@ -364,7 +361,7 @@ export function WebVitalsDashboard({
                         </span>
                       ) : (
                         <span className={`px-2.5 py-1 text-xs font-medium rounded-md border capitalize ${getGradeBg(row.routeGrade)} ${getGradeColor(row.routeGrade)}`}>
-                          {row.routeGrade.replace('-', ' ')}
+                          {row.routeGrade.replace('-', ' ')}{row.samples < 10 ? ` (${row.samples})` : ''}
                         </span>
                       )}
                     </td>

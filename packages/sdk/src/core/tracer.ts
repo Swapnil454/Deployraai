@@ -53,8 +53,12 @@ export function initTracer() {
     instrumentations: [
       // Auto-instruments all Node.js http/https calls, plus databases
       new HttpInstrumentation({
-        // Don't trace calls to your own collector — would be recursive
+        // Don't trace calls to our own collector — would be recursive
         ignoreOutgoingRequestHook: (req) => {
+          try {
+            const collectorHost = config.collectorUrl ? new URL(config.collectorUrl).hostname : '';
+            if (collectorHost && req.hostname === collectorHost) return true;
+          } catch {}
           return req.hostname?.includes('deployai.in') || req.hostname?.includes('localhost') || false;
         },
       }),

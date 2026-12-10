@@ -164,9 +164,9 @@ export default function ObservabilityTracesDashboard() {
     fetchInitialData();
   }, [fetchInitialData]);
 
-  // Setup Live Tail SSE
+  // Setup Live Tail SSE (only once project observability is verified)
   useEffect(() => {
-    if (!liveTail) {
+    if (!liveTail || !project?.observability?.verified) {
       if (eventSourceRef.current) {
         eventSourceRef.current.close();
         eventSourceRef.current = null;
@@ -174,7 +174,11 @@ export default function ObservabilityTracesDashboard() {
       return;
     }
 
+    let cancelled = false;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
     const startSSE = () => {
+      if (cancelled) return;
       const url = `${process.env.NEXT_PUBLIC_API_URL || ''}/api/observability/traces/stream?projectId=${projectId}`;
       const es = new EventSource(url, { withCredentials: true });
       
@@ -183,25 +187,22 @@ export default function ObservabilityTracesDashboard() {
           const newTraces = JSON.parse(event.data);
           if (Array.isArray(newTraces) && newTraces.length > 0) {
             setTraces((prev) => {
-              // Prepend new traces and keep max 500 in memory
               const combined = [...newTraces, ...prev];
-              // De-duplicate by trace_id and span_id
               const unique = Array.from(new Map(combined.map(t => [t.span_id, t])).values());
               return unique.sort((a, b) => new Date(b.start_time).getTime() - new Date(a.start_time).getTime()).slice(0, 500);
             });
-            // Update histogram dummy logic (ideally we refetch histogram or augment it locally)
-            fetchInitialData(); // Lazy update for now
+            fetchInitialData();
           }
         } catch (e) {
           console.error("SSE parse error", e);
         }
       };
 
-      es.onerror = (err) => {
-        console.error("SSE error", err);
+      es.onerror = () => {
         es.close();
-        // Reconnect after 3s
-        setTimeout(startSSE, 3000);
+        if (!cancelled) {
+          retryTimer = setTimeout(startSSE, 3000);
+        }
       };
 
       eventSourceRef.current = es;
@@ -210,12 +211,14 @@ export default function ObservabilityTracesDashboard() {
     startSSE();
 
     return () => {
+      cancelled = true;
+      if (retryTimer) clearTimeout(retryTimer);
       if (eventSourceRef.current) {
         eventSourceRef.current.close();
         eventSourceRef.current = null;
       }
     };
-  }, [liveTail, projectId, fetchInitialData]);
+  }, [liveTail, project?.observability?.verified, projectId, fetchInitialData]);
 
   const toggleTrace = (id: string) => {
     setExpandedTraceId(expandedTraceId === id ? null : id);
@@ -234,7 +237,7 @@ export default function ObservabilityTracesDashboard() {
 
   if (project && !project.observability?.verified) {
     return (
-      <div className="flex flex-col min-h-[calc(100vh-64px)] bg-[#050505] text-zinc-200 pb-20 font-sans p-6 pt-12">
+      <div className="flex flex-col shrink-0 min-h-[calc(100vh-64px)] bg-[#050505] text-zinc-200 pb-24 font-sans p-6 pt-10">
         <ObservabilitySetup project={project} onVerified={fetchInitialData} />
       </div>
     );

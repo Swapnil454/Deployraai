@@ -68,7 +68,10 @@ func InitWithOptions(ctx context.Context, opts ...Option) (func(context.Context)
 	for _, opt := range opts {
 		opt(config)
 	}
-	projectID := os.Getenv("TRACEPILOT_TOKEN")
+	projectID := os.Getenv("TRACEPILOT_PROJECT_ID")
+	if projectID == "" {
+		projectID = os.Getenv("TRACEPILOT_TOKEN")
+	}
 
 	// Silent disable pattern
 	if projectID == "" {
@@ -77,12 +80,21 @@ func InitWithOptions(ctx context.Context, opts ...Option) (func(context.Context)
 		return func(context.Context) error { return nil }, nil
 	}
 
-	ingestorURL := os.Getenv("TRACEPILOT_COLLECTOR_URL")
+	ingestorURL := os.Getenv("TRACEPILOT_INGESTOR_URL")
+	if ingestorURL == "" {
+		ingestorURL = os.Getenv("TRACEPILOT_COLLECTOR_URL")
+	}
+	if ingestorURL == "" {
+		ingestorURL = os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT")
+	}
 	if ingestorURL == "" {
 		ingestorURL = "ingest.tracepilot.ai"
 	}
 
-	serviceName := os.Getenv("SERVICE_NAME")
+	serviceName := os.Getenv("TRACEPILOT_SERVICE_NAME")
+	if serviceName == "" {
+		serviceName = os.Getenv("SERVICE_NAME")
+	}
 	if serviceName == "" {
 		serviceName = "go-service"
 	}
