@@ -147,13 +147,23 @@ app.get("/", (req, res) => {
 });
 
 app.get("/health", (req, res) => {
-    res.send({
-        "status": "healthy",
-    })
+    res.set("Cache-Control", "no-store");
+    res.json({
+        status: "healthy",
+        service: "server",
+        uptime: process.uptime(),
+        timestamp: new Date().toISOString(),
+    });
 });
-app.get("/health-1", (req, res) => { res.send({ "status": "healthy" }) });
-app.get("/health-2", (req, res) => { res.send({ "status": "healthy" }) });
-app.get("/health-3", (req, res) => { res.send({ "status": "healthy" }) });
+app.get("/health-1", (req, res) => {
+    res.set("Cache-Control", "no-store");
+    res.json({ status: "healthy", service: "server", endpoint: "health-1", uptime: process.uptime(), timestamp: new Date().toISOString() });
+});
+app.get("/health-2", (req, res) => {
+    res.set("Cache-Control", "no-store");
+    res.json({ status: "healthy", service: "server", endpoint: "health-2", uptime: process.uptime(), timestamp: new Date().toISOString() });
+});
+app.get("/health-3", (req, res) => { res.json({ status: "healthy" }); });
 
 // Add test endpoint
 app.post("/api/test", (req, res) => {

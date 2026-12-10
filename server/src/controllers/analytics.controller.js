@@ -36,6 +36,28 @@ function resolvePublicApiUrl(req) {
   return "http://localhost:5000";
 }
 
+function resolvePublicIngestorUrl() {
+  const candidates = [
+    process.env.INGESTOR_PUBLIC_URL,
+    process.env.INGESTOR_API_URL,
+    process.env.INGESTOR_URL,
+  ];
+  for (const c of candidates) {
+    if (!c || !c.trim()) continue;
+    const clean = c.trim().replace(/\/+$/, "");
+    if (
+      clean.includes("ingestor.deployai.in") ||
+      clean.includes("your-ingestor") ||
+      clean.includes("localhost") ||
+      clean.includes("127.0.0.1")
+    ) {
+      continue;
+    }
+    return clean;
+  }
+  return "https://deployraai-56i8.onrender.com";
+}
+
 function extractAnalyticsScriptInfo(htmlOrCode) {
   if (!htmlOrCode || typeof htmlOrCode !== "string") return null;
   const tagMatch = htmlOrCode.match(
@@ -239,12 +261,7 @@ export const autoInjectAnalytics = async (req, res) => {
       await syncProjectToPostgres(project);
     } catch {}
 
-    const ingestorBase = (
-      process.env.INGESTOR_PUBLIC_URL ||
-      process.env.INGESTOR_API_URL ||
-      process.env.INGESTOR_URL ||
-      "https://ingestor.deployai.in"
-    ).replace(/\/+$/, "");
+    const ingestorBase = resolvePublicIngestorUrl();
     
     if (!project.analytics?.enabled || !project.analytics?.trackingId) {
       if (!project.analytics) project.analytics = {};
@@ -385,12 +402,7 @@ export const autoInjectObservability = async (req, res) => {
       await syncProjectToPostgres(project);
     } catch {}
 
-    const ingestorBase = (
-      process.env.INGESTOR_PUBLIC_URL ||
-      process.env.INGESTOR_API_URL ||
-      process.env.INGESTOR_URL ||
-      "https://ingestor.deployai.in"
-    ).replace(/\/+$/, "");
+    const ingestorBase = resolvePublicIngestorUrl();
 
     const user = await User.findById(userId);
     if (!user || !user.githubAccessTokenEncrypted) return res.status(400).json({ error: "GitHub not connected" });

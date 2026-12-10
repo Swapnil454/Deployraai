@@ -72,10 +72,10 @@ import { sourcemapsRouter } from './routes/sourcemaps.js';
 app.register(sourcemapsRouter, { prefix: '/v1/sourcemaps' });
 
 // Health check — used by load balancer
-app.get('/health', async () => ({ status: 'ok', ts: Date.now() }));
-app.get('/health-1', async () => ({ status: 'ok', ts: Date.now() }));
-app.get('/health-2', async () => ({ status: 'ok', ts: Date.now() }));
-app.get('/health-3', async () => ({ status: 'ok', ts: Date.now() }));
+app.get('/health', { config: { rateLimit: false } }, async () => ({ status: 'ok', service: 'ingestor', uptime: process.uptime(), ts: Date.now() }));
+app.get('/health-1', { config: { rateLimit: false } }, async () => ({ status: 'ok', service: 'ingestor', endpoint: 'health-1', uptime: process.uptime(), ts: Date.now() }));
+app.get('/health-2', { config: { rateLimit: false } }, async () => ({ status: 'ok', service: 'ingestor', endpoint: 'health-2', uptime: process.uptime(), ts: Date.now() }));
+app.get('/health-3', { config: { rateLimit: false } }, async () => ({ status: 'ok', ts: Date.now() }));
 
 // Expose internal telemetry metrics (connection pools, queue depth)
 app.get('/metrics', async () => {

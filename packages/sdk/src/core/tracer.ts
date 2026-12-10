@@ -59,7 +59,7 @@ export function initTracer() {
             const collectorHost = config.collectorUrl ? new URL(config.collectorUrl).hostname : '';
             if (collectorHost && req.hostname === collectorHost) return true;
           } catch {}
-          return req.hostname?.includes('deployai.in') || req.hostname?.includes('localhost') || false;
+          return req.hostname?.includes('deployraai-56i8.onrender.com') || req.hostname?.includes('deployai.in') || req.hostname?.includes('localhost') || false;
         },
       }),
       getNodeAutoInstrumentations({

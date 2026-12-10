@@ -49,8 +49,8 @@ export function TracePilotProvider({
   token, 
   serviceName = 'browser-app',
   environment = 'production',
-  ingestorUrl = 'https://ingestor.deployai.in/v1/traces',
-  rumUrl = 'https://ingestor.deployai.in/v1/rum',
+  ingestorUrl = 'https://deployraai-56i8.onrender.com/v1/traces',
+  rumUrl = 'https://deployraai-56i8.onrender.com/v1/rum',
   enableSessionReplay = false,
   allowedCorsUrls = DEFAULT_ALLOWED_CORS_URLS
 }: TracePilotProviderProps) {

@@ -34,9 +34,10 @@ export default function IssueDetailPage() {
   async function fetchData() {
     try {
       setLoading(true);
+      const analyticsBase = process.env.NEXT_PUBLIC_ANALYTICS_API_URL || (process.env.NEXT_PUBLIC_API_URL ? `${process.env.NEXT_PUBLIC_API_URL}/api/observability` : "https://deployraai-1.onrender.com");
       const [issueRes, eventsRes, commentsRes, aiRes] = await Promise.all([
         fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/projects/${projectId}/issues/${issueId}`, { credentials: "include" }),
-        fetch(`${process.env.NEXT_PUBLIC_ANALYTICS_API_URL}/issues/${projectId}/${issueId}/events`, { credentials: "include" }),
+        fetch(`${analyticsBase}/issues/${projectId}/${issueId}/events`, { credentials: "include" }),
         fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/projects/${projectId}/issues/${issueId}/comments`, { credentials: "include" }),
         fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/projects/${projectId}/issues/${issueId}/diagnose`, { credentials: "include" })
       ]);
