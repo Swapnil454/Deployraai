@@ -84,47 +84,89 @@ export function TopologyMap({ projectId }: { projectId: string }) {
   const [nodes, setNodes, onNodesChange] = useNodesState<TopologyNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<TopologyEdge>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const applyTopologyData = useCallback((data: any) => {
+    if (!data?.nodes || !data?.edges) return;
+    const mappedEdges: TopologyEdge[] = data.edges.map((e: TopologyEdge) => ({
+      ...e,
+      type: 'animated',
+      markerEnd: {
+        type: MarkerType.ArrowClosed,
+        width: 20,
+        height: 20,
+        color: (e.data?.errorRate ?? 0) > 0.05 ? '#ef4444' : '#6366f1',
+      }
+    }));
+
+    const { nodes: layoutedNodes, edges: layoutedEdges } = getLayoutedElements(
+      data.nodes as TopologyNode[],
+      mappedEdges,
+      'LR'
+    );
+
+    setNodes(layoutedNodes);
+    setEdges(layoutedEdges);
+  }, [setNodes, setEdges]);
+
+  const loadTopology = useCallback(async (forceRefresh = false, attempt = 0) => {
     if (!projectId) return;
+    const cacheKey = `topology_cache_${projectId}`;
+    let hasOptimisticCache = false;
 
-    fetch(`${process.env.NEXT_PUBLIC_API_URL || ''}/api/observability/topology?projectId=${projectId}`, { credentials: 'include' })
-      .then(res => {
-        if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
-        return res.json();
-      })
-      .then(data => {
-        if (data.nodes && data.edges) {
-          // Add markerEnd to all edges
-          const mappedEdges: TopologyEdge[] = data.edges.map((e: TopologyEdge) => ({
-            ...e,
-            type: 'animated',
-            markerEnd: {
-              type: MarkerType.ArrowClosed,
-              width: 20,
-              height: 20,
-              color: (e.data?.errorRate ?? 0) > 0.05 ? '#ef4444' : '#6366f1',
-            }
-          }));
-
-          const { nodes: layoutedNodes, edges: layoutedEdges } = getLayoutedElements(
-            data.nodes as TopologyNode[],
-            mappedEdges,
-            'LR'
-          );
-
-          setNodes(layoutedNodes);
-          setEdges(layoutedEdges);
+    if (!forceRefresh && attempt === 0) {
+      try {
+        const raw = sessionStorage.getItem(cacheKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed?.nodes) {
+            applyTopologyData(parsed);
+            setLoading(false);
+            hasOptimisticCache = true;
+          }
         }
-        setLoading(false);
-      })
-      .catch(err => {
-        console.error(err);
-        setError(err.message);
-        setLoading(false);
-      });
-  }, [projectId]);
+      } catch {}
+    }
+
+    if (forceRefresh || hasOptimisticCache) setRefreshing(true);
+    else setLoading(true);
+    setError(null);
+
+    try {
+      const qs = forceRefresh ? `&refresh=1` : '';
+      const res = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL || ''}/api/observability/topology?projectId=${projectId}${qs}`,
+        { credentials: 'include' }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP error! status: ${res.status}`);
+
+      applyTopologyData(data);
+      try {
+        sessionStorage.setItem(cacheKey, JSON.stringify(data));
+      } catch {}
+      setLoading(false);
+      setRefreshing(false);
+    } catch (err: any) {
+      if (attempt === 0) {
+        setTimeout(() => {
+          void loadTopology(forceRefresh, 1);
+        }, 1200);
+        return;
+      }
+      console.error(err);
+      if (!hasOptimisticCache) {
+        setError(err.message || 'Failed to load topology');
+      }
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [projectId, applyTopologyData]);
+
+  useEffect(() => {
+    void loadTopology(false, 0);
+  }, [loadTopology]);
 
   if (loading) {
     return (
@@ -136,15 +178,50 @@ export function TopologyMap({ projectId }: { projectId: string }) {
 
   if (error) {
     return (
-      <div className="p-8 text-center bg-red-500/10 border border-red-500/20 rounded-xl max-w-lg mx-auto">
-        <p className="text-red-400 font-medium mb-2">Failed to load topology map</p>
-        <p className="text-sm text-red-400/80">{error}</p>
+      <div className="p-8 text-center bg-red-500/10 border border-red-500/20 rounded-xl max-w-lg mx-auto space-y-4">
+        <div>
+          <p className="text-red-400 font-medium mb-2">Failed to load topology map</p>
+          <p className="text-sm text-red-400/80">{error}</p>
+        </div>
+        <button
+          onClick={() => void loadTopology(true, 0)}
+          className="px-4 py-2 text-xs font-medium rounded-lg bg-zinc-900 border border-zinc-700 text-zinc-200 hover:bg-zinc-800 transition-colors"
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  if (nodes.length === 0) {
+    return (
+      <div className="p-10 text-center bg-zinc-950 border border-zinc-800 rounded-xl max-w-lg mx-auto space-y-4">
+        <div>
+          <p className="text-zinc-200 font-medium mb-2">No service topology discovered yet</p>
+          <p className="text-sm text-zinc-400">
+            Generate live traffic or browser sessions with the TracePilot SDK to map services and dependencies.
+          </p>
+        </div>
+        <button
+          onClick={() => void loadTopology(true, 0)}
+          disabled={refreshing}
+          className="px-4 py-2 text-xs font-medium rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-200 hover:bg-zinc-800 transition-colors disabled:opacity-50"
+        >
+          {refreshing ? 'Refreshing...' : 'Refresh Map'}
+        </button>
       </div>
     );
   }
 
   return (
-    <div className="w-full h-full min-h-[600px] bg-black">
+    <div className="relative w-full h-full min-h-[600px] bg-black">
+      <button
+        onClick={() => void loadTopology(true, 0)}
+        disabled={refreshing}
+        className="absolute top-3 right-3 z-10 px-3 py-1.5 text-xs font-medium rounded-lg bg-zinc-900/90 border border-zinc-800 text-zinc-300 hover:text-white hover:bg-zinc-800 transition-colors disabled:opacity-50"
+      >
+        {refreshing ? 'Syncing...' : 'Refresh'}
+      </button>
       <ReactFlow
         nodes={nodes}
         edges={edges}

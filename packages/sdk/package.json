@@ -1,6 +1,6 @@
 {
   "name": "@swapnil454/tracepilot",
-  "version": "0.2.15",
+  "version": "0.2.16",
   "description": "Zero-config OpenTelemetry auto-instrumentation for Next.js and Express",
   "keywords": [
     "opentelemetry",
@@ -14,7 +14,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/swapnil454/AI_Agents.git"
+    "url": "git+https://github.com/swapnil454/AI_Agents.git"
   },
   "bugs": {
     "url": "https://github.com/swapnil454/AI_Agents/issues"

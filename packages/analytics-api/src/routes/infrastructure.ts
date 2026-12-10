@@ -112,8 +112,8 @@ export const infrastructureRouter: FastifyPluginAsync = async (app) => {
 
       return reply.send({ success: true, data, source: useRollup ? 'rollup' : 'raw' });
     } catch (err: any) {
-      req.log.error({ err }, 'Failed to query infrastructure metrics');
-      return reply.code(500).send({ error: 'Internal Server Error' });
+      req.log.warn({ err: err?.message }, 'Failed to query infrastructure metrics from ClickHouse, returning empty fallback');
+      return reply.send({ success: true, data: [], source: useRollup ? 'rollup' : 'raw', _noData: true });
     }
   });
 };

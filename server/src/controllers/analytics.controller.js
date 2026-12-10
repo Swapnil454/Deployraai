@@ -3,12 +3,67 @@ import axios from "axios";
 import { UAParser } from "ua-parser-js";
 import Project from "../models/Project.js";
 import AnalyticsEvent from "../models/AnalyticsEvent.js";
+import Deployment from "../models/Deployment.js";
 import User from "../models/User.js";
 import { GitHubService } from "../services/providers/github.service.js";
 import { decryptSecret } from "../utils/encryption.js";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { trackAiUsage } from "../utils/aiTracker.js";
 import { generateProjectToken } from "./project.controller.js";
+import { detectObservabilityTargets } from "../services/observability/repoDetector.service.js";
+import { generateServiceInjection } from "../services/observability/injector.service.js";
+import { verifyObservabilityDeep } from "../services/observability/verifier.service.js";
+import { detectProfilingTarget, generateProfilingPr, verifyProfilingDeep } from "../services/observability/profiling.service.js";
+
+// Helper: Resolve the public backend API base URL (must host /analytics.js and /api/analytics/track)
+function resolvePublicApiUrl(req) {
+  const configured =
+    process.env.API_URL ||
+    process.env.BACKEND_URL ||
+    process.env.DEPLOYAI_API_URL ||
+    process.env.RENDER_EXTERNAL_URL;
+  if (configured && configured.trim() && !configured.includes("api.deployai.in")) {
+    return configured.trim().replace(/\/+$/, "");
+  }
+  const forwardedProto = req?.headers?.["x-forwarded-proto"];
+  const proto = forwardedProto
+    ? String(forwardedProto).split(",")[0].trim()
+    : (req?.protocol || "https");
+  const host = req?.headers?.["x-forwarded-host"] || req?.get?.("host");
+  if (host) {
+    return `${proto}://${String(host).split(",")[0].trim()}`.replace(/\/+$/, "");
+  }
+  return "http://localhost:5000";
+}
+
+function extractAnalyticsScriptInfo(htmlOrCode) {
+  if (!htmlOrCode || typeof htmlOrCode !== "string") return null;
+  const tagMatch = htmlOrCode.match(
+    /<script\b([^>]*?\bsrc\s*=\s*["']([^"']*analytics\.js[^"']*)["'][^>]*)>/i
+  );
+  if (!tagMatch) return null;
+  const attrs = tagMatch[1] || "";
+  const src = tagMatch[2] || "";
+  const tidMatch = attrs.match(/data-tracking-id\s*=\s*["']([^"']+)["']/i);
+  return {
+    fullTagStart: tagMatch[0],
+    src,
+    trackingId: tidMatch ? tidMatch[1] : null,
+  };
+}
+
+function isWrongAnalyticsSrc(foundSrc, expectedApiUrl) {
+  if (!foundSrc) return true;
+  if (foundSrc.includes("api.deployai.in")) return true;
+  try {
+    const parsedFound = new URL(foundSrc, expectedApiUrl);
+    const parsedExpected = new URL(expectedApiUrl);
+    if (parsedFound.host !== parsedExpected.host) return true;
+  } catch {
+    if (!foundSrc.startsWith(`${expectedApiUrl}/`)) return true;
+  }
+  return false;
+}
 
 // Helper: Extract JSON block robustly
 function extractJsonBlock(text) {
@@ -110,44 +165,51 @@ export const analyzeProjectForObservability = async (req, res) => {
     let { repoOwner, repoName, repoFullName } = project;
     if (!repoOwner) [repoOwner, repoName] = repoFullName.split('/');
 
+    const isFast = req.query?.fast === '1' || req.body?.fast === true;
     const defaultBranch = await github.getDefaultBranch(repoOwner, repoName);
-    
-    let backendPkgPath = "package.json";
-    const backendRoot = project.analysis?.backend?.path;
-    if (backendRoot && backendRoot !== "." && backendRoot !== "") {
-       backendPkgPath = `${backendRoot}/package.json`;
+    const detected = await detectObservabilityTargets(github, project, repoOwner, repoName, defaultBranch, {
+      useAiRefinement: isFast ? false : "always",
+      userId: req.user.userId,
+    });
+
+    if (detected.language === 'unknown') {
+      return res.status(200).json({
+        type: 'observability',
+        message: detected.reason || 'Could not find supported project manifests. Manual installation may be required.',
+        framework: 'unknown',
+        frameworkLabel: 'Unknown',
+        action: 'Manual installation required',
+        services: [],
+        error: true,
+      });
     }
 
-    const pkgFile = await github.getFileContent(repoOwner, repoName, backendPkgPath, defaultBranch).catch(() => null);
-    
-    if (!pkgFile) {
-       return res.status(200).json({
-         type: 'observability',
-         message: 'Could not find a package.json file. Manual installation may be required.',
-         framework: 'unknown',
-         action: 'Manual installation required',
-         error: true
-       });
-    }
-
-    const pkg = JSON.parse(pkgFile.content);
-    const deps = { ...(pkg.dependencies || {}), ...(pkg.devDependencies || {}) };
-    let framework = 'node';
-    let action = 'Prepend Tracepilot SDK to entry file';
-
-    if (deps.next) {
-      framework = 'next';
-      action = 'Create instrumentation.ts & enable next.config.js hook';
-    } else if (deps.express) {
-      framework = 'express';
-    }
+    const publicServices = detected.services.map((s) => ({
+      role: s.role,
+      runtime: s.runtime,
+      framework: s.framework,
+      frameworkLabel: s.frameworkLabel,
+      targetRoot: s.targetRoot,
+      entryFile: s.entryFile,
+      action: s.action,
+      evidence: s.evidence,
+    }));
 
     return res.status(200).json({
       type: 'observability',
-      message: `Detected ${framework} environment. We will securely update your package.json and inject initialization code.`,
-      framework,
-      action,
-      error: false
+      message: detected.reason,
+      framework: detected.framework,
+      frameworkLabel: detected.frameworkLabel,
+      runtime: detected.runtime,
+      role: detected.role,
+      entryFile: detected.entryFile,
+      action: detected.action,
+      confidence: detected.confidence,
+      detectionSource: detected.detectionSource,
+      isFrontendOnly: detected.isFrontendOnly,
+      isFullstackMonorepo: detected.isFullstackMonorepo,
+      services: publicServices,
+      error: false,
     });
   } catch (error) {
     console.error(error);
@@ -162,6 +224,27 @@ export const autoInjectAnalytics = async (req, res) => {
 
     const project = await Project.findOne({ _id: projectId, userId });
     if (!project) return res.status(404).json({ error: "Project not found" });
+
+    // Ensure project exists in Postgres (used by Ingestor token/project verification)
+    if (!project.analytics) project.analytics = {};
+    if (!project.analytics.trackingId) {
+      project.analytics.trackingId = generateProjectToken(project._id.toString());
+    }
+    if (!project.analytics.rumWriteKey) {
+      project.analytics.rumWriteKey = crypto.randomBytes(16).toString("hex");
+    }
+    await project.save();
+    try {
+      const { syncProjectToPostgres } = await import("../utils/postgresSync.js");
+      await syncProjectToPostgres(project);
+    } catch {}
+
+    const ingestorBase = (
+      process.env.INGESTOR_PUBLIC_URL ||
+      process.env.INGESTOR_API_URL ||
+      process.env.INGESTOR_URL ||
+      "https://ingestor.deployai.in"
+    ).replace(/\/+$/, "");
     
     if (!project.analytics?.enabled || !project.analytics?.trackingId) {
       if (!project.analytics) project.analytics = {};
@@ -185,6 +268,24 @@ export const autoInjectAnalytics = async (req, res) => {
     const defaultBranch = await github.getDefaultBranch(repoOwner, repoName);
     const defaultSha = await github.getBranchSha(repoOwner, repoName, defaultBranch);
 
+    const entryFileCheck = await findFrontendEntryFile(github, repoOwner, repoName, defaultBranch);
+    if (!entryFileCheck) return res.status(400).json({ error: "Could not find frontend entry file to inject." });
+
+    const apiUrl = resolvePublicApiUrl(req);
+    const scriptTag = `<script defer src="${apiUrl}/analytics.js" data-tracking-id="${project.analytics.trackingId}"></script>`;
+
+    let newContent = null;
+    const existingScriptRegex = /<script\b[^>]*\bsrc\s*=\s*["'][^"']*\/analytics\.js[^"']*["'][^>]*>\s*<\/script>/i;
+    if (existingScriptRegex.test(entryFileCheck.content)) {
+      const replaced = entryFileCheck.content.replace(existingScriptRegex, scriptTag);
+      if (replaced === entryFileCheck.content) {
+        return res.status(400).json({
+          error: `Web Analytics script in ${entryFileCheck.path} is already up to date (${apiUrl}/analytics.js). Redeploy your site and visit it to send events.`
+        });
+      }
+      newContent = replaced;
+    }
+
     const timestamp = Date.now();
     const newBranchName = `deployai/analytics-inject-${timestamp}`;
     await github.createBranch(repoOwner, repoName, newBranchName, defaultSha);
@@ -192,13 +293,11 @@ export const autoInjectAnalytics = async (req, res) => {
     const entryFile = await findFrontendEntryFile(github, repoOwner, repoName, newBranchName);
     if (!entryFile) return res.status(400).json({ error: "Could not find frontend entry file to inject." });
 
-    if (!process.env.GEMINI_API_KEY) return res.status(400).json({ error: "AI Provider not configured. Please add GEMINI_API_KEY." });
-    const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+    if (!newContent) {
+      if (!process.env.GEMINI_API_KEY) return res.status(400).json({ error: "AI Provider not configured. Please add GEMINI_API_KEY." });
+      const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 
-    const apiUrl = process.env.API_URL || 'https://api.deployai.in';
-    const scriptTag = `<script defer src="${apiUrl}/analytics.js" data-tracking-id="${project.analytics.trackingId}"></script>`;
-
-    const frontendPrompt = `You are an expert web developer AI.
+      const frontendPrompt = `You are an expert web developer AI.
 We need to inject a web analytics tracking script into the <head> of this frontend layout file.
 
 File Path: ${entryFile.path}
@@ -216,22 +315,24 @@ ${scriptTag}
 \`\`\`
 
 Task:
-Inject the script tag exactly as provided into the <head> section of the document.
+- If an existing <script> referencing "analytics.js" is already present, replace it with the exact script tag above so there are no duplicate or stale analytics.js scripts.
+- Otherwise inject the script tag into the <head> section of the document (preserving valid HTML or JSX syntax).
 CRITICAL: Return ONLY the raw new file content. Do NOT wrap it in markdown formatting blocks like \`\`\`javascript.`;
 
-    const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
-    const result = await model.generateContent(frontendPrompt);
-    await trackAiUsage(userId, projectId, 'analytics_insight');
+      const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
+      const result = await model.generateContent(frontendPrompt);
+      await trackAiUsage(userId, projectId, 'analytics_insight');
 
-    let newContent = result.response.text().trim();
-    const blockMatch = newContent.match(/```[a-z]*\n([\s\S]*?)```/);
-    if (blockMatch) {
-       newContent = blockMatch[1].trim();
-    } else {
-       newContent = newContent.replace(/^```[a-z]*\n/, "").replace(/```$/, "").trim();
+      newContent = result.response.text().trim();
+      const blockMatch = newContent.match(/```[a-z]*\n([\s\S]*?)```/);
+      if (blockMatch) {
+         newContent = blockMatch[1].trim();
+      } else {
+         newContent = newContent.replace(/^```[a-z]*\n/, "").replace(/```$/, "").trim();
+      }
     }
 
-    if (newContent === entryFile.content) return res.status(400).json({ error: "AI failed to modify the file." });
+    if (!newContent || newContent === entryFile.content) return res.status(400).json({ error: "AI failed to modify the file." });
 
     const blobRes = await github.api.post(`/repos/${repoOwner}/${repoName}/git/blobs`, { content: newContent, encoding: "utf-8" });
     
@@ -248,10 +349,10 @@ CRITICAL: Return ONLY the raw new file content. Do NOT wrap it in markdown forma
 
     await github.api.patch(`/repos/${repoOwner}/${repoName}/git/refs/heads/${newBranchName}`, { sha: commitRes.data.sha });
 
-    const prBody = `DeployAI automatically injected Web Analytics into your project.\n\nFiles modified:\n- \`${entryFile.path}\`\n\n*Safety note: Please review the AI generated code carefully before merging.*`;
+    const prBody = `DeployAI automatically injected Web Analytics into your project.\n\nScript URL: \`${apiUrl}/analytics.js\`\n\nFiles modified:\n- \`${entryFile.path}\`\n\n*Safety note: Please review the AI generated code carefully before merging.*`;
     const pr = await github.createPullRequest(repoOwner, repoName, "feat: inject DeployAI Analytics Script", prBody, newBranchName, defaultBranch);
 
-    return res.json({ prUrl: pr.html_url, prNumber: pr.number, branch: newBranchName, file: entryFile.path });
+    return res.json({ prUrl: pr.html_url, prNumber: pr.number, branch: newBranchName, file: entryFile.path, apiUrl, scriptTag });
   } catch (error) {
     if (error.response?.status === 401) return res.status(401).json({ error: "GitHub integration expired." });
     if (error.response?.status === 404) return res.status(404).json({ error: "Repository not found." });
@@ -270,6 +371,27 @@ export const autoInjectObservability = async (req, res) => {
     const project = await Project.findOne({ _id: projectId, userId });
     if (!project) return res.status(404).json({ error: "Project not found" });
 
+    // Ensure project exists in Postgres (used by Ingestor token/project verification)
+    if (!project.analytics) project.analytics = {};
+    if (!project.analytics.trackingId) {
+      project.analytics.trackingId = generateProjectToken(project._id.toString());
+    }
+    if (!project.analytics.rumWriteKey) {
+      project.analytics.rumWriteKey = crypto.randomBytes(16).toString("hex");
+    }
+    await project.save();
+    try {
+      const { syncProjectToPostgres } = await import("../utils/postgresSync.js");
+      await syncProjectToPostgres(project);
+    } catch {}
+
+    const ingestorBase = (
+      process.env.INGESTOR_PUBLIC_URL ||
+      process.env.INGESTOR_API_URL ||
+      process.env.INGESTOR_URL ||
+      "https://ingestor.deployai.in"
+    ).replace(/\/+$/, "");
+
     const user = await User.findById(userId);
     if (!user || !user.githubAccessTokenEncrypted) return res.status(400).json({ error: "GitHub not connected" });
 
@@ -282,176 +404,62 @@ export const autoInjectObservability = async (req, res) => {
     const defaultBranch = await github.getDefaultBranch(repoOwner, repoName);
     const defaultSha = await github.getBranchSha(repoOwner, repoName, defaultBranch);
 
+    const detected = await detectObservabilityTargets(github, project, repoOwner, repoName, defaultBranch, {
+      useAiRefinement: true,
+      userId,
+    });
+
+    if (detected.language === "unknown") {
+      return res.status(400).json({ error: "Could not detect language or framework. Supported manifests not found." });
+    }
+
     const timestamp = Date.now();
     const newBranchName = `deployai/observability-inject-${timestamp}`;
     await github.createBranch(repoOwner, repoName, newBranchName, defaultSha);
-
-    const backendRoot = project.analysis?.backend?.path || ".";
-    const getPath = (p) => backendRoot !== "." ? `${backendRoot}/${p}` : p;
-    
-    // 1. Language Detection (Fix: Check Backend specific files first to avoid Monorepo collision)
-    const [pkgFile, reqFile, pyprojectFile, goModFile] = await Promise.all([
-      github.getFileContent(repoOwner, repoName, getPath("package.json"), newBranchName).catch(() => null),
-      github.getFileContent(repoOwner, repoName, getPath("requirements.txt"), newBranchName).catch(() => null),
-      github.getFileContent(repoOwner, repoName, getPath("pyproject.toml"), newBranchName).catch(() => null),
-      github.getFileContent(repoOwner, repoName, getPath("go.mod"), newBranchName).catch(() => null)
-    ]);
-
-    let language = "unknown";
-    let pkgJson = null;
-
-    // Fix: Prioritize explicit backend markers (reqFile, goModFile) over generic package.json in case of Monorepo
-    if (reqFile || pyprojectFile) {
-      language = "python";
-    } else if (goModFile) {
-      language = "go";
-    } else if (pkgFile) {
-      language = "node";
-      try { pkgJson = JSON.parse(pkgFile.content); } catch (e) {}
-      if (pkgJson) {
-         const hasReact = !!(pkgJson.dependencies?.react || pkgJson.devDependencies?.react);
-         const hasNext = !!(pkgJson.dependencies?.next || pkgJson.devDependencies?.next);
-         const hasExpress = !!(pkgJson.dependencies?.express || pkgJson.devDependencies?.express);
-         
-         if (hasReact && !hasNext && !hasExpress) {
-           language = "react"; // Pure SPA
-         } else if (hasNext) {
-           language = "next";
-         } else {
-           language = "express"; // Fallback to express/node
-         }
-      }
-    }
-
-    if (language === "unknown") {
-      return res.status(400).json({ error: "Could not detect language. Supported files not found (package.json, requirements.txt, pyproject.toml, go.mod)." });
-    }
 
     if (!process.env.GEMINI_API_KEY) return res.status(400).json({ error: "AI Provider not configured. Please add GEMINI_API_KEY." });
     const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
     const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
 
-    const extractCodeBlock = (text) => {
-      const blockMatch = text.match(/```[a-z]*\n([\s\S]*?)```/);
-      return blockMatch ? blockMatch[1].trim() : text.replace(/^```.*\n/, "").replace(/```$/, "").trim();
-    };
+    // For fullstack monorepos, instrument both primary backend and primary frontend targets; otherwise instrument primary target
+    const targetsToInject = [];
+    if (detected.isFullstackMonorepo) {
+      const backendSvc = detected.services.find((s) => s.role === "backend");
+      const frontendSvc = detected.services.find((s) => s.role === "frontend");
+      if (backendSvc) targetsToInject.push(backendSvc);
+      if (frontendSvc) targetsToInject.push(frontendSvc);
+    }
+    if (targetsToInject.length === 0) {
+      const primarySvc =
+        detected.services.find((s) => s.targetRoot === detected.targetRoot && s.framework === detected.framework) ||
+        detected.services[0];
+      if (primarySvc) targetsToInject.push(primarySvc);
+    }
 
-    const treeEntries = [];
+    const entryByPath = new Map();
     const modifiedFiles = [];
 
-    // --- NODE.JS DEPENDENCY INJECTION ---
-    if (["next", "express", "react"].includes(language) && pkgJson && pkgFile) {
-      if (!pkgJson.dependencies) pkgJson.dependencies = {};
-      pkgJson.dependencies["@swapnil454/tracepilot"] = "^0.2.2";
-      const newPkgContent = JSON.stringify(pkgJson, null, 2);
-      const pkgBlobRes = await github.api.post(`/repos/${repoOwner}/${repoName}/git/blobs`, { content: newPkgContent, encoding: "utf-8" });
-      treeEntries.push({ path: getPath("package.json"), mode: "100644", type: "blob", sha: pkgBlobRes.data.sha });
-      modifiedFiles.push(getPath("package.json"));
-    }
-
-    // --- PYTHON DEPENDENCY INJECTION ---
-    if (language === "python") {
-      const pyDeps = "opentelemetry-api\nopentelemetry-sdk\nopentelemetry-instrumentation\nopentelemetry-exporter-otlp\nopentelemetry-instrumentation-fastapi\nopentelemetry-instrumentation-flask\n";
-      if (reqFile) {
-         let newReqContent = reqFile.content.trim() + "\n" + pyDeps;
-         const reqBlobRes = await github.api.post(`/repos/${repoOwner}/${repoName}/git/blobs`, { content: newReqContent, encoding: "utf-8" });
-         treeEntries.push({ path: getPath("requirements.txt"), mode: "100644", type: "blob", sha: reqBlobRes.data.sha });
-         modifiedFiles.push(getPath("requirements.txt"));
-      } else if (pyprojectFile) {
-         const prompt = `Inject the following dependencies into this pyproject.toml file safely: opentelemetry-api, opentelemetry-sdk, opentelemetry-instrumentation, opentelemetry-exporter-otlp, opentelemetry-instrumentation-fastapi, opentelemetry-instrumentation-flask.\n\nOriginal:\n\`\`\`\n${pyprojectFile.content}\n\`\`\`\nReturn ONLY the modified raw toml file.`;
-         const result = await model.generateContent(prompt);
-         let newContent = extractCodeBlock(result.response.text());
-         const pyBlobRes = await github.api.post(`/repos/${repoOwner}/${repoName}/git/blobs`, { content: newContent, encoding: "utf-8" });
-         treeEntries.push({ path: getPath("pyproject.toml"), mode: "100644", type: "blob", sha: pyBlobRes.data.sha });
-         modifiedFiles.push(getPath("pyproject.toml"));
+    for (const svc of targetsToInject) {
+      const injected = await generateServiceInjection({
+        svc,
+        project,
+        userId,
+        github,
+        repoOwner,
+        repoName,
+        branch: newBranchName,
+        ingestorBase,
+        model,
+      });
+      for (const entry of injected.treeEntries) {
+        entryByPath.set(entry.path, entry);
+      }
+      for (const f of injected.modifiedFiles) {
+        if (!modifiedFiles.includes(f)) modifiedFiles.push(f);
       }
     }
 
-    // --- NEXT.JS LOGIC ---
-    if (language === "next") {
-      const srcExists = await github.getFileContent(repoOwner, repoName, getPath("src"), newBranchName).catch(() => null);
-      const isSrc = !!srcExists;
-      
-      const instrumentationContent = `process.env.TRACEPILOT_TOKEN = '${project._id}';\nprocess.env.TRACEPILOT_SERVICE_NAME = '${project.repoName}';\nprocess.env.TRACEPILOT_ENVIRONMENT = 'production';\n\nimport { initTracer, setupGlobalErrorCapture } from '@swapnil454/tracepilot';\n\nexport function register() {\n  initTracer();\n  setupGlobalErrorCapture();\n}\n`;
-      const instrumentationPath = getPath(isSrc ? "src/instrumentation.ts" : "instrumentation.ts");
-
-      const instBlobRes = await github.api.post(`/repos/${repoOwner}/${repoName}/git/blobs`, { content: instrumentationContent, encoding: "utf-8" });
-      treeEntries.push({ path: instrumentationPath, mode: "100644", type: "blob", sha: instBlobRes.data.sha });
-      modifiedFiles.push(instrumentationPath);
-
-      const configExts = ['next.config.js', 'next.config.mjs', 'next.config.ts'];
-      let nextConfigFile = null;
-      let nextConfigPath = null;
-      for (const ext of configExts) {
-        const path = getPath(ext);
-        const file = await github.getFileContent(repoOwner, repoName, path, newBranchName).catch(() => null);
-        if (file) {
-          nextConfigFile = file;
-          nextConfigPath = path;
-          break;
-        }
-      }
-
-      if (nextConfigFile) {
-        const nextConfigPrompt = `You are an expert Next.js developer AI.\nWe need to enable the \`instrumentationHook\` in this \`next.config.js\` file.\n\nOriginal File Content:\n\`\`\`\n${nextConfigFile.content}\n\`\`\`\n\nTask:\nInject \`experimental: { instrumentationHook: true }\` into the config object safely. \nIf \`experimental\` already exists, add \`instrumentationHook: true\` to it.\nCRITICAL: Return ONLY the raw modified file content. Do NOT wrap in \`\`\`javascript blocks. Do NOT remove existing configuration.`;
-        const result = await model.generateContent(nextConfigPrompt);
-        let newConfigContent = extractCodeBlock(result.response.text());
-        if (newConfigContent !== nextConfigFile.content) {
-          const cfgBlobRes = await github.api.post(`/repos/${repoOwner}/${repoName}/git/blobs`, { content: newConfigContent, encoding: "utf-8" });
-          treeEntries.push({ path: nextConfigPath, mode: "100644", type: "blob", sha: cfgBlobRes.data.sha });
-          modifiedFiles.push(nextConfigPath);
-        }
-      }
-    } 
-    // --- EXPRESS / REACT / PYTHON / GO ENTRY FILE INJECTION ---
-    else {
-      let entryFiles = [];
-      if (language === "express") entryFiles = [pkgJson?.main, 'src/main.ts', 'src/index.ts', 'index.js', 'src/index.js', 'server.js', 'src/server.js', 'app.js', 'src/app.js'];
-      if (language === "react") entryFiles = ['src/main.tsx', 'src/index.tsx', 'src/main.jsx', 'src/index.jsx', 'src/index.js'];
-      if (language === "python") entryFiles = ['main.py', 'app.py', 'server.py', 'src/main.py', 'src/app.py'];
-      if (language === "go") entryFiles = ['main.go', 'cmd/main.go', 'server.go'];
-
-      entryFiles = entryFiles.filter(Boolean);
-
-      let entryFile = null;
-      let entryPath = null;
-
-      for (const p of entryFiles) {
-        const path = getPath(p);
-        const file = await github.getFileContent(repoOwner, repoName, path, newBranchName).catch(() => null);
-        if (file) {
-          entryFile = file;
-          entryPath = path;
-          break;
-        }
-      }
-
-      if (entryFile) {
-        let aiPrompt = "";
-
-        if (language === "express") {
-          aiPrompt = `You are an expert Node.js developer AI.\nWe need to initialize the tracepilot SDK at the very top of this entry file.\n\nFile Path: ${entryPath}\n\nOriginal File Content:\n\`\`\`\n${entryFile.content}\n\`\`\`\n\nTask:\nPrepend the following code at the absolute top of the file (before any other imports or requires):\n\`\`\`javascript\nprocess.env.TRACEPILOT_TOKEN = '${project._id}';\nprocess.env.TRACEPILOT_SERVICE_NAME = '${project.repoName}';\nprocess.env.TRACEPILOT_ENVIRONMENT = 'production';\nconst { initExpressObservability } = require('@swapnil454/tracepilot/express');\ninitExpressObservability();\n\`\`\`\nNote: If the file uses ES6 modules (import), use \`import { initExpressObservability } from '@swapnil454/tracepilot/express';\` instead of require, but KEEP the process.env assignments BEFORE any other code.\nCRITICAL: Return ONLY the raw modified file content. Do NOT wrap in \`\`\`javascript blocks.`;
-        } 
-        else if (language === "react") {
-          aiPrompt = `You are an expert React developer AI.\nWe need to wrap the root application component with TracePilotProvider.\n\nFile Path: ${entryPath}\n\nOriginal:\n\`\`\`\n${entryFile.content}\n\`\`\`\n\nTask:\n1. Import TracePilotProvider: \`import { TracePilotProvider } from '@swapnil454/tracepilot/react';\`\n2. Wrap the <App /> (or equivalent root component) with <TracePilotProvider token="${project._id}" serviceName="${project.repoName}" environment="production"> ... </TracePilotProvider>\nCRITICAL: Return ONLY the raw modified file content. Do NOT wrap in \`\`\`tsx blocks.`;
-        }
-        else if (language === "python") {
-          aiPrompt = `You are an expert Python developer AI.\nWe need to initialize tracepilot and instrument the framework.\n\nOriginal:\n\`\`\`\n${entryFile.content}\n\`\`\`\n\nTask:\n1. Prepend the standard tracepilot setup:\n\`\`\`python\nimport os\nfrom tracepilot import init_tracepilot\n\nos.environ["TRACEPILOT_TOKEN"] = "${project._id}"\nos.environ["TRACEPILOT_SERVICE_NAME"] = "${project.repoName}"\nos.environ["TRACEPILOT_ENVIRONMENT"] = "production"\n\ninit_tracepilot()\n\`\`\`\n\n2. CRITICAL FIX: If you detect a FastAPI app (e.g. \`app = FastAPI()\`), you MUST add \`from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor\` and \`FastAPIInstrumentor.instrument_app(app)\` directly after the app is created.\n3. If you detect Flask, do the same using \`FlaskInstrumentor\`.\nCRITICAL: Return ONLY the raw modified file content. Do NOT wrap in \`\`\`python blocks.`;
-        }
-        else if (language === "go") {
-          aiPrompt = `You are an expert Go developer AI.\nWe need to initialize tracepilot safely.\n\nOriginal:\n\`\`\`\n${entryFile.content}\n\`\`\`\n\nTask:\n1. Add the necessary imports including \"github.com/swapnil454/tracepilot-go\".\n2. Set environment variables TRACEPILOT_TOKEN="${project._id}", TRACEPILOT_SERVICE_NAME="${project.repoName}", and TRACEPILOT_ENVIRONMENT="production".\n3. Call \`tp := tracepilot.Init()\` at the very beginning of the main() function, and IMMEDIATELY add \`defer tp.Shutdown()\` to prevent memory leaks!\n4. If an HTTP router (Gin, Fiber, net/http) is present, wrap it with OpenTelemetry middleware.\nCRITICAL: Return ONLY the raw modified file content. Do NOT wrap in \`\`\`go blocks.`;
-        }
-
-        const result = await model.generateContent(aiPrompt);
-        let newEntryContent = extractCodeBlock(result.response.text());
-
-        if (newEntryContent !== entryFile.content) {
-          const entryBlobRes = await github.api.post(`/repos/${repoOwner}/${repoName}/git/blobs`, { content: newEntryContent, encoding: "utf-8" });
-          treeEntries.push({ path: entryPath, mode: "100644", type: "blob", sha: entryBlobRes.data.sha });
-          modifiedFiles.push(entryPath);
-        }
-      }
-    }
+    const treeEntries = [...entryByPath.values()];
 
     if (modifiedFiles.length === 0) {
       return res.status(400).json({ error: "AI could not safely modify any files. Please use manual setup." });
@@ -473,10 +481,26 @@ export const autoInjectObservability = async (req, res) => {
 
     await github.api.patch(`/repos/${repoOwner}/${repoName}/git/refs/heads/${newBranchName}`, { sha: commitRes.data.sha });
 
-    const prBody = `DeployAI automatically injected Observability into your project.\n\nFiles modified:\n${modifiedFiles.map(f => `- \`${f}\``).join('\n')}\n\n*Safety note: Please review the AI generated code carefully before merging.*`;
+    const prBody = `DeployAI automatically injected Observability (${detected.frameworkLabel}) into your project.\n\nDetected Stack: \`${detected.frameworkLabel}\` (${detected.detectionSource})\n\nFiles modified:\n${modifiedFiles.map(f => `- \`${f}\``).join('\n')}\n\n*Safety note: Please review the AI generated code carefully before merging.*`;
     const pr = await github.createPullRequest(repoOwner, repoName, "feat: inject DeployAI Observability SDK", prBody, newBranchName, defaultBranch);
 
-    return res.json({ prUrl: pr.html_url, prNumber: pr.number, branch: newBranchName, file: modifiedFiles.join(", ") });
+    return res.json({
+      prUrl: pr.html_url,
+      prNumber: pr.number,
+      branch: newBranchName,
+      file: modifiedFiles.join(", "),
+      files: modifiedFiles,
+      framework: detected.framework,
+      frameworkLabel: detected.frameworkLabel,
+      ingestorBase,
+      services: targetsToInject.map((s) => ({
+        role: s.role,
+        framework: s.framework,
+        frameworkLabel: s.frameworkLabel,
+        entryFile: s.entryFile,
+        targetRoot: s.targetRoot,
+      })),
+    });
   } catch (error) {
     if (error.response?.status === 401) return res.status(401).json({ error: "GitHub integration expired." });
     if (error.response?.status === 404) return res.status(404).json({ error: "Repository not found." });
@@ -494,17 +518,142 @@ export const verifyAnalytics = async (req, res) => {
     const project = await Project.findOne({ _id: projectId, userId: req.user.userId });
     if (!project) return res.status(404).json({ error: "Project not found" });
 
-    const eventCount = await AnalyticsEvent.countDocuments({ projectId: project._id });
+    if (!project.analytics) project.analytics = {};
+    if (!project.analytics.trackingId) {
+      project.analytics.trackingId = generateProjectToken(project._id.toString());
+      await project.save();
+    }
+
+    const trackingId = project.analytics.trackingId;
+    const eventCount = await AnalyticsEvent.countDocuments({
+      $or: [{ projectId: project._id }, { trackingId }]
+    });
+
     if (eventCount > 0) {
-      if (!project.analytics) project.analytics = {};
       project.analytics.enabled = true;
       project.analytics.verified = true;
+      if (!project.analytics.enabledAt) project.analytics.enabledAt = new Date();
       await project.save();
-      return res.json({ verified: true, success: true });
-    } else {
-      return res.json({ verified: false, success: true, message: "No data detected yet. Please ensure you have deployed the changes and visited the site." });
+      return res.json({ verified: true, success: true, eventCount });
     }
+
+    // Run deep diagnostics to explain WHY no events have arrived yet
+    const expectedApiUrl = resolvePublicApiUrl(req);
+    const expectedScriptSrc = `${expectedApiUrl}/analytics.js`;
+
+    let repoEntryPath = null;
+    let defaultBranch = null;
+    let repoScriptInfo = null;
+    let openPrUrl = null;
+    let openPrNumber = null;
+
+    try {
+      const user = await User.findById(req.user.userId).lean();
+      if (user?.githubAccessTokenEncrypted && (project.repoFullName || (project.repoOwner && project.repoName))) {
+        const githubToken = decryptSecret(user.githubAccessTokenEncrypted);
+        const github = new GitHubService(githubToken);
+        let { repoOwner, repoName, repoFullName } = project;
+        if (!repoOwner && repoFullName) [repoOwner, repoName] = repoFullName.split("/");
+
+        if (repoOwner && repoName) {
+          defaultBranch = await github.getDefaultBranch(repoOwner, repoName);
+          const prsRes = await github.api.get(`/repos/${repoOwner}/${repoName}/pulls?state=open&per_page=15`);
+          const openAnalyticsPr = (prsRes.data || []).find((pr) =>
+            pr?.head?.ref?.startsWith("deployai/analytics-inject-")
+          );
+          if (openAnalyticsPr) {
+            openPrUrl = openAnalyticsPr.html_url;
+            openPrNumber = openAnalyticsPr.number;
+          }
+
+          const entryFile = await findFrontendEntryFile(github, repoOwner, repoName, defaultBranch);
+          if (entryFile) {
+            repoEntryPath = entryFile.path;
+            repoScriptInfo = extractAnalyticsScriptInfo(entryFile.content);
+          }
+        }
+      }
+    } catch (ghErr) {
+      console.warn("[VerifyAnalytics] GitHub audit skipped:", ghErr.message);
+    }
+
+    // Probe live deployed URL
+    let liveUrl = null;
+    let liveScriptInfo = null;
+    let liveReachable = false;
+    try {
+      const latestDep = await Deployment.findOne({ projectId: project._id }).sort({ createdAt: -1 }).lean();
+      const rawDomain =
+        project.domains?.[0]?.domain ||
+        (typeof project.domains?.[0] === "string" ? project.domains[0] : null) ||
+        latestDep?.finalSummary?.frontendUrl ||
+        latestDep?.deploymentUrl ||
+        latestDep?.providerUrl ||
+        (project.subdomain ? `${project.subdomain}.deployai.app` : null);
+      if (rawDomain) {
+        liveUrl = rawDomain.startsWith("http") ? rawDomain : `https://${rawDomain}`;
+        const liveRes = await axios.get(liveUrl, {
+          timeout: 5000,
+          validateStatus: () => true,
+          headers: { "User-Agent": "DeployAI-Analytics-Verifier/1.0" },
+        });
+        if (liveRes.status >= 200 && liveRes.status < 400 && typeof liveRes.data === "string") {
+          liveReachable = true;
+          liveScriptInfo = extractAnalyticsScriptInfo(liveRes.data);
+        }
+      }
+    } catch (liveErr) {
+      console.warn("[VerifyAnalytics] Live probe skipped:", liveErr.message);
+    }
+
+    const foundScript = liveScriptInfo || repoScriptInfo;
+    const wrongScriptUrl =
+      foundScript && isWrongAnalyticsSrc(foundScript.src, expectedApiUrl) ? foundScript.src : null;
+    const trackingIdMismatch =
+      foundScript && foundScript.trackingId && foundScript.trackingId !== trackingId;
+
+    let message = "No analytics events received yet. Please ensure you have deployed the changes and visited the site.";
+    if (wrongScriptUrl) {
+      const where = liveScriptInfo && isWrongAnalyticsSrc(liveScriptInfo.src, expectedApiUrl)
+        ? `live site (${liveUrl})`
+        : `${repoEntryPath || "your repository"}`;
+      message = `Outdated or unreachable script URL detected in ${where}: "${wrongScriptUrl}". It must be "${expectedScriptSrc}" so tracking beacons reach /api/analytics/track. Re-run AI Setup to open a fix PR (or update the <script> src manually), merge/redeploy, then visit the site.`;
+    } else if (trackingIdMismatch) {
+      message = `Script found in ${liveScriptInfo ? "live site" : repoEntryPath}, but data-tracking-id does not match this project's tracking ID. Replace the <script> tag from Step 1 and redeploy.`;
+    } else if (openPrUrl) {
+      message = `Analytics PR #${openPrNumber} is still open on GitHub. Merge it, wait for your deployment to finish rebuilding, open ${liveUrl || "your site"} in a browser, then click Verify again.`;
+    } else if (repoScriptInfo && !liveScriptInfo && liveUrl) {
+      message = `Analytics script is present in ${repoEntryPath} (${defaultBranch}), but not yet detected on ${liveUrl}. Trigger a redeploy so the new build goes live, visit the site once, and verify again.`;
+    } else if (!foundScript) {
+      message = `No analytics.js script tag was found in ${repoEntryPath || "your repository"}${liveUrl ? ` or on ${liveUrl}` : ""}. Use Manual Setup or AI Agent Setup, merge/deploy the change, and visit your site once.`;
+    } else if (liveScriptInfo && !wrongScriptUrl && !trackingIdMismatch) {
+      message = `Valid analytics script (${expectedScriptSrc}) is live on ${liveUrl}, but 0 events have arrived yet. Open ${liveUrl} in a browser tab (disable any ad-blocker) to fire a pageview, then click Verify Installation again.`;
+    }
+
+    return res.json({
+      verified: false,
+      success: true,
+      eventCount: 0,
+      message,
+      diagnostics: {
+        expectedScriptSrc,
+        trackingId,
+        repoEntryPath,
+        defaultBranch,
+        openPrUrl,
+        openPrNumber,
+        repoHasScript: Boolean(repoScriptInfo),
+        repoScriptSrc: repoScriptInfo?.src || null,
+        liveUrl,
+        liveReachable,
+        liveHasScript: Boolean(liveScriptInfo),
+        liveScriptSrc: liveScriptInfo?.src || null,
+        wrongScriptUrl,
+        trackingIdMismatch: Boolean(trackingIdMismatch),
+      },
+    });
   } catch (error) {
+    console.error("[VerifyAnalytics] Error:", error?.message || error);
     return res.status(500).json({ error: "Failed to verify analytics" });
   }
 };
@@ -558,56 +707,94 @@ export const verifyObservability = async (req, res) => {
     const project = await Project.findOne({ _id: projectId, userId: req.user.userId });
     if (!project) return res.status(404).json({ error: "Project not found" });
 
-    const ANALYTICS_API_URL = process.env.ANALYTICS_API_URL || 'http://localhost:4318';
-    
-    // Check for traces in the last 24 hours
-    try {
-      // Re-package the verified cookie JWT as a Bearer header for the internal service call.
-      const cookieName = process.env.COOKIE_NAME || 'deployai_token';
-      const cookieToken = req.cookies?.[cookieName];
-      const authHeader = cookieToken ? `Bearer ${cookieToken}` : (req.headers.authorization || '');
-      
-      const traceApiUrl = `${ANALYTICS_API_URL}/traces`;
-      console.log(`[VerifyObservability] Querying trace API at: ${traceApiUrl}`);
-      console.log(`[VerifyObservability] Params: projectId=${project.slug || projectId}`);
-      
-      let tracesVerified = false;
-      try {
-        const response = await axios.get(traceApiUrl, {
-          params: { projectId: project.slug || projectId },
-          headers: { Authorization: authHeader },
-          timeout: 5000
-        });
-        const traces = response.data?.traces || response.data || [];
-        if (Array.isArray(traces) && traces.length > 0) tracesVerified = true;
-      } catch (err) {
-        console.warn(`[VerifyObservability] Trace check failed (ClickHouse offline?):`, err.message);
-      }
+    const user = await User.findById(req.user.userId).lean();
+    const report = await verifyObservabilityDeep({ project, user, req });
+    return res.json(report);
+  } catch (err) {
+    console.error("[VerifyObservability] Unexpected error:", err?.message || err);
+    return res.status(500).json({ error: "Failed to verify observability" });
+  }
+};
 
-      // Check RUM as a fallback. If they installed the frontend SDK, they are verified.
-      const AnalyticsEvent = (await import("../models/AnalyticsEvent.js")).default;
-      const hasRum = await AnalyticsEvent.exists({ projectId: project._id });
+export const analyzeProjectForProfiling = async (req, res) => {
+  try {
+    const { projectId } = req.params;
+    const project = await Project.findOne({ _id: projectId, userId: req.user.userId });
+    if (!project) return res.status(404).json({ error: "Project not found" });
 
-      if (tracesVerified || hasRum) {
-        if (!project.observability) project.observability = {};
-        project.observability.verified = true;
-        await project.save();
-        console.log(`[VerifyObservability] Project ${projectId} successfully verified!`);
-        return res.json({ verified: true, success: true });
-      }
-    } catch (err) {
-      console.error("[VerifyObservability] Failed to query traces:");
-      console.error("  - Message:", err.message);
-      if (err.response) {
-         console.error("  - Response Status:", err.response.status);
-         console.error("  - Response Data:", err.response.data);
-      }
-      // Fall through to false
+    const user = await User.findById(req.user.userId);
+    if (!user || !user.githubAccessTokenEncrypted) return res.status(400).json({ error: "GitHub not connected" });
+
+    const github = new GitHubService(decryptSecret(user.githubAccessTokenEncrypted));
+    let { repoOwner, repoName, repoFullName } = project;
+    if (!repoOwner) [repoOwner, repoName] = repoFullName.split("/");
+
+    const isFast = req.query?.fast === "1" || req.body?.fast === true;
+    const defaultBranch = await github.getDefaultBranch(repoOwner, repoName);
+    const detected = await detectProfilingTarget({
+      github,
+      project,
+      repoOwner,
+      repoName,
+      branch: defaultBranch,
+      userId: req.user.userId,
+      useAiRefinement: isFast ? false : "always",
+    });
+
+    if (detected.language === "unknown") {
+      return res.status(200).json({
+        type: "profiling",
+        framework: "unknown",
+        frameworkLabel: "Unknown",
+        profilingMode: "unknown",
+        action: "Manual setup required",
+        message: detected.reason || "Could not detect repository runtime or framework.",
+        services: [],
+        error: true,
+      });
     }
 
-    return res.json({ verified: false, success: true, message: "No backend traces detected yet. Please ensure you have deployed the backend and sent a request." });
+    return res.status(200).json({
+      type: "profiling",
+      framework: detected.framework,
+      frameworkLabel: detected.frameworkLabel,
+      runtime: detected.runtime,
+      role: detected.role,
+      profilingMode: detected.profilingMode,
+      isFrontendOnly: detected.isFrontendOnly,
+      isFullstackMonorepo: detected.isFullstackMonorepo,
+      entryFile: detected.entryFile,
+      action: detected.action,
+      confidence: detected.confidence,
+      detectionSource: detected.detectionSource,
+      services: (detected.services || []).map((s) => ({
+        role: s.role,
+        framework: s.framework,
+        frameworkLabel: s.frameworkLabel,
+        targetRoot: s.targetRoot,
+        entryFile: s.entryFile,
+      })),
+      message: detected.reason,
+      error: false,
+    });
   } catch (error) {
-    return res.status(500).json({ error: "Failed to verify observability" });
+    console.error("[AnalyzeProfiling] Error:", error);
+    return res.status(500).json({ error: "Failed to analyze project for profiling" });
+  }
+};
+
+export const verifyProfiling = async (req, res) => {
+  try {
+    const { projectId } = req.params;
+    const project = await Project.findOne({ _id: projectId, userId: req.user.userId });
+    if (!project) return res.status(404).json({ error: "Project not found" });
+
+    const user = await User.findById(req.user.userId).lean();
+    const report = await verifyProfilingDeep({ project, user, req });
+    return res.json(report);
+  } catch (error) {
+    console.error("[VerifyProfiling] Error:", error);
+    return res.status(500).json({ error: "Failed to verify profiling telemetry" });
   }
 };
 
@@ -619,171 +806,43 @@ export const autoInjectProfiling = async (req, res) => {
     const project = await Project.findOne({ _id: projectId, userId });
     if (!project) return res.status(404).json({ error: "Project not found" });
 
+    if (!project.analytics) project.analytics = {};
+    if (!project.analytics.trackingId) {
+      project.analytics.trackingId = generateProjectToken(project._id.toString());
+    }
+    if (!project.analytics.rumWriteKey) {
+      project.analytics.rumWriteKey = crypto.randomBytes(16).toString("hex");
+    }
+    await project.save();
+    try {
+      const { syncProjectToPostgres } = await import("../utils/postgresSync.js");
+      await syncProjectToPostgres(project);
+    } catch {}
+
     const user = await User.findById(userId);
     if (!user || !user.githubAccessTokenEncrypted) return res.status(400).json({ error: "GitHub not connected" });
 
-    const githubToken = decryptSecret(user.githubAccessTokenEncrypted);
-    const github = new GitHubService(githubToken);
-
+    const github = new GitHubService(decryptSecret(user.githubAccessTokenEncrypted));
     let { repoOwner, repoName, repoFullName } = project;
-    if (!repoOwner) [repoOwner, repoName] = repoFullName.split('/');
+    if (!repoOwner) [repoOwner, repoName] = repoFullName.split("/");
 
-    const defaultBranch = await github.getDefaultBranch(repoOwner, repoName);
-    const defaultSha = await github.getBranchSha(repoOwner, repoName, defaultBranch);
-
-    const timestamp = Date.now();
-    const newBranchName = `deployai/profiling-inject-${timestamp}`;
-    await github.createBranch(repoOwner, repoName, newBranchName, defaultSha);
-
-    const backendRoot = project.analysis?.backend?.path || ".";
-    const getPath = (p) => backendRoot !== "." ? `${backendRoot}/${p}` : p;
-    
-    // Language Detection
-    const [pkgFile, reqFile, pyprojectFile, goModFile, pomFile, gradleFile] = await Promise.all([
-      github.getFileContent(repoOwner, repoName, getPath("package.json"), newBranchName).catch(() => null),
-      github.getFileContent(repoOwner, repoName, getPath("requirements.txt"), newBranchName).catch(() => null),
-      github.getFileContent(repoOwner, repoName, getPath("pyproject.toml"), newBranchName).catch(() => null),
-      github.getFileContent(repoOwner, repoName, getPath("go.mod"), newBranchName).catch(() => null),
-      github.getFileContent(repoOwner, repoName, getPath("pom.xml"), newBranchName).catch(() => null),
-      github.getFileContent(repoOwner, repoName, getPath("build.gradle"), newBranchName).catch(() => null)
-    ]);
-
-    let language = "unknown";
-    let pkgJson = null;
-
-    if (reqFile || pyprojectFile) {
-      language = "python";
-    } else if (goModFile) {
-      language = "go";
-    } else if (pomFile || gradleFile) {
-      language = "java";
-    } else if (pkgFile) {
-      language = "node";
-      try { pkgJson = JSON.parse(pkgFile.content); } catch (e) {}
-    }
-
-    if (language === "unknown") {
-      return res.status(400).json({ error: "Could not detect language for Profiling. Supported files not found (package.json, requirements.txt, go.mod, pom.xml)." });
-    }
-
-    if (!process.env.GEMINI_API_KEY) return res.status(400).json({ error: "AI Provider not configured. Please add GEMINI_API_KEY." });
-    const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-    const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
-
-    const extractCodeBlock = (text) => {
-      const blockMatch = text.match(/```[a-z]*\n([\s\S]*?)```/);
-      return blockMatch ? blockMatch[1].trim() : text.replace(/^```.*\n/, "").replace(/```$/, "").trim();
-    };
-
-    const treeEntries = [];
-    const modifiedFiles = [];
-
-    // --- NODE.JS DEPENDENCY INJECTION ---
-    if (language === "node" && pkgJson && pkgFile) {
-      if (!pkgJson.dependencies) pkgJson.dependencies = {};
-      pkgJson.dependencies["@datadog/pprof"] = "^3.2.0";
-      pkgJson.dependencies["axios"] = "^1.7.2";
-      const newPkgContent = JSON.stringify(pkgJson, null, 2);
-      const pkgBlobRes = await github.api.post(`/repos/${repoOwner}/${repoName}/git/blobs`, { content: newPkgContent, encoding: "utf-8" });
-      treeEntries.push({ path: getPath("package.json"), mode: "100644", type: "blob", sha: pkgBlobRes.data.sha });
-      modifiedFiles.push(getPath("package.json"));
-    }
-
-    // --- PYTHON DEPENDENCY INJECTION ---
-    if (language === "python") {
-      const pyDeps = "yappi\nrequests\n";
-      if (reqFile) {
-         let newReqContent = reqFile.content.trim() + "\n" + pyDeps;
-         const reqBlobRes = await github.api.post(`/repos/${repoOwner}/${repoName}/git/blobs`, { content: newReqContent, encoding: "utf-8" });
-         treeEntries.push({ path: getPath("requirements.txt"), mode: "100644", type: "blob", sha: reqBlobRes.data.sha });
-         modifiedFiles.push(getPath("requirements.txt"));
-      } else if (pyprojectFile) {
-         const prompt = `Inject the following dependencies into this pyproject.toml file safely: yappi, requests.\n\nOriginal:\n\`\`\`\n${pyprojectFile.content}\n\`\`\`\nReturn ONLY the modified raw toml file.`;
-         const result = await model.generateContent(prompt);
-         let newContent = extractCodeBlock(result.response.text());
-         const pyBlobRes = await github.api.post(`/repos/${repoOwner}/${repoName}/git/blobs`, { content: newContent, encoding: "utf-8" });
-         treeEntries.push({ path: getPath("pyproject.toml"), mode: "100644", type: "blob", sha: pyBlobRes.data.sha });
-         modifiedFiles.push(getPath("pyproject.toml"));
-      }
-    }
-
-    let entryFiles = [];
-    if (language === "node") entryFiles = [pkgJson?.main, 'src/main.ts', 'src/index.ts', 'index.js', 'src/index.js', 'server.js', 'src/server.js', 'app.js', 'src/app.js'];
-    if (language === "python") entryFiles = ['main.py', 'app.py', 'server.py', 'src/main.py', 'src/app.py'];
-    if (language === "go") entryFiles = ['main.go', 'cmd/main.go', 'server.go'];
-    if (language === "java") entryFiles = ['src/main/java/Main.java', 'src/main/java/Application.java', 'src/main/java/com/example/Main.java', 'src/main/java/com/example/Application.java'];
-
-    entryFiles = entryFiles.filter(Boolean);
-
-    let entryFile = null;
-    let entryPath = null;
-
-    for (const p of entryFiles) {
-      const path = getPath(p);
-      const file = await github.getFileContent(repoOwner, repoName, path, newBranchName).catch(() => null);
-      if (file) {
-        entryFile = file;
-        entryPath = path;
-        break;
-      }
-    }
-
-    if (entryFile) {
-      let aiPrompt = `You are an expert developer AI. Add Continuous Profiling to this application. \nFile Path: ${entryPath}\n\nOriginal File Content:\n\`\`\`\n${entryFile.content}\n\`\`\`\n\nTask:\nSet up a recurring task (e.g., every 60 seconds) to capture BOTH a CPU profile (profile-type: cpu) and a Memory/Heap profile (profile-type: memory). HTTP POST the encoded pprof buffers to 'https://deployraai.onrender.com/api/observability/profiles/v1/profiles' with headers: 'x-project-id': '${project._id}', 'x-service-name': '${project.repoName}', 'x-profile-type': '<type>', 'Content-Type': 'application/octet-stream'.\n`;
-
-      if (language === "node") {
-        aiPrompt += `Use @datadog/pprof for Node.js. Ensure you call \`pprof.heap.start(512 * 1024, 64)\` outside the interval to enable memory profiling. Capture both \`time\` and \`heap\` profiles in the interval. Inject the setup at the very top of the file.\nCRITICAL: Return ONLY the raw modified file content. Do NOT wrap in \`\`\`javascript blocks.`;
-      } 
-      else if (language === "python") {
-        aiPrompt += `Use yappi and requests for Python. Make sure to generate pprof format string from yappi and POST it in a background thread.\nCRITICAL: Return ONLY the raw modified file content. Do NOT wrap in \`\`\`python blocks.`;
-      }
-      else if (language === "go") {
-        aiPrompt += `Use standard runtime/pprof and net/http for Go. Run the profiling loop in a goroutine launched from main().\nCRITICAL: Return ONLY the raw modified file content. Do NOT wrap in \`\`\`go blocks.`;
-      }
-      else if (language === "java") {
-         aiPrompt += `Use standard JFR or relevant profiling and HTTP client for Java. Start the profiling loop in a background thread from main().\nCRITICAL: Return ONLY the raw modified file content. Do NOT wrap in \`\`\`java blocks.`;
-      }
-
-      const result = await model.generateContent(aiPrompt);
-      let newEntryContent = extractCodeBlock(result.response.text());
-
-      if (newEntryContent !== entryFile.content) {
-        const entryBlobRes = await github.api.post(`/repos/${repoOwner}/${repoName}/git/blobs`, { content: newEntryContent, encoding: "utf-8" });
-        treeEntries.push({ path: entryPath, mode: "100644", type: "blob", sha: entryBlobRes.data.sha });
-        modifiedFiles.push(entryPath);
-      }
-    }
-
-    if (treeEntries.length === 0) {
-      return res.status(400).json({ error: "Could not find a suitable entry file to auto-inject profiling." });
-    }
-
-    const baseTreeRes = await github.api.get(`/repos/${repoOwner}/${repoName}/git/trees/${defaultSha}`);
-    const newTreeRes = await github.api.post(`/repos/${repoOwner}/${repoName}/git/trees`, {
-      base_tree: baseTreeRes.data.sha,
-      tree: treeEntries
+    const result = await generateProfilingPr({
+      project,
+      user,
+      github,
+      repoOwner,
+      repoName,
     });
 
-    const commitRes = await github.api.post(`/repos/${repoOwner}/${repoName}/git/commits`, {
-      message: "feat: auto-inject Continuous Profiling (DeployAI)",
-      tree: newTreeRes.data.sha,
-      parents: [defaultSha]
-    });
-
-    await github.api.patch(`/repos/${repoOwner}/${repoName}/git/refs/heads/${newBranchName}`, {
-      sha: commitRes.data.sha
-    });
-
-    const prBody = `DeployAI automatically injected Continuous Profiling into your project.\n\nFiles modified:\n${modifiedFiles.map(f => `- \`${f}\``).join('\n')}\n\n*Safety note: Please review the AI generated code carefully before merging.*`;
-    const pr = await github.createPullRequest(repoOwner, repoName, "feat: inject Continuous Profiling Setup", prBody, newBranchName, defaultBranch);
-
-    return res.json({ prUrl: pr.html_url, prNumber: pr.number, branch: newBranchName, files: modifiedFiles });
+    return res.json(result);
   } catch (error) {
     if (error.response?.status === 401) return res.status(401).json({ error: "GitHub integration expired." });
     if (error.response?.status === 404) return res.status(404).json({ error: "Repository not found." });
     if (error.message?.includes("503") || error.message?.includes("Service Unavailable")) {
-       return res.status(503).json({ error: "Google AI Service is currently experiencing high demand. Please try again in a few moments." });
+      return res.status(503).json({ error: "Google AI Service is currently experiencing high demand. Please try again in a few moments." });
     }
-    return res.status(500).json({ error: error.message || "Failed to auto-inject profiling" });
+    return res.status(error.message?.includes("not configured") || error.message?.includes("Could not detect") ? 400 : 500).json({
+      error: error.message || "Failed to auto-inject profiling",
+    });
   }
 };

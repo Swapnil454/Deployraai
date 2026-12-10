@@ -20,15 +20,20 @@ interface TracePilotProviderProps {
   children: React.ReactNode;
   token: string;
   serviceName?: string;
+  environment?: string;
   ingestorUrl?: string;
   rumUrl?: string;
   enableSessionReplay?: boolean;
   allowedCorsUrls?: (string | RegExp)[];
 }
 
-let currentSessionId = crypto.randomUUID();
+let currentSessionId =
+  typeof globalThis !== 'undefined' && globalThis.crypto?.randomUUID
+    ? globalThis.crypto.randomUUID()
+    : `sess_${Date.now()}_${Math.random().toString(36).slice(2)}`;
 let rumSequenceNum = 0;
 let __flushRRWebEvents: (() => void) | null = null;
+const DEFAULT_ALLOWED_CORS_URLS: (string | RegExp)[] = [/.*/];
 
 function canRegisterWebVitals() {
   return (
@@ -43,12 +48,16 @@ export function TracePilotProvider({
   children, 
   token, 
   serviceName = 'browser-app',
-  ingestorUrl = 'https://ingest.tracepilot.ai/v1/traces',
-  rumUrl = 'https://ingest.tracepilot.ai/v1/rum',
+  environment = 'production',
+  ingestorUrl = 'https://ingestor.deployai.in/v1/traces',
+  rumUrl = 'https://ingestor.deployai.in/v1/rum',
   enableSessionReplay = false,
-  allowedCorsUrls = [/.*/] // By default allow context propagation to any backend
+  allowedCorsUrls = DEFAULT_ALLOWED_CORS_URLS
 }: TracePilotProviderProps) {
   const [provider, setProvider] = useState<WebTracerProvider | null>(null);
+  const corsUrlsKey = (allowedCorsUrls || DEFAULT_ALLOWED_CORS_URLS).map((u) => String(u)).join('|');
+  const corsUrlsRef = React.useRef<(string | RegExp)[]>(allowedCorsUrls || DEFAULT_ALLOWED_CORS_URLS);
+  corsUrlsRef.current = allowedCorsUrls || DEFAULT_ALLOWED_CORS_URLS;
   
   useEffect(() => {
     if (!token) return;
@@ -56,6 +65,7 @@ export function TracePilotProvider({
     // --- 1. OTLP TRACING ---
     const resource = new Resource({
       'service.name': serviceName,
+      'deployment.environment': environment,
       'tracepilot.project.id': token,
     });
 
@@ -79,15 +89,26 @@ export function TracePilotProvider({
       tracerProvider: webProvider,
       instrumentations: [
         new FetchInstrumentation({
-          propagateTraceHeaderCorsUrls: allowedCorsUrls,
+          propagateTraceHeaderCorsUrls: corsUrlsRef.current,
         }),
         new XMLHttpRequestInstrumentation({
-          propagateTraceHeaderCorsUrls: allowedCorsUrls,
+          propagateTraceHeaderCorsUrls: corsUrlsRef.current,
         }),
       ],
     });
 
     setProvider(webProvider);
+
+    // Emit initial SPA mount trace so client-only React apps register immediately on visit
+    const bootTracer = trace.getTracer('tracepilot-react-spa');
+    bootTracer.startActiveSpan('spa.mount', (span) => {
+      span.setAttribute('http.route', typeof window !== 'undefined' ? window.location.pathname : '/');
+      span.setAttribute('session_id', currentSessionId);
+      span.end();
+    });
+    const initialFlushTimer = setTimeout(() => {
+      webProvider.forceFlush().catch(() => {});
+    }, 1500);
 
     // --- 2. WEB VITALS ---
     // IMPORTANT: Capture route INSIDE the callback, not outside.
@@ -167,8 +188,34 @@ export function TracePilotProvider({
       
       stopFn = rrweb.record(recordOptions);
 
+      const flush = () => {
+        if (events.length > 0) {
+          const payload = events.splice(0, events.length);
+          const currentUrl = window.location.href;
+
+          fetch(rumUrl, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${rumKey}`,
+              'x-tracepilot-project-id': rumKey,
+            },
+            body: JSON.stringify({
+              sessionId: currentSessionId,
+              sequence_num: rumSequenceNum++,
+              events: payload,
+              url: currentUrl,
+              user_agent: typeof navigator !== 'undefined' ? navigator.userAgent : undefined,
+            }),
+            keepalive: true,
+          }).catch(err => console.error('TracePilot RUM flush failed', err));
+        }
+      };
+
       handleVisibilityChange = () => {
         if (document.hidden) {
+          // Flush buffered events BEFORE pausing recording so quick tab switches never lose sessions
+          flush();
           if (stopFn) {
             stopFn();
             stopFn = undefined;
@@ -180,34 +227,37 @@ export function TracePilotProvider({
         }
       };
       document.addEventListener('visibilitychange', handleVisibilityChange);
-
-      const flush = () => {
-        if (events.length > 0) {
-          const payload = events.splice(0, events.length);
-          const currentUrl = window.location.href;
-          
-          fetch(rumUrl, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${rumKey}`
-            },
-            body: JSON.stringify({ 
-              sessionId: currentSessionId, 
-              sequence_num: rumSequenceNum++, 
-              events: payload,
-              url: currentUrl 
-            })
-          }).catch(err => console.error('TracePilot RUM flush failed', err));
-        }
-      };
+      window.addEventListener('pagehide', flush);
 
       __flushRRWebEvents = flush;
+      const initialRumTimer = setTimeout(flush, 2500);
       flushInterval = setInterval(flush, 10000);
+
+      return () => {
+        clearTimeout(initialFlushTimer);
+        clearTimeout(initialRumTimer);
+        flush();
+        webProvider.forceFlush().catch(console.error).finally(() => {
+          webProvider.shutdown().catch(() => {});
+        });
+        if (stopFn) stopFn();
+        if (flushInterval) clearInterval(flushInterval);
+        if (typeof document !== 'undefined') {
+          if (handleVisibilityChange) {
+            document.removeEventListener('visibilitychange', handleVisibilityChange);
+          }
+          document.removeEventListener('visibilitychange', handleTraceFlushOnHide);
+        }
+        window.removeEventListener('pagehide', flush);
+        __flushRRWebEvents = null;
+      };
     }
 
     return () => {
-      webProvider.forceFlush().catch(console.error);
+      clearTimeout(initialFlushTimer);
+      webProvider.forceFlush().catch(console.error).finally(() => {
+        webProvider.shutdown().catch(() => {});
+      });
       if (stopFn) stopFn();
       if (flushInterval) clearInterval(flushInterval);
       if (typeof document !== 'undefined') {
@@ -218,7 +268,7 @@ export function TracePilotProvider({
       }
       __flushRRWebEvents = null;
     };
-  }, [token, serviceName, ingestorUrl, rumUrl, enableSessionReplay, allowedCorsUrls]);
+  }, [token, serviceName, environment, ingestorUrl, rumUrl, enableSessionReplay, corsUrlsKey]);
 
   return (
     <TracePilotContext.Provider value={{ provider }}>

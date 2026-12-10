@@ -73,19 +73,46 @@ export const initCron = () => {
         console.error('[Cron:data-retention] Error:', error);
       } finally {
         if (client) {
-          if (lockAcquired) await client.query('SELECT pg_advisory_unlock(1000)');
+          if (lockAcquired) await client.query('SELECT pg_advisory_unlock(1000)').catch(() => {});
           client.release();
         }
       }
     });
   }
 
-  // ── 1. Uptime monitor (DISABLED: V1 system replaced by Go Engine & V2 uptime-cron) ───
-  // if (!monitorCronJob) {
-  //   monitorCronJob = cron.schedule('*/5 * * * *', async () => {
-  //     // Disabled to prevent duplicate checks against V1 MongoDB monitors
-  //   });
-  // }
+  // ── 1. Deployment Monitoring — every 30 minutes ──────────────────────────
+  if (!monitorCronJob) {
+    const runMonitorCycle = async () => {
+      let client;
+      let lockAcquired = false;
+      try {
+        client = await db.connect();
+        const { rows } = await client.query('SELECT pg_try_advisory_lock(1001) as locked');
+        if (!rows[0].locked) return;
+        lockAcquired = true;
+
+        console.log('[Cron:monitors] Running 30-minute deployment monitor checks...');
+        await runAllMonitors();
+        console.log('[Cron:monitors] Finished deployment monitor checks.');
+      } catch (error) {
+        console.error('[Cron:monitors] Error:', error.message);
+      } finally {
+        if (client) {
+          if (lockAcquired) await client.query('SELECT pg_advisory_unlock(1001)').catch(() => {});
+          client.release();
+        }
+      }
+    };
+
+    monitorCronJob = cron.schedule('*/30 * * * *', () => {
+      void runMonitorCycle();
+    });
+
+    // Catch up any unchecked / >=30m stale monitors shortly after server boot
+    setTimeout(() => {
+      void runMonitorCycle();
+    }, 15_000);
+  }
 
   // ── 2. Domain health — every 5 minutes ────────────────────────────────────
   // Re-verifies all active/partially_active/degraded/pending_dns domains.
@@ -122,7 +149,7 @@ export const initCron = () => {
         console.error('[Cron:domains] Fatal error in domain health cron:', error);
       } finally {
         if (client) {
-          if (lockAcquired) await client.query('SELECT pg_advisory_unlock(1002)');
+          if (lockAcquired) await client.query('SELECT pg_advisory_unlock(1002)').catch(() => {});
           client.release();
         }
       }
@@ -253,7 +280,7 @@ export const initCron = () => {
       console.error('[Cron:slo] Fatal error in SLO calculations:', error);
     } finally {
       if (client) {
-        if (lockAcquired) await client.query('SELECT pg_advisory_unlock(1003)');
+        if (lockAcquired) await client.query('SELECT pg_advisory_unlock(1003)').catch(() => {});
         client.release();
       }
     }
@@ -306,7 +333,7 @@ export const initCron = () => {
       console.error('[Cron:billing] Fatal error in billing aggregator:', error);
     } finally {
       if (client) {
-        if (lockAcquired) await client.query('SELECT pg_advisory_unlock(1004)');
+        if (lockAcquired) await client.query('SELECT pg_advisory_unlock(1004)').catch(() => {});
         client.release();
       }
     }
@@ -336,7 +363,7 @@ export const initCron = () => {
     }, { timezone: 'UTC' });
   }
 
-  console.log('[Cron] Initialized schedulers: monitors (*/5 min), domain-health (*/5 min), workflows (* * * * *), slo (0 0 * * *), billing (0 1 * * *), reconciliation (15 * * * *), daily-rebuild (0 2 * * *)');
+  console.log('[Cron] Initialized schedulers: monitors (*/30 min), domain-health (*/5 min), workflows (* * * * *), slo (0 0 * * *), billing (0 1 * * *), reconciliation (15 * * * *), daily-rebuild (0 2 * * *)');
   
   if (!heartbeatDetectorStarted) {
     startHeartbeatDetector();

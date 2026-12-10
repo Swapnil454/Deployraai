@@ -27,13 +27,15 @@ export default function IssueInboxPage() {
   async function fetchIssues() {
     try {
       setLoading(true);
-      const url = new URL(`${process.env.NEXT_PUBLIC_API_URL}/api/projects/${projectId}/issues`);
-      if (statusFilter !== "all") url.searchParams.set("status", statusFilter);
-      if (search) url.searchParams.set("search", search);
+      const qs = new URLSearchParams();
+      if (statusFilter !== "all") qs.set("status", statusFilter);
+      if (search) qs.set("search", search);
+      const apiBase = process.env.NEXT_PUBLIC_API_URL || "";
+      const issuesUrl = `${apiBase}/api/projects/${projectId}/issues${qs.toString() ? `?${qs.toString()}` : ""}`;
 
       const [issuesRes, projectRes] = await Promise.all([
-        fetch(url.toString(), { credentials: "include" }),
-        fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/projects/${projectId}`, { credentials: "include" })
+        fetch(issuesUrl, { credentials: "include" }),
+        fetch(`${apiBase}/api/projects/${projectId}`, { credentials: "include" })
       ]);
 
       if (issuesRes.ok) {
@@ -59,7 +61,7 @@ export default function IssueInboxPage() {
 
   if (project && !project.observability?.verified) {
     return (
-      <div className="flex flex-col min-h-[calc(100vh-64px)] bg-[#050505] text-zinc-200 pb-20 font-sans p-6 pt-12">
+      <div className="flex flex-col shrink-0 min-h-[calc(100vh-64px)] bg-[#050505] text-zinc-200 pb-24 font-sans p-6 pt-10">
         <ObservabilitySetup project={project} onVerified={fetchIssues} />
       </div>
     );

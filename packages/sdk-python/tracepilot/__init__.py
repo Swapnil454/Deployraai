@@ -35,17 +35,24 @@ def init():
     Initialize the TracePilot OpenTelemetry exporter.
     Requires TRACEPILOT_TOKEN to be set.
     """
-    project_id = os.getenv("TRACEPILOT_TOKEN")
+    project_id = os.getenv("TRACEPILOT_PROJECT_ID") or os.getenv("TRACEPILOT_TOKEN")
     
     # Silent disable pattern
     if not project_id:
         return trace.get_tracer("tracepilot")
         
-    ingestor_url = os.getenv("TRACEPILOT_COLLECTOR_URL", "https://ingestor.tracepilot.io")
+    ingestor_url = (
+        os.getenv("TRACEPILOT_INGESTOR_URL")
+        or os.getenv("TRACEPILOT_COLLECTOR_URL")
+        or os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT")
+        or "https://ingestor.tracepilot.io"
+    ).rstrip("/")
+
+    service_name = os.getenv("TRACEPILOT_SERVICE_NAME") or os.getenv("SERVICE_NAME") or "python-service"
 
     # Set up the resource (identifies the service)
     resource = Resource(attributes={
-        "service.name": os.getenv("SERVICE_NAME", "python-service"),
+        "service.name": service_name,
         "tracepilot.project.id": project_id
     })
 
@@ -130,3 +137,7 @@ def _setup_excepthook():
         pass
 
     return trace.get_tracer("tracepilot")
+
+
+# Backwards-compatible alias for setup snippets
+init_tracepilot = init

@@ -2,6 +2,7 @@ import { FastifyPluginAsync } from 'fastify';
 import { validateProjectToken } from '../middleware/auth.js';
 import { checkUsageCap } from '../middleware/usage-check.js';
 import { metricsWriter, MetricRecord } from '../writers/metrics.js';
+import { decodeOTLPMetricsBuffer } from '../parsers/otlp-proto.js';
 
 // Helper to extract OTLP AnyValue
 const parseAnyValue = (value: any): string => {
@@ -19,7 +20,19 @@ export const metricsRouter: FastifyPluginAsync = async (app) => {
     preHandler: [validateProjectToken, checkUsageCap],
   }, async (req, reply) => {
     const { projectId } = (req as any).auth;
-    const body = req.body as any;
+    let body = req.body as any;
+    if (Buffer.isBuffer(body)) {
+      try {
+        body = JSON.parse(body.toString('utf8'));
+      } catch {
+        try {
+          body = decodeOTLPMetricsBuffer(body);
+        } catch (decodeErr: any) {
+          req.log.warn({ err: decodeErr?.message }, 'Failed to decode OTLP metrics protobuf payload');
+          return reply.status(400).send({ error: 'Invalid OTLP metrics payload' });
+        }
+      }
+    }
 
     const metricRecords: MetricRecord[] = [];
     let droppedHistograms = 0;

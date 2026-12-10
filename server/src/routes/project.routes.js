@@ -1,6 +1,6 @@
 import express from "express";
 import { analyzeProject, createProject, getProjects, getProject, updateProjectConfig, enableAnalytics, disableAnalytics, getAnalyticsSummary, getProjectUsage, getAiUsage, deleteProject } from "../controllers/project.controller.js";
-import { autoInjectAnalytics, autoInjectObservability, autoInjectProfiling, verifyAnalytics, verifyObservability, analyzeProjectForAnalytics, analyzeProjectForObservability } from "../controllers/analytics.controller.js";
+import { autoInjectAnalytics, autoInjectObservability, autoInjectProfiling, verifyAnalytics, verifyObservability, verifyProfiling, analyzeProjectForAnalytics, analyzeProjectForObservability, analyzeProjectForProfiling } from "../controllers/analytics.controller.js";
 import { getProjectDeployments } from "../controllers/deployment.controller.js";
 import { requireAuth } from "../middleware/auth.middleware.js";
 
@@ -32,6 +32,8 @@ router.post("/:projectId/analytics/verify", verifyAnalytics);
 router.post("/:projectId/observability/analyze", analyzeProjectForObservability);
 router.post("/:projectId/observability/auto-inject", autoInjectObservability);
 router.post("/:projectId/observability/verify", verifyObservability);
+router.post("/:projectId/profiling/analyze", analyzeProjectForProfiling);
 router.post("/:projectId/profiling/auto-inject", autoInjectProfiling);
+router.post("/:projectId/profiling/verify", verifyProfiling);
 
 export default router;

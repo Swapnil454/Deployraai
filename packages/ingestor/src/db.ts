@@ -121,6 +121,66 @@ export async function initDb() {
       `
     });
 
+    await clickhouse.command({
+      query: `
+        CREATE TABLE IF NOT EXISTS spans (
+          project_id LowCardinality(String),
+          deploy_id String,
+          trace_id String,
+          span_id String,
+          parent_span_id String,
+          name String,
+          start_time DateTime64(3),
+          duration_ms Float64,
+          status_code Int32,
+          attributes Map(String, String),
+          events String,
+          http_method String ALIAS coalesce(attributes['http.method'], attributes['http.request.method']),
+          INDEX trace_id_idx trace_id TYPE bloom_filter GRANULARITY 4
+        ) ENGINE = MergeTree()
+        PARTITION BY toYYYYMMDD(start_time)
+        ORDER BY (project_id, start_time, trace_id, span_id)
+        TTL toDateTime(start_time) + INTERVAL 30 DAY
+      `
+    });
+
+    await clickhouse.command({
+      query: `
+        CREATE TABLE IF NOT EXISTS logs (
+          project_id LowCardinality(String),
+          deploy_id String,
+          timestamp DateTime64(3),
+          level String,
+          message String,
+          request_id String,
+          region String,
+          source String,
+          attributes Map(String, String),
+          raw String
+        ) ENGINE = MergeTree()
+        PARTITION BY toYYYYMMDD(timestamp)
+        ORDER BY (project_id, timestamp)
+        TTL toDateTime(timestamp) + INTERVAL 30 DAY
+      `
+    });
+
+    await clickhouse.command({
+      query: `
+        CREATE TABLE IF NOT EXISTS topology_edges_1m (
+          project_id LowCardinality(String),
+          bucket DateTime,
+          source String,
+          target String,
+          target_type String,
+          request_count SimpleAggregateFunction(sum, UInt64),
+          error_count SimpleAggregateFunction(sum, Float64),
+          total_duration_ms SimpleAggregateFunction(sum, Float64)
+        ) ENGINE = AggregatingMergeTree()
+        PARTITION BY toYYYYMMDD(bucket)
+        ORDER BY (project_id, bucket, source, target)
+      `
+    });
+
     // 2. Rollup Table (30-day TTL)
     await clickhouse.command({
       query: `

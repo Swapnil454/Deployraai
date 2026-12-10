@@ -91,7 +91,7 @@ export default function AnalysisDashboard() {
 
   if (project && !project.observability?.verified) {
     return (
-      <div className="flex flex-col min-h-[calc(100vh-64px)] bg-[#050505] text-zinc-200 font-sans p-6 pt-12">
+      <div className="flex flex-col shrink-0 min-h-[calc(100vh-64px)] bg-[#050505] text-zinc-200 font-sans p-6 pt-10 pb-24">
         <ObservabilitySetup project={project} onVerified={fetchAnalysis} />
       </div>
     );
@@ -119,7 +119,7 @@ export default function AnalysisDashboard() {
   const trafficChartData = Array.from(trafficMap.values());
 
   return (
-    <div className="flex flex-col min-h-[calc(100vh-64px)] bg-[#050505] text-zinc-200 pb-20 font-sans">
+    <div className="flex flex-col shrink-0 min-h-[calc(100vh-64px)] bg-[#050505] text-zinc-200 pb-20 font-sans">
       
       {/* HEADER */}
       <div className="sticky top-0 z-20 bg-[#050505]/80 backdrop-blur-xl pt-6">

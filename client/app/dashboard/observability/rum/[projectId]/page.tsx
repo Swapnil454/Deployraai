@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useCallback, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { AlertTriangle, MonitorPlay, X, Play, Pause } from "lucide-react";
+import { AlertTriangle, MonitorPlay, X, Play, Pause, RefreshCw } from "lucide-react";
 import { ObservabilitySetup } from "@/components/observability/ObservabilitySetup";
 import { WebVitalsDashboard } from "@/components/observability/WebVitalsDashboard";
 
@@ -232,7 +232,7 @@ export default function RumDashboard() {
   const hasAnyData = vitals.length > 0 || sessions.length > 0;
   if (project && !project.observability?.verified && !hasAnyData && !loading) {
     return (
-      <div className="min-h-[calc(100vh-64px)] bg-[#050505] text-zinc-200 font-sans p-6 pt-12">
+      <div className="shrink-0 min-h-[calc(100vh-64px)] bg-[#050505] text-zinc-200 font-sans p-6 pt-10 pb-24">
         <ObservabilitySetup project={project} onVerified={fetchData} />
       </div>
     );
@@ -251,29 +251,38 @@ export default function RumDashboard() {
   // Using the new WebVitalsDashboard instead of inline cards
 
   return (
-    <div className="min-h-[calc(100vh-64px)] bg-[#050505] text-zinc-200 font-sans p-6">
+    <div className="shrink-0 w-full min-h-[calc(100vh-64px)] bg-[#050505] text-zinc-200 font-sans p-6 pb-24">
       
-      <div className="flex items-center justify-between mb-8">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
         <div>
           <h1 className="text-2xl font-semibold text-white tracking-tight flex items-center gap-2">
             <MonitorPlay className="h-6 w-6 text-white" /> Real User Monitoring
           </h1>
           <p className="text-sm text-zinc-500 mt-1">Web Vitals and Session Replays for your application.</p>
         </div>
-        <div className="flex items-center gap-2 bg-[#0f0f11] border border-zinc-800/60 rounded-md p-1">
-          {['1h', '24h', '7d'].map((w) => (
-            <button
-              key={w}
-              onClick={() => setTimeWindow(w)}
-              className={`px-3 py-1 text-xs font-medium rounded-md transition-all ${
-                timeWindow === w 
-                  ? 'bg-zinc-800 text-white shadow-sm' 
-                  : 'text-zinc-500 hover:text-zinc-300'
-              }`}
-            >
-              {w}
-            </button>
-          ))}
+        <div className="flex items-center gap-2">
+          <button
+            onClick={fetchData}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md bg-[#0f0f11] border border-zinc-800/60 text-zinc-300 hover:text-white hover:bg-zinc-900 transition-colors"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Refresh
+          </button>
+          <div className="flex items-center gap-1 bg-[#0f0f11] border border-zinc-800/60 rounded-md p-1">
+            {['1h', '24h', '7d'].map((w) => (
+              <button
+                key={w}
+                onClick={() => setTimeWindow(w)}
+                className={`px-3 py-1 text-xs font-medium rounded-md transition-all ${
+                  timeWindow === w 
+                    ? 'bg-zinc-800 text-white shadow-sm' 
+                    : 'text-zinc-500 hover:text-zinc-300'
+                }`}
+              >
+                {w}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -309,7 +318,9 @@ export default function RumDashboard() {
                       {i + 1}
                     </div>
                     <div className="min-w-0">
-                      <div className="text-[13px] font-mono text-zinc-200 truncate max-w-[340px]">{session.session_id}</div>
+                      <div className="text-[13px] font-mono text-zinc-200 truncate max-w-[340px]">
+                        {session.url ? `${session.url} · ${session.session_id}` : session.session_id}
+                      </div>
                       <div className="flex items-center gap-2 mt-0.5">
                         <span className="text-[11px] text-zinc-500">{new Date(session.start_time).toLocaleString()}</span>
                         <span className="text-zinc-700">·</span>
@@ -326,7 +337,7 @@ export default function RumDashboard() {
                   </div>
                   <button
                     onClick={() => loadSession(session.session_id)}
-                    className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-zinc-300 bg-zinc-800/60 hover:bg-zinc-700/60 border border-zinc-700/50 hover:border-zinc-600 rounded-lg transition-all opacity-0 group-hover:opacity-100 focus:opacity-100"
+                    className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-zinc-300 bg-zinc-800/60 hover:bg-zinc-700/60 border border-zinc-700/50 hover:border-zinc-600 rounded-lg transition-all opacity-90 group-hover:opacity-100 focus:opacity-100"
                   >
                     <MonitorPlay className="h-3.5 w-3.5" />
                     Replay

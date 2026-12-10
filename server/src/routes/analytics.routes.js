@@ -7,13 +7,29 @@ router.post("/track", trackAnalytics);
 
 // Auto-Injector script served to Vercel builds
 router.get("/injector.js", (req, res) => {
+  const configured =
+    process.env.DEPLOYAI_API_URL ||
+    process.env.API_URL ||
+    process.env.BACKEND_URL ||
+    process.env.RENDER_EXTERNAL_URL;
+  const forwardedProto = req.headers["x-forwarded-proto"];
+  const proto = forwardedProto ? String(forwardedProto).split(",")[0].trim() : (req.protocol || "https");
+  const host = req.headers["x-forwarded-host"] || req.get("host");
+  const resolvedApiUrl = (
+    configured && !configured.includes("api.deployai.in")
+      ? configured
+      : host
+        ? `${proto}://${String(host).split(",")[0].trim()}`
+        : "http://localhost:5000"
+  ).replace(/\/+$/, "");
+
   res.type('application/javascript');
   res.send(`
 const fs = require('fs');
 const path = require('path');
 
 const trackingId = process.env.DEPLOYAI_TRACKING_ID;
-const apiUrl = process.env.DEPLOYAI_API_URL || 'https://api.deployai.in';
+const apiUrl = process.env.DEPLOYAI_API_URL || '${resolvedApiUrl}';
 
 if (!trackingId) {
   console.log('=> No DEPLOYAI_TRACKING_ID found. Skipping injection.');

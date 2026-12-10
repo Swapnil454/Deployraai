@@ -77,11 +77,11 @@ export default function DomainsPage() {
     if (!silent) setLoadingLogs(true);
     try {
       const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || ''}/api/domains/${domainId}/activity`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+        credentials: "include"
       });
       if (!res.ok) return;
       const data = await res.json();
-      setDomainLogs(Array.isArray(data) ? data : []);
+      setDomainLogs(Array.isArray(data) ? data : (data.logs || []));
     } catch (err) {
       console.error("Failed to fetch domain logs:", err);
     } finally {
@@ -93,7 +93,7 @@ export default function DomainsPage() {
     if (!silent) setLoadingSummary(true);
     try {
       const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || ''}/api/projects/${targetProjectId}/monitor-summary`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+        credentials: "include"
       });
       if (!res.ok) return;
       const data = await res.json();
@@ -156,7 +156,7 @@ export default function DomainsPage() {
           if (['success', 'completed', 'failed', 'cancelled', 'error'].includes(dep.status)) continue;
           
           try {
-             const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || ''}/api/deployments/${dep.id}`, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }});
+             const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || ''}/api/deployments/${dep.id}`, { credentials: "include" });
              if (res.ok) {
                 const data = await res.json();
                 if (data.deployment && data.deployment.status !== dep.status) {
@@ -410,7 +410,8 @@ export default function DomainsPage() {
           </div>
         )}
 
-        {/* Cloudflare Automation */}
+        {/* Cloudflare Automation (only for custom/third-party domains) */}
+        {d.provider === 'third_party' && (
         <div className="border-t border-zinc-800 pt-6">
           <div className="flex items-center justify-between mb-4">
             <h4 className="text-[14px] font-semibold text-white">Cloudflare DNS Automation</h4>
@@ -487,7 +488,8 @@ export default function DomainsPage() {
             </div>
           )}
 
-                  </div>
+        </div>
+        )}
       </div>
     );
   };
@@ -680,29 +682,52 @@ export default function DomainsPage() {
     // Check if redirect is selected but no target is set
     if (addDomainOption === 'redirect' && redirectTarget === 'No Redirect') return;
 
+    const domainList = Array.from(new Set(
+      newDomainInput
+        .split(/[\n,]+/)
+        .map(d => d.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/\.$/, ''))
+        .filter(Boolean)
+    ));
+    if (domainList.length === 0) return;
+
     setIsAddingDomain(true);
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || ''}/api/projects/${projectId}/domains`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          rootDomain: newDomainInput.trim(),
-          targetService: targetService,
-          addDomainOption: addDomainOption,
-          redirectStatus: redirectStatus,
-          redirectTarget: redirectTarget
-        }),
-        credentials: "include"
-      });
+      let addedCount = 0;
+      let lastError = '';
 
-      if (res.ok) {
+      for (const rootDomain of domainList) {
+        const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || ''}/api/projects/${projectId}/domains`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            rootDomain,
+            targetService: targetService,
+            addDomainOption: addDomainOption,
+            redirectStatus: redirectStatus,
+            redirectTarget: redirectTarget
+          }),
+          credentials: "include"
+        });
+
+        if (res.ok) {
+          addedCount++;
+        } else {
+          const errorData = await res.json().catch(() => ({}));
+          lastError = `${rootDomain}: ${errorData.error || 'Failed to add domain.'}`;
+        }
+      }
+
+      if (addedCount > 0) {
         setIsAddDomainModalOpen(false);
         setNewDomainInput("");
-        fetchDomains(); // Refresh list to show newly added domain
-        showToast("Domain added successfully.", "success");
+        fetchDomains();
+        if (lastError) {
+          showToast(`Added ${addedCount}/${domainList.length} domain(s). ${lastError}`, "error");
+        } else {
+          showToast(addedCount > 1 ? `Added ${addedCount} domains successfully.` : "Domain added successfully.", "success");
+        }
       } else {
-        const errorData = await res.json();
-        showToast(errorData.error || "Failed to add domain.", "error");
+        showToast(lastError || "Failed to add domain.", "error");
       }
     } catch (err) {
       console.error(err);
@@ -895,7 +920,7 @@ export default function DomainsPage() {
     
     domains.forEach(d => {
       if (d.domain) {
-        const isValid = d.status === 'active' || d.domain.includes('.vercel.app') || d.domain.includes('.deployai.app');
+        const isValid = d.status === 'active' || d.provider !== 'third_party' || d.domain.includes('.vercel.app') || d.domain.includes('.onrender.com') || d.domain.includes('.railway.app') || d.domain.includes('.deployai.app');
         if (isValid) {
           targets.add(d.domain);
         }
@@ -1001,7 +1026,8 @@ export default function DomainsPage() {
           </div>
         )}
 
-        {/* Cloudflare Automation */}
+        {/* Cloudflare Automation (only for custom/third-party domains) */}
+        {d.provider === 'third_party' && (
         <div className="border-t border-zinc-800 pt-6">
           <div className="flex items-center justify-between mb-4">
             <h4 className="text-[14px] font-semibold text-white">Cloudflare DNS Automation</h4>
@@ -1076,6 +1102,7 @@ export default function DomainsPage() {
             </div>
           )}
         </div>
+        )}
       </div>
     );
   };
@@ -1361,7 +1388,7 @@ export default function DomainsPage() {
     if (editingDomainId === d.id) {
       return renderEditDomainRow(d);
     }
-    const isProvider = d.domain.includes('.vercel.app') || d.domain.includes('.deployai.app');
+    const isProvider = d.provider !== 'third_party' || d.domain.includes('.vercel.app') || d.domain.includes('.onrender.com') || d.domain.includes('.railway.app') || d.domain.includes('.deployai.app');
     const isValid = ['active', 'partially_active'].includes(d.status) || isProvider;
     const isRedirect = d.domainRole === 'redirect';
     const redirectTarget = d.redirectTo || `www.${d.domain}`;
@@ -1427,6 +1454,11 @@ export default function DomainsPage() {
                 {d.domainRole === 'redirect' && (
                   <span className="bg-[#0070F3] text-white text-[10px] inline-flex items-center justify-center px-1.5 pt-[3px] pb-[2px] leading-none rounded-full font-semibold uppercase tracking-wide">Redirect</span>
                 )}
+                {!projectId && d.projectName && (
+                  <span className="bg-zinc-900 border border-zinc-800 text-zinc-400 text-[10px] inline-flex items-center justify-center px-1.5 py-0.5 leading-none rounded font-medium">
+                    {d.projectName}
+                  </span>
+                )}
               </div>
               <div className="flex items-center gap-2">
                 {!isValid ? (
@@ -1472,7 +1504,7 @@ export default function DomainsPage() {
           </div>
 
           {/* Right Section: Buttons */}
-          <div className={`flex items-center justify-end gap-2 flex-1 min-w-[150px] ${!projectId ? 'hidden' : ''}`}>
+          <div className="flex items-center justify-end gap-2 flex-1 min-w-[150px]">
             {['active', 'partially_active', 'degraded', 'verifying'].includes(d.status) && (
               <button 
                 onClick={(e) => { e.stopPropagation(); handleCheckHealth(d.id); }}

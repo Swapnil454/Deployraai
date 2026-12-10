@@ -50,9 +50,9 @@ export const logsRouter: FastifyPluginAsync = async (app) => {
       });
       const rows = await resultSet.json();
       return { logs: rows, total: rows.length }; // Note: total is page size here since CH pagination count requires a second query
-    } catch (err) {
-      req.log.error({ err }, 'Failed to fetch logs');
-      return reply.status(500).send({ error: 'Failed to fetch logs' });
+    } catch (err: any) {
+      req.log.warn({ err: err?.message }, 'Failed to fetch logs from ClickHouse, returning empty fallback');
+      return { logs: [], total: 0, _noData: true };
     }
   });
 };

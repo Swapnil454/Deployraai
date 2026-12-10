@@ -2,6 +2,7 @@ import { FastifyPluginAsync } from 'fastify';
 import { validateProjectToken } from '../middleware/auth.js';
 import { checkUsageCap } from '../middleware/usage-check.js';
 import { parseOTLPSpans } from '../parsers/otlp.js';
+import { decodeOTLPTracesBuffer } from '../parsers/otlp-proto.js';
 import { spanWriter } from '../writers/spans.js';
 import { deobfuscateStackTrace, looksMinified } from '../utils/deobfuscate.js';
 import { evaluateAlertsForIssues } from '../services/alertEvaluator.js';
@@ -16,8 +17,20 @@ export const tracesRouter: FastifyPluginAsync = async (app) => {
   }, async (req, reply) => {
     const { projectId, deployId } = (req as any).auth;
 
-    // OTEL sends protobuf or JSON — we accept JSON (easier to start)
-    const body = req.body as any;
+    // OTEL sends protobuf or JSON — decode protobuf transparently when Buffer arrives
+    let body = req.body as any;
+    if (Buffer.isBuffer(body)) {
+      try {
+        body = JSON.parse(body.toString('utf8'));
+      } catch {
+        try {
+          body = decodeOTLPTracesBuffer(body);
+        } catch (decodeErr: any) {
+          req.log.warn({ err: decodeErr?.message }, 'Failed to decode OTLP trace protobuf payload');
+          return reply.status(400).send({ error: 'Invalid OTLP trace payload' });
+        }
+      }
+    }
     const spans = parseOTLPSpans(body, { projectId, deployId });
 
     // Deobfuscate error spans ASYNCHRONOUSLY — don't await in the write path

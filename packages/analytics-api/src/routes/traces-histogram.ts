@@ -36,7 +36,13 @@ export const tracesHistogramRouter: FastifyPluginAsync = async (app) => {
       now.setSeconds(0, 0); // truncate to start of minute
       
       const filledHistogram = [];
-      const rowsMap = new Map(rows.map((r: any) => [new Date(r.bucket).getTime(), r]));
+      const rowsMap = new Map(
+        rows.map((r: any) => {
+          const raw = String(r.bucket || '').replace(' ', 'T');
+          const ts = new Date(raw.endsWith('Z') ? raw : `${raw}Z`).getTime();
+          return [ts, r];
+        })
+      );
       
       for (let i = 59; i >= 0; i--) {
         const bucketTime = now.getTime() - i * 60000;
@@ -56,9 +62,9 @@ export const tracesHistogramRouter: FastifyPluginAsync = async (app) => {
       }
 
       return { histogram: filledHistogram };
-    } catch (err) {
-      req.log.error({ err }, 'Failed to fetch histogram');
-      return reply.status(500).send({ error: 'Failed to fetch histogram' });
+    } catch (err: any) {
+      req.log.warn({ err: err?.message }, 'Histogram ClickHouse query failed, returning empty fallback');
+      return { histogram: [], _noData: true };
     }
   });
 };

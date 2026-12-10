@@ -116,55 +116,43 @@ router.post(['/rum/v1/rum', '/traces/v1/rum'], async (req, res) => {
     res.status(error.response?.status || 502).json(error.response?.data || { error: 'RUM Ingestion failed' });
   }
 });
-// Unauthenticated Profiles Ingestion Endpoint
+// Unauthenticated Profiles Ingestion Endpoint (supports binary pprof AND browser/Python JSON samples)
 router.post('/profiles/v1/profiles', express.raw({ type: 'application/octet-stream', limit: '20mb' }), async (req, res) => {
-  console.log('[Proxy] Received profiles request:', {
-    method: req.method,
-    headers: req.headers,
-    bodyType: typeof req.body,
-    isBuffer: Buffer.isBuffer(req.body),
-    bodyLength: req.body?.length
-  });
   try {
     let authHeader = req.headers.authorization || '';
-    const rawProjectId = req.headers['x-project-id'];
+    const rawProjectId = req.headers['x-project-id'] || req.headers['x-tracepilot-project-id'];
 
     if (!authHeader && rawProjectId) {
-      console.log(`[Proxy] Resolving project JWT for projectId: ${rawProjectId}`);
-      // Find the project by MongoDB ID to get its tracking JWT
-      const project = await Project.findById(rawProjectId);
+      const project = await Project.findById(rawProjectId).catch(() => null);
       if (project?.analytics?.trackingId) {
         authHeader = `Bearer ${project.analytics.trackingId}`;
-        console.log(`[Proxy] Successfully resolved project JWT`);
-      } else {
-        console.warn(`[Proxy] Could not resolve project tracking ID for: ${rawProjectId}`);
       }
     }
 
+    const contentType = req.headers['content-type'] || 'application/octet-stream';
     const targetUrl = `${INGESTOR_URL}/v1/profiles`;
-    console.log('[Proxy] Forwarding to ingestor at:', targetUrl);
     const response = await axios({
       method: req.method,
       url: targetUrl,
       data: req.body,
       headers: {
-        Authorization: authHeader,
-        'x-service-name': req.headers['x-service-name'] || '',
-        'x-profile-type': req.headers['x-profile-type'] || 'cpu',
-        'Content-Type': req.headers['content-type'] || 'application/octet-stream',
+        ...(authHeader ? { Authorization: authHeader } : {}),
+        ...(rawProjectId ? { 'x-tracepilot-project-id': String(rawProjectId) } : {}),
+        'x-service-name': req.headers['x-service-name'] || req.body?.serviceName || '',
+        'x-profile-type': req.headers['x-profile-type'] || req.body?.profileType || 'cpu',
+        'Content-Type': contentType.includes('json') ? 'application/json' : 'application/octet-stream',
       },
       timeout: 15000,
-      responseType: 'arraybuffer' // handle raw buffer data correctly if response returns any
+      responseType: 'arraybuffer'
     });
-    console.log('[Proxy] Ingestor response status:', response.status);
     res.status(response.status).send(response.data);
   } catch (error) {
     console.error('[Proxy] Profiles Ingestion API Error:', error.message);
-    if (error.response) {
-      console.error('[Proxy] Ingestor returned status:', error.response.status);
-      console.error('[Proxy] Ingestor response data:', error.response.data ? Buffer.from(error.response.data).toString() : 'no data');
-    }
-    res.status(error.response?.status || 502).json(error.response?.data ? JSON.parse(Buffer.from(error.response.data).toString()) : { error: 'Profiles Ingestion failed' });
+    let errPayload = { error: 'Profiles Ingestion failed' };
+    try {
+      if (error.response?.data) errPayload = JSON.parse(Buffer.from(error.response.data).toString());
+    } catch {}
+    res.status(error.response?.status || 502).json(errPayload);
   }
 });
 

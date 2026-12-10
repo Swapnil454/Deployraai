@@ -1,16 +1,31 @@
 "use client";
 
-import { useEffect, useState, useMemo, use, useRef } from 'react';
-import dynamic from 'next/dynamic';
-import { Card } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Layers, HardDrive, RefreshCw, Activity, Cpu, ChevronDown } from 'lucide-react';
+import { useEffect, useState, use, useRef, useCallback } from 'react';
 import * as d3 from 'd3';
 import flamegraph from 'd3-flame-graph';
 import './d3-flamegraph.css';
+import { Button } from '@/components/ui/button';
+import {
+  HardDrive,
+  RefreshCw,
+  Activity,
+  Cpu,
+  ChevronDown,
+  Table,
+  Flame,
+  AlertCircle,
+  Terminal,
+  Copy,
+  Check,
+  ExternalLink,
+  Wand2,
+  Loader2,
+  CheckCircle2,
+  Globe,
+  GitPullRequest,
+  Play,
+} from 'lucide-react';
 import { ProfilingTable } from '@/components/observability/ProfilingTable';
-import { Table, Flame, AlertCircle, Terminal, Copy, Check, ExternalLink, Wand2, Loader2, CheckCircle2 } from 'lucide-react';
 
 function D3Flamegraph({ data, profileType }: { data: any, profileType: string }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -114,12 +129,33 @@ export default function ProfilingPage({ params }: { params: Promise<{ projectId:
   const [viewMode, setViewMode] = useState<'table' | 'flamegraph'>('table');
   
   const [aiState, setAiState] = useState<'idle' | 'analyzing' | 'review' | 'injecting' | 'success'>('idle');
+  const [analysisResult, setAnalysisResult] = useState<any>(null);
+  const [detectedMeta, setDetectedMeta] = useState<any>(null);
+  const [fastDetecting, setFastDetecting] = useState(false);
   const [prUrl, setPrUrl] = useState('');
+  const [prNumber, setPrNumber] = useState<number | null>(null);
   const [prBranch, setPrBranch] = useState('');
   const [modifiedFiles, setModifiedFiles] = useState<string[]>([]);
   const [aiError, setAiError] = useState('');
-  
-  const [activeSetupTab, setActiveSetupTab] = useState<'node' | 'go' | 'python' | 'java'>('node');
+  const [copiedCode, setCopiedCode] = useState(false);
+
+  const [activeSetupTab, setActiveSetupTab] = useState<'browser' | 'node' | 'go' | 'python' | 'java'>('browser');
+
+  const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'https://deployraai.onrender.com').replace(/\/+$/, '');
+
+  const syncProfilingTab = useCallback((fw?: string, isFrontend?: boolean) => {
+    if (isFrontend || ['react', 'vue', 'svelte', 'astro', 'angular', 'static-html'].includes(fw || '')) {
+      setActiveSetupTab('browser');
+    } else if (['go', 'gin', 'fiber', 'echo', 'chi'].includes(fw || '')) {
+      setActiveSetupTab('go');
+    } else if (['python', 'fastapi', 'flask', 'django'].includes(fw || '')) {
+      setActiveSetupTab('python');
+    } else if (fw === 'java') {
+      setActiveSetupTab('java');
+    } else if (fw) {
+      setActiveSetupTab('node');
+    }
+  }, []);
 
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -138,38 +174,97 @@ export default function ProfilingPage({ params }: { params: Promise<{ projectId:
 
   const [isVerifying, setIsVerifying] = useState(false);
   const [verifyError, setVerifyError] = useState('');
+  const [verifyReport, setVerifyReport] = useState<any>(null);
 
-  // Fetch available services for this project
+  // Restore cached profiling analysis or run fast zero-cost stack detection on mount
+  useEffect(() => {
+    if (!projectId) return;
+    let restored = false;
+    try {
+      const cached = sessionStorage.getItem(`profiling_analysis_${projectId}`);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (parsed?.framework) {
+          setAnalysisResult(parsed);
+          setDetectedMeta(parsed);
+          syncProfilingTab(parsed.framework, parsed.isFrontendOnly);
+          setAiState('review');
+          restored = true;
+        }
+      }
+    } catch {}
+
+    if (!restored) {
+      setFastDetecting(true);
+      fetch(`${process.env.NEXT_PUBLIC_API_URL || ''}/api/projects/${projectId}/profiling/analyze?fast=1`, {
+        method: 'POST',
+        credentials: 'include',
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data && !data.error && data.framework && data.framework !== 'unknown') {
+            setDetectedMeta(data);
+            syncProfilingTab(data.framework, data.isFrontendOnly);
+          }
+        })
+        .catch(() => {})
+        .finally(() => setFastDetecting(false));
+    }
+  }, [projectId, syncProfilingTab]);
+
+  // Fetch available services & run 4-layer deep verification when manual
   const checkServices = async (isManualVerify = false) => {
     if (!projectId) return false;
-    
+
     if (isManualVerify) {
       setIsVerifying(true);
       setVerifyError('');
+      setVerifyReport(null);
     }
-    
+
     try {
+      if (isManualVerify) {
+        const vRes = await fetch(`${process.env.NEXT_PUBLIC_API_URL || ''}/api/projects/${projectId}/profiling/verify`, {
+          method: 'POST',
+          credentials: 'include',
+        });
+        const vData = await vRes.json().catch(() => null);
+        if (vData) {
+          setVerifyReport(vData);
+          if (vData.verified && Array.isArray(vData.services) && vData.services.length > 0) {
+            setAvailableServices(vData.services);
+            setServiceName(vData.services[0]);
+            setIsVerifying(false);
+            return true;
+          } else if (!vData.verified) {
+            setVerifyError(vData.message || 'No profiling data received yet.');
+            setIsVerifying(false);
+            return false;
+          }
+        }
+      }
+
       const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || ''}/api/observability/profiles/services?projectId=${projectId}`, {
-        credentials: "include"
+        credentials: 'include',
       });
       if (res.ok) {
         const data = await res.json();
         const services = data.services || [];
         setAvailableServices(services);
-        
+
         if (services.length > 0) {
           setServiceName(services[0]);
           if (isManualVerify) setIsVerifying(false);
           return true;
         } else if (isManualVerify) {
-          setVerifyError('No profiling data received yet. Did you deploy your changes?');
+          setVerifyError('No profiling data received yet. Ensure your deployment is live and receiving traffic.');
         }
       }
     } catch (err) {
-      console.error("Failed to fetch profiling services", err);
+      console.error('Failed to fetch profiling services', err);
       if (isManualVerify) setVerifyError('Failed to check connection. Try again.');
     }
-    
+
     if (isManualVerify) setIsVerifying(false);
     return false;
   };
@@ -178,32 +273,51 @@ export default function ProfilingPage({ params }: { params: Promise<{ projectId:
     checkServices();
   }, [projectId]);
 
-  const handleAutoInject = async () => {
+  const handleAnalyzeProfiling = async () => {
     setAiState('analyzing');
     setAiError('');
     try {
-      // Artificial delay for UI feel
-      await new Promise(r => setTimeout(r, 1500));
-      setAiState('injecting');
-      
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || ''}/api/projects/${projectId}/profiling/analyze`, {
+        method: 'POST',
+        credentials: 'include',
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to analyze repository');
+      setAnalysisResult(data);
+      setDetectedMeta(data);
+      try {
+        sessionStorage.setItem(`profiling_analysis_${projectId}`, JSON.stringify(data));
+      } catch {}
+      syncProfilingTab(data.framework, data.isFrontendOnly);
+      setAiState('review');
+    } catch (err: any) {
+      setAiError(err.message || 'Failed to analyze project');
+      setAiState('idle');
+    }
+  };
+
+  const handleAutoInject = async () => {
+    setAiState('injecting');
+    setAiError('');
+    try {
       const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || ''}/api/projects/${projectId}/profiling/auto-inject`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        credentials: 'include'
+        credentials: 'include',
       });
-      
+
       const data = await res.json();
-      
       if (!res.ok) throw new Error(data.error || 'Failed to auto-inject profiling');
-      
+
       setPrUrl(data.prUrl);
+      setPrNumber(data.prNumber || null);
       setPrBranch(data.branch);
       setModifiedFiles(data.files || []);
       setAiState('success');
     } catch (err: any) {
       console.error(err);
       setAiError(err.message || 'An unexpected error occurred');
-      setAiState('idle');
+      setAiState(analysisResult ? 'review' : 'idle');
     }
   };
   
@@ -250,89 +364,356 @@ export default function ProfilingPage({ params }: { params: Promise<{ projectId:
       fetchProfile();
     }
   }, [projectId, serviceName, profileType]);
+  const getManualSnippet = () => {
+    const endpoint = `${apiBase}/api/observability/profiles/v1/profiles`;
+    if (activeSetupTab === 'browser') {
+      return `// Browser-safe Continuous Profiler (W3C JS Self-Profiling + LongTask + Heap)
+// Save as src/tracepilot-browser-profiler.ts and call startBrowserProfiling() in src/main.tsx
+export function startBrowserProfiling() {
+  if (typeof window === 'undefined') return;
+  const buffer: any[] = [];
+  try {
+    const obs = new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        buffer.push({
+          stackTrace: ['browser', 'main-thread', entry.entryType, entry.name || 'script'],
+          value: Math.max(1000, Math.round(entry.duration * 1000)),
+        });
+      }
+    });
+    obs.observe({ entryTypes: ['longtask', 'measure'] });
+  } catch {}
+
+  const flush = () => {
+    const samples = buffer.splice(0, buffer.length);
+    if (samples.length === 0) {
+      const nav = performance.getEntriesByType('navigation')[0] as any;
+      if (nav) samples.push({ stackTrace: ['browser', 'page-load', location.pathname], value: Math.max(1000, Math.round((nav.domInteractive || 50) * 1000)) });
+    }
+    if (samples.length > 0) {
+      fetch('${endpoint}', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-project-id': '${projectId}', 'x-service-name': 'browser-spa', 'x-profile-type': 'cpu' },
+        body: JSON.stringify({ profileType: 'cpu', serviceName: 'browser-spa', samples }),
+        keepalive: true,
+      }).catch(() => {});
+    }
+    const mem = (performance as any).memory;
+    if (mem?.usedJSHeapSize) {
+      fetch('${endpoint}', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-project-id': '${projectId}', 'x-service-name': 'browser-spa', 'x-profile-type': 'memory' },
+        body: JSON.stringify({ profileType: 'memory', serviceName: 'browser-spa', samples: [{ stackTrace: ['browser', 'v8-heap', location.pathname], value: Math.round(mem.usedJSHeapSize) }] }),
+        keepalive: true,
+      }).catch(() => {});
+    }
+  };
+  setTimeout(flush, 5000);
+  setInterval(flush, 30000);
+}`;
+    }
+    if (activeSetupTab === 'node') {
+      return `# Install native backend profiler (Node.js server only — never install in browser SPAs)
+npm install @datadog/pprof axios
+
+// In your backend startup file (e.g., server.js / index.ts):
+const pprof = require('@datadog/pprof');
+const axios = require('axios');
+pprof.heap.start(512 * 1024, 64);
+
+async function sendProfile(buf, profileType) {
+  await axios.post('${endpoint}', buf, {
+    headers: { 'x-project-id': '${projectId}', 'x-service-name': 'my-node-service', 'x-profile-type': profileType, 'Content-Type': 'application/octet-stream' },
+  });
+}
+async function captureAndSend() {
+  const cpuBuf = await pprof.encode(await pprof.time.profile({ durationMillis: 10000 }));
+  await sendProfile(cpuBuf, 'cpu');
+  const heapBuf = await pprof.encode(await pprof.heap.profile());
+  await sendProfile(heapBuf, 'memory');
+}
+setInterval(() => captureAndSend().catch(() => {}), 60000);`;
+    }
+    if (activeSetupTab === 'go') {
+      return `package main
+
+import (
+\t"bytes"
+\t"net/http"
+\t"runtime/pprof"
+\t"time"
+)
+
+func captureAndSendProfiles() {
+\tvar cpuBuf bytes.Buffer
+\tpprof.StartCPUProfile(&cpuBuf)
+\ttime.Sleep(10 * time.Second)
+\tpprof.StopCPUProfile()
+\tsendToIngestor(&cpuBuf, "cpu")
+
+\tvar heapBuf bytes.Buffer
+\tpprof.WriteHeapProfile(&heapBuf)
+\tsendToIngestor(&heapBuf, "memory")
+}
+
+func sendToIngestor(buf *bytes.Buffer, profileType string) {
+\treq, _ := http.NewRequest("POST", "${endpoint}", buf)
+\treq.Header.Set("x-project-id", "${projectId}")
+\treq.Header.Set("x-service-name", "my-go-service")
+\treq.Header.Set("x-profile-type", profileType)
+\treq.Header.Set("Content-Type", "application/octet-stream")
+\thttp.DefaultClient.Do(req)
+}
+// Launch in main(): go func() { for { captureAndSendProfiles(); time.Sleep(50 * time.Second) } }()`;
+    }
+    if (activeSetupTab === 'python') {
+      return `# pip install yappi requests
+import yappi, tracemalloc, requests, threading, time
+
+tracemalloc.start()
+
+def profile_loop():
+    while True:
+        yappi.start()
+        time.sleep(10)
+        yappi.stop()
+        cpu_samples = [
+            {"stackTrace": ["python", getattr(s, "name", "fn")], "value": max(1, int(s.ttot * 1e9))}
+            for s in yappi.get_func_stats()[:100]
+        ]
+        if cpu_samples:
+            requests.post(
+                "${endpoint}",
+                json={"profileType": "cpu", "serviceName": "my-python-service", "samples": cpu_samples},
+                headers={"x-project-id": "${projectId}", "x-service-name": "my-python-service", "x-profile-type": "cpu"},
+                timeout=5,
+            )
+        yappi.clear_stats()
+        time.sleep(50)
+
+threading.Thread(target=profile_loop, daemon=True).start()`;
+    }
+    return `# Start JVM with Java Flight Recorder enabled:
+java -XX:StartFlightRecording=disk=true,dumponexit=true,filename=profile.jfr -jar app.jar
+
+# Upload periodic snapshots:
+curl -X POST ${endpoint} \\
+  -H "x-project-id: ${projectId}" \\
+  -H "x-service-name: my-java-service" \\
+  -H "x-profile-type: cpu" \\
+  -H "Content-Type: application/octet-stream" \\
+  --data-binary @profile.jfr`;
+  };
+
   if (availableServices.length === 0) {
     return (
-      <div className="p-6 space-y-6 max-w-[1200px] mx-auto">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold tracking-tight text-white flex items-center gap-3">
-            <Activity className="w-8 h-8 text-indigo-400" />
-            Continuous Profiling
-          </h1>
-          <p className="text-zinc-400 mt-2 max-w-2xl text-sm leading-relaxed">
-            Discover performance bottlenecks, optimize resource usage, and lower cloud costs with production-grade CPU and Memory flamegraphs.
-          </p>
+      <div className="shrink-0 p-6 pb-24 space-y-6 max-w-[1200px] mx-auto w-full">
+        <div className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight text-white flex items-center gap-3">
+              <Activity className="w-8 h-8 text-indigo-400" />
+              Continuous Profiling
+            </h1>
+            <p className="text-zinc-400 mt-2 max-w-2xl text-sm leading-relaxed">
+              Capture CPU &amp; Memory flamegraphs across both Backend services (<code>pprof</code> / JFR / Python) and Browser SPAs (W3C JS Self-Profiling, LongTasks &amp; V8 Heap).
+            </p>
+          </div>
+          {fastDetecting ? (
+            <div className="inline-flex items-center gap-2 rounded-full border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-400 shrink-0">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              Detecting project runtime...
+            </div>
+          ) : detectedMeta?.framework && detectedMeta.framework !== 'unknown' ? (
+            <div className="inline-flex items-center gap-2 rounded-full border border-zinc-700 bg-zinc-900 px-3.5 py-1.5 text-xs text-zinc-200 shrink-0">
+              {detectedMeta.isFrontendOnly ? (
+                <Globe className="h-3.5 w-3.5 text-blue-400" />
+              ) : (
+                <Cpu className="h-3.5 w-3.5 text-emerald-400" />
+              )}
+              <span>
+                Detected: <strong>{detectedMeta.frameworkLabel}</strong>
+                {detectedMeta.entryFile ? ` · ${detectedMeta.entryFile}` : ''}
+              </span>
+            </div>
+          ) : null}
         </div>
 
-        <div className="bg-zinc-950/60 border border-zinc-800/60 rounded-xl overflow-hidden shadow-2xl backdrop-blur-xl">
+        <div className="bg-zinc-950/60 border border-zinc-800/60 rounded-xl overflow-x-clip shrink-0 shadow-2xl backdrop-blur-xl">
           <div className="border-b border-zinc-800/60 bg-zinc-900/40 p-6 lg:p-8">
-            <div className="flex justify-between items-start">
+            <div className="flex flex-col md:flex-row md:justify-between md:items-start gap-4">
               <div>
                 <h3 className="text-xl font-semibold text-white mb-2">Connect Your Profiler</h3>
-                <p className="text-zinc-400 text-sm">Send standard pprof profiles to the ingestor to automatically generate Flamegraphs.</p>
+                <p className="text-zinc-400 text-sm">
+                  {detectedMeta?.isFrontendOnly
+                    ? 'Browser SPAs run client-side (no Node.js @datadog/pprof server addon). Use the browser-safe profiler below or let AI inject it cleanly.'
+                    : 'Send server pprof or browser performance profiles to the ingestor to generate Flamegraphs.'}
+                </p>
               </div>
-              <div className="flex items-center gap-3">
-                <button 
+              <div className="flex flex-wrap items-center gap-3 shrink-0">
+                <button
                   onClick={() => checkServices(true)}
                   disabled={isVerifying}
                   className="bg-zinc-800 hover:bg-zinc-700 text-white px-4 py-2 rounded-md font-medium text-sm flex items-center gap-2 transition-colors disabled:opacity-50"
                 >
                   {isVerifying ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
-                  Verify Connection
+                  {isVerifying ? 'Checking...' : 'Verify Connection'}
                 </button>
-                <button 
-                  onClick={handleAutoInject}
-                  disabled={aiState !== 'idle'}
+                <button
+                  onClick={handleAnalyzeProfiling}
+                  disabled={aiState === 'analyzing' || aiState === 'injecting'}
                   className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-md font-medium text-sm flex items-center gap-2 transition-colors disabled:opacity-50"
                 >
-                  {aiState === 'idle' ? (
+                  {aiState === 'analyzing' ? (
                     <>
-                      <Wand2 className="w-4 h-4" />
-                      Auto Inject (AI)
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      Analyzing Stack...
+                    </>
+                  ) : aiState === 'injecting' ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      Generating PR...
                     </>
                   ) : (
                     <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      {aiState === 'analyzing' ? 'Analyzing Backend...' : 'Generating PR...'}
+                      <Wand2 className="w-4 h-4" />
+                      Analyze &amp; Auto-Inject (AI)
                     </>
                   )}
                 </button>
               </div>
             </div>
-            
-            {verifyError && (
-              <div className="mt-4 p-3 bg-red-500/10 border border-red-500/20 text-red-400 rounded-md text-sm flex items-center gap-2">
-                <AlertCircle className="w-4 h-4" />
-                {verifyError}
+
+            {(verifyError || verifyReport) && (
+              <div className="mt-4 p-4 bg-[#0b0b0b] border border-zinc-800 rounded-lg space-y-3 text-xs">
+                {verifyError && (
+                  <div className="flex items-start gap-2 text-red-400">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{verifyError}</span>
+                  </div>
+                )}
+                {verifyReport && (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <div className="rounded border border-zinc-800 bg-black px-2.5 py-1.5 flex justify-between">
+                      <span className="text-zinc-500">CPU Samples</span>
+                      <span className="font-mono text-zinc-200">{verifyReport.cpuSamples ?? 0}</span>
+                    </div>
+                    <div className="rounded border border-zinc-800 bg-black px-2.5 py-1.5 flex justify-between">
+                      <span className="text-zinc-500">Memory Samples</span>
+                      <span className="font-mono text-zinc-200">{verifyReport.memorySamples ?? 0}</span>
+                    </div>
+                    <div className="rounded border border-zinc-800 bg-black px-2.5 py-1.5 flex justify-between">
+                      <span className="text-zinc-500">Repo Profiler</span>
+                      <span className={verifyReport.repoCheck?.profilerFound ? 'text-emerald-400' : 'text-amber-400'}>
+                        {verifyReport.repoCheck?.profilerFound ? 'Found' : 'Missing'}
+                      </span>
+                    </div>
+                    <div className="rounded border border-zinc-800 bg-black px-2.5 py-1.5 flex justify-between">
+                      <span className="text-zinc-500">Services</span>
+                      <span className="font-mono text-zinc-200">{verifyReport.services?.length ?? 0}</span>
+                    </div>
+                  </div>
+                )}
+                {verifyReport?.repoCheck?.openPrUrl && (
+                  <a
+                    href={verifyReport.repoCheck.openPrUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 text-blue-400 hover:text-blue-300 underline"
+                  >
+                    <GitPullRequest className="w-3.5 h-3.5" />
+                    Merge Open Profiling PR #{verifyReport.repoCheck.openPrNumber} on GitHub first
+                  </a>
+                )}
               </div>
             )}
-            
+
             {aiError && (
               <div className="mt-4 p-3 bg-red-500/10 border border-red-500/20 text-red-400 rounded-md text-sm flex items-center gap-2">
-                <AlertCircle className="w-4 h-4" />
+                <AlertCircle className="w-4 h-4 shrink-0" />
                 {aiError}
               </div>
             )}
-            
+
+            {aiState === 'review' && analysisResult && (
+              <div className="mt-6 bg-black border border-zinc-800 rounded-lg p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-white font-semibold flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                    Profiling Analysis Complete
+                  </h4>
+                  <span className="text-[11px] font-mono px-2.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-400">
+                    Mode: {analysisResult.profilingMode} · {analysisResult.detectionSource || 'static'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+                  <div>
+                    <span className="text-zinc-500 text-xs block mb-1">Detected Stack</span>
+                    <span className="text-zinc-200 font-medium">{analysisResult.frameworkLabel || analysisResult.framework}</span>
+                  </div>
+                  <div>
+                    <span className="text-zinc-500 text-xs block mb-1">Target Entry File</span>
+                    <span className="text-zinc-200 font-mono text-xs break-all">{analysisResult.entryFile || 'Repository root'}</span>
+                  </div>
+                  <div>
+                    <span className="text-zinc-500 text-xs block mb-1">Planned Instrumentation</span>
+                    <span className="text-zinc-200">{analysisResult.action}</span>
+                  </div>
+                </div>
+                <p className="text-xs text-zinc-400 border-t border-zinc-800 pt-3">{analysisResult.message}</p>
+                <div className="flex flex-wrap gap-3 pt-1">
+                  <button
+                    onClick={handleAutoInject}
+                    className="bg-white hover:bg-zinc-200 text-black px-4 py-2 rounded-md font-medium text-xs flex items-center gap-2 transition-colors"
+                  >
+                    <Play className="w-3.5 h-3.5" />
+                    Proceed &amp; Raise Profiling PR
+                  </button>
+                  <button
+                    onClick={() => {
+                      setAiState('idle');
+                      try {
+                        sessionStorage.removeItem(`profiling_analysis_${projectId}`);
+                      } catch {}
+                    }}
+                    className="bg-zinc-900 border border-zinc-800 hover:bg-zinc-800 text-zinc-200 px-4 py-2 rounded-md font-medium text-xs transition-colors"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+            )}
+
             {aiState === 'success' && (
               <div className="mt-6 bg-green-500/10 border border-green-500/20 rounded-lg p-6 flex flex-col items-center text-center">
                 <div className="w-12 h-12 bg-green-500/20 rounded-full flex items-center justify-center mb-4 text-green-400">
                   <CheckCircle2 className="w-6 h-6" />
                 </div>
-                <h4 className="text-white font-semibold text-lg mb-2">Pull Request Created!</h4>
-                <p className="text-green-400/80 text-sm mb-6 max-w-md">
-                  DeployAI has successfully generated the code to instrument profiling and opened a PR on your repository.
+                <h4 className="text-white font-semibold text-lg mb-2">
+                  Pull Request {prNumber ? `#${prNumber} ` : ''}Created!
+                </h4>
+                <p className="text-green-400/80 text-sm mb-4 max-w-md">
+                  DeployAI injected profiler instrumentation into {modifiedFiles.length || 1} file(s) on branch <code className="text-green-300">{prBranch}</code>.
                 </p>
-                <div className="flex gap-4">
-                  <a 
-                    href={prUrl} 
-                    target="_blank" 
+                {modifiedFiles.length > 0 && (
+                  <div className="flex flex-wrap justify-center gap-2 mb-5">
+                    {modifiedFiles.map((f) => (
+                      <code key={f} className="text-xs px-2.5 py-1 rounded bg-black/60 border border-green-500/20 text-zinc-200">
+                        {f}
+                      </code>
+                    ))}
+                  </div>
+                )}
+                <div className="flex flex-wrap gap-4">
+                  <a
+                    href={prUrl}
+                    target="_blank"
                     rel="noreferrer"
                     className="bg-green-600 hover:bg-green-500 text-white px-5 py-2.5 rounded-md font-medium text-sm flex items-center gap-2 transition-colors"
                   >
                     <ExternalLink className="w-4 h-4" />
                     Review Pull Request
                   </a>
-                  <button 
+                  <button
                     onClick={() => {
                       setAiState('idle');
                       setPrUrl('');
@@ -348,198 +729,58 @@ export default function ProfilingPage({ params }: { params: Promise<{ projectId:
           </div>
 
           <div className="p-6 lg:p-8 space-y-6">
-            <div className="flex items-center gap-2 pb-4 border-b border-zinc-800/60">
-              <div className="flex items-center gap-2 text-zinc-500 text-[13px] font-medium mr-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-zinc-800/60">
+              <div className="flex items-center gap-2 text-zinc-500 text-[13px] font-medium">
                 <Terminal className="h-4 w-4" />
                 MANUAL SETUP
               </div>
-              
-              <div className="flex bg-zinc-900 rounded-md p-1 border border-zinc-800">
-                <button 
-                  onClick={() => setActiveSetupTab('node')}
-                  className={`px-4 py-1.5 text-xs font-medium rounded-sm transition-colors ${activeSetupTab === 'node' ? 'bg-zinc-800 text-white shadow-sm' : 'text-zinc-400 hover:text-zinc-200'}`}
-                >
-                  Node.js
-                </button>
-                <button 
-                  onClick={() => setActiveSetupTab('go')}
-                  className={`px-4 py-1.5 text-xs font-medium rounded-sm transition-colors ${activeSetupTab === 'go' ? 'bg-zinc-800 text-white shadow-sm' : 'text-zinc-400 hover:text-zinc-200'}`}
-                >
-                  Go
-                </button>
-                <button 
-                  onClick={() => setActiveSetupTab('python')}
-                  className={`px-4 py-1.5 text-xs font-medium rounded-sm transition-colors ${activeSetupTab === 'python' ? 'bg-zinc-800 text-white shadow-sm' : 'text-zinc-400 hover:text-zinc-200'}`}
-                >
-                  Python
-                </button>
-                <button 
-                  onClick={() => setActiveSetupTab('java')}
-                  className={`px-4 py-1.5 text-xs font-medium rounded-sm transition-colors ${activeSetupTab === 'java' ? 'bg-zinc-800 text-white shadow-sm' : 'text-zinc-400 hover:text-zinc-200'}`}
-                >
-                  Java
-                </button>
+
+              <div className="flex flex-wrap bg-zinc-900 rounded-md p-1 border border-zinc-800 gap-1">
+                {[
+                  { id: 'browser', label: 'Browser / React SPA' },
+                  { id: 'node', label: 'Node.js (Backend)' },
+                  { id: 'go', label: 'Go' },
+                  { id: 'python', label: 'Python' },
+                  { id: 'java', label: 'Java' },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    onClick={() => setActiveSetupTab(tab.id as any)}
+                    className={`px-3.5 py-1.5 text-xs font-medium rounded-sm transition-colors ${
+                      activeSetupTab === tab.id
+                        ? 'bg-zinc-800 text-white shadow-sm'
+                        : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
               </div>
             </div>
 
-            {activeSetupTab === 'node' && (
-              <div className="space-y-4">
-                <div className="bg-black border border-zinc-800/80 rounded-lg p-4 font-mono text-sm overflow-x-auto text-zinc-300">
-                  <div className="text-zinc-500 mb-2"># Install pprof package</div>
-                  <div className="text-zinc-300">npm install @datadog/pprof axios</div>
-                  <br/>
-                  <div className="text-zinc-500 mb-2">// In your application startup (e.g., server.js or index.js)</div>
-                  <div className="text-indigo-400">const pprof = require('@datadog/pprof');</div>
-                  <div className="text-indigo-400">const axios = require('axios');</div>
-                  <br/>
-                  <div className="text-zinc-500 mb-2">// Wrap in an async IIFE to trigger periodically</div>
-                  <div>(async function startProfiling() {'{'}</div>
-                  <div className="pl-4">async function captureAndSend() {'{'}</div>
-                  <div className="pl-8 text-zinc-500">// 1. Capture CPU Profile</div>
-                  <div className="pl-8">const cpuProfile = await pprof.time.profile({'{'} durationMillis: 10000 {'}'});</div>
-                  <div className="pl-8">const cpuBuf = await pprof.encode(cpuProfile);</div>
-                  <div className="pl-8">await sendToIngestor(cpuBuf, 'cpu');</div>
-                  <br/>
-                  <div className="pl-8 text-zinc-500">// 2. Capture Memory (Heap) Profile</div>
-                  <div className="pl-8">const heapProfile = await pprof.heap.profile();</div>
-                  <div className="pl-8">const heapBuf = await pprof.encode(heapProfile);</div>
-                  <div className="pl-8">await sendToIngestor(heapBuf, 'memory');</div>
-                  <div className="pl-4">{'}'}</div>
-                  <br/>
-                  <div className="pl-4 text-zinc-500">// Start heap profiler before capturing</div>
-                  <div className="pl-4">pprof.heap.start(512 * 1024, 64);</div>
-                  <br/>
-                  <div className="pl-4">async function sendToIngestor(buf, type) {'{'}</div>
-                  <div className="pl-8">await axios.post('https://deployraai.onrender.com/api/observability/profiles/v1/profiles', buf, {'{'}</div>
-                  <div className="pl-12">headers: {'{'}</div>
-                  <div className="pl-16">'x-project-id': '{projectId}',</div>
-                  <div className="pl-16">'x-service-name': 'my-node-service',</div>
-                  <div className="pl-16">'x-profile-type': type,</div>
-                  <div className="pl-16">'Content-Type': 'application/octet-stream'</div>
-                  <div className="pl-12">{'}'}</div>
-                  <div className="pl-8">{'}'});</div>
-                  <div className="pl-4">{'}'}</div>
-                  <br/>
-                  <div className="pl-4">await captureAndSend(); // Trigger first profiles immediately</div>
-                  <div className="pl-4">setInterval(captureAndSend, 60000);</div>
-                  <div>{'}'})();</div>
-                </div>
+            <div className="bg-black border border-zinc-800/80 rounded-lg overflow-hidden">
+              <div className="flex items-center justify-between px-4 py-2.5 bg-zinc-900/60 border-b border-zinc-800/80">
+                <span className="text-xs font-mono text-zinc-400">
+                  {activeSetupTab === 'browser'
+                    ? 'Frontend Browser Profiler (no @datadog/pprof needed)'
+                    : `${activeSetupTab.toUpperCase()} Server Profiler`}
+                </span>
+                <button
+                  onClick={() => {
+                    navigator.clipboard.writeText(getManualSnippet());
+                    setCopiedCode(true);
+                    setTimeout(() => setCopiedCode(false), 2000);
+                  }}
+                  className="inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-white transition-colors"
+                >
+                  {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copiedCode ? 'Copied' : 'Copy Code'}
+                </button>
               </div>
-            )}
-
-            {activeSetupTab === 'go' && (
-              <div className="space-y-4">
-                <div className="bg-black border border-zinc-800/80 rounded-lg p-4 font-mono text-sm overflow-x-auto text-zinc-300">
-                  <div className="text-zinc-500 mb-2">// Send local pprof buffers to the ingestor periodically</div>
-                  <div className="text-indigo-400">import (</div>
-                  <div className="text-indigo-400 pl-4">"bytes"</div>
-                  <div className="text-indigo-400 pl-4">"net/http"</div>
-                  <div className="text-indigo-400 pl-4">"runtime/pprof"</div>
-                  <div className="text-indigo-400 pl-4">"time"</div>
-                  <div className="text-indigo-400">)</div>
-                  <br/>
-                  <div>func captureAndSendProfiles() {'{'}</div>
-                  <div className="pl-4 text-zinc-500">// 1. Capture CPU</div>
-                  <div className="pl-4">var cpuBuf bytes.Buffer</div>
-                  <div className="pl-4">pprof.StartCPUProfile(&amp;cpuBuf)</div>
-                  <div className="pl-4">time.Sleep(10 * time.Second)</div>
-                  <div className="pl-4">pprof.StopCPUProfile()</div>
-                  <div className="pl-4">sendToIngestor(&amp;cpuBuf, "cpu")</div>
-                  <br/>
-                  <div className="pl-4 text-zinc-500">// 2. Capture Memory (Heap)</div>
-                  <div className="pl-4">var heapBuf bytes.Buffer</div>
-                  <div className="pl-4">pprof.WriteHeapProfile(&amp;heapBuf)</div>
-                  <div className="pl-4">sendToIngestor(&amp;heapBuf, "memory")</div>
-                  <div>{'}'}</div>
-                  <br/>
-                  <div>func sendToIngestor(buf *bytes.Buffer, profileType string) {'{'}</div>
-                  <div className="pl-4">req, _ := http.NewRequest("POST", "https://deployraai.onrender.com/api/observability/profiles/v1/profiles", buf)</div>
-                  <div className="pl-4">req.Header.Set("x-project-id", "{projectId}")</div>
-                  <div className="pl-4">req.Header.Set("x-service-name", "my-go-service")</div>
-                  <div className="pl-4">req.Header.Set("x-profile-type", profileType)</div>
-                  <div className="pl-4">req.Header.Set("Content-Type", "application/octet-stream")</div>
-                  <div className="pl-4">http.DefaultClient.Do(req)</div>
-                  <div>{'}'}</div>
-                  <br/>
-                  <div className="text-zinc-500 mb-2">// Call in your main()</div>
-                  <div>func main() {'{'}</div>
-                  <div className="pl-4 text-indigo-400">go func() {'{'}</div>
-                  <div className="pl-8 text-indigo-400">for {'{'}</div>
-                  <div className="pl-12 text-indigo-400">captureAndSendProfiles()</div>
-                  <div className="pl-12 text-indigo-400">time.Sleep(50 * time.Second)</div>
-                  <div className="pl-8 text-indigo-400">{'}'}</div>
-                  <div className="pl-4 text-indigo-400">{'}'}()</div>
-                  <div>{'}'}</div>
-                </div>
-              </div>
-            )}
-
-            {activeSetupTab === 'python' && (
-              <div className="space-y-4">
-                <div className="bg-black border border-zinc-800/80 rounded-lg p-4 font-mono text-sm overflow-x-auto text-zinc-300">
-                  <div className="text-zinc-500 mb-2"># Install requirements</div>
-                  <div className="text-zinc-300">pip install yappi requests</div>
-                  <br/>
-                  <div className="text-zinc-500 mb-2"># In your main.py or app.py</div>
-                  <div className="text-indigo-400">import yappi</div>
-                  <div className="text-indigo-400">import requests</div>
-                  <div className="text-indigo-400">import threading</div>
-                  <div className="text-indigo-400">import time</div>
-                  <br/>
-                  <div>def profile_loop():</div>
-                  <div className="pl-4">while True:</div>
-                  <div className="pl-8">yappi.start()</div>
-                  <div className="pl-8">time.sleep(10)</div>
-                  <div className="pl-8">yappi.stop()</div>
-                  <br/>
-                  <div className="pl-8">stats = yappi.get_func_stats()</div>
-                  <div className="pl-8 text-zinc-500"># Convert stats to standard format or just send raw output</div>
-                  <div className="pl-8">raw_data = stats.as_string()</div>
-                  <br/>
-                  <div className="pl-8">requests.post(</div>
-                  <div className="pl-12">'https://deployraai.onrender.com/api/observability/profiles/v1/profiles',</div>
-                  <div className="pl-12">data=raw_data,</div>
-                  <div className="pl-12">headers={'{'}</div>
-                  <div className="pl-16">'x-project-id': '{projectId}',</div>
-                  <div className="pl-16">'x-service-name': 'my-python-service',</div>
-                  <div className="pl-16">'x-profile-type': 'cpu',</div>
-                  <div className="pl-16">'Content-Type': 'application/octet-stream'</div>
-                  <div className="pl-12">{'}'}</div>
-                  <div className="pl-8">)</div>
-                  <div className="pl-8">yappi.clear_stats()</div>
-                  <div className="pl-8">time.sleep(50)</div>
-                  <br/>
-                  <div className="text-zinc-500 mb-2"># Start in background on app startup</div>
-                  <div>threading.Thread(target=profile_loop, daemon=True).start()</div>
-                </div>
-              </div>
-            )}
-
-            {activeSetupTab === 'java' && (
-              <div className="space-y-4">
-                <div className="bg-black border border-zinc-800/80 rounded-lg p-4 font-mono text-sm overflow-x-auto text-zinc-300">
-                  <div className="text-zinc-500 mb-2">// Using Java Flight Recorder (JFR) + Jcmd</div>
-                  <div className="text-zinc-300 mb-4">
-                    // Simply start your Java app with JFR enabled and write a shell script<br/>
-                    // to periodically dump the profile and HTTP POST it.
-                  </div>
-                  
-                  <div className="text-zinc-500 mb-2"># 1. Start your java app</div>
-                  <div>java -XX:StartFlightRecording=disk=true,dumponexit=true,filename=profile.jfr -jar app.jar</div>
-                  <br/>
-                  <div className="text-zinc-500 mb-2"># 2. Run this cron/script</div>
-                  <div>PID=$(jcmd | grep app.jar | awk '{'{'}print $1{'}'}')</div>
-                  <div>jcmd $PID JFR.dump name=1 filename=current.jfr</div>
-                  <br/>
-                  <div>curl -X POST https://deployraai.onrender.com/api/observability/profiles/v1/profiles \</div>
-                  <div className="pl-4">-H "x-project-id: {projectId}" \</div>
-                  <div className="pl-4">-H "x-service-name: my-java-service" \</div>
-                  <div className="pl-4">-H "x-profile-type: cpu" \</div>
-                  <div className="pl-4">-H "Content-Type: application/octet-stream" \</div>
-                  <div className="pl-4">--data-binary @current.jfr</div>
-                </div>
-              </div>
-            )}
+              <pre className="p-4 font-mono text-xs overflow-x-auto text-zinc-300 leading-relaxed whitespace-pre">
+                {getManualSnippet()}
+              </pre>
+            </div>
           </div>
         </div>
       </div>
@@ -547,7 +788,7 @@ export default function ProfilingPage({ params }: { params: Promise<{ projectId:
   }
 
   return (
-    <div className="p-6 space-y-6 max-w-[1600px] mx-auto">
+    <div className="shrink-0 p-6 pb-24 space-y-6 max-w-[1600px] mx-auto w-full">
       <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6 mb-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight text-white flex items-center gap-3">

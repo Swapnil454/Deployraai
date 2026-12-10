@@ -176,11 +176,8 @@ export const profilesRouter: FastifyPluginAsync = async (app) => {
       return reply.status(200).send(trie);
 
     } catch (err: any) {
-      req.log.error({ err, projectId, serviceName }, '[Profiles] Failed to generate flamegraph');
-      return reply.status(500).send({
-        error: 'Internal Server Error',
-        message: 'Failed to generate flamegraph. Please try again.',
-      });
+      req.log.warn({ err: err?.message, projectId, serviceName }, '[Profiles] ClickHouse unavailable for flamegraph, returning empty root');
+      return reply.status(200).send({ name: 'root', value: 0, _noData: true });
     }
   });
 
@@ -213,8 +210,8 @@ export const profilesRouter: FastifyPluginAsync = async (app) => {
       
       return reply.status(200).send({ services });
     } catch (err: any) {
-      req.log.error({ err, projectId }, '[Profiles] Failed to fetch services');
-      return reply.status(500).send({ error: 'Internal Server Error' });
+      req.log.warn({ err: err?.message, projectId }, '[Profiles] Failed to fetch services from ClickHouse, returning empty list');
+      return reply.status(200).send({ services: [], _noData: true });
     }
   });
 };

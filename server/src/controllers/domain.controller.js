@@ -137,7 +137,10 @@ const addLog = (domainSetup, message, level = "info") => {
 export const addCustomDomain = async (req, res) => {
   try {
     const { projectId } = req.params;
-    const { rootDomain, targetService = 'both', addDomainOption, redirectStatus, redirectTarget } = req.body;
+    const { rootDomain: rawRootDomain, targetService = 'both', addDomainOption, redirectStatus, redirectTarget } = req.body;
+    const rootDomain = typeof rawRootDomain === 'string'
+      ? rawRootDomain.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/\.$/, '')
+      : '';
     const userId = req.user.userId;
 
     // â”€â”€ 1. Input validation â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -420,6 +423,38 @@ export const getAllDomains = async (req, res) => {
     // Keep track of domains we already added from DomainSetup to avoid duplicates
     const existingDomainNames = new Set(allDomains.map(d => d.domain));
 
+    const mapMonitorToHealth = (monitor) => {
+      if (!monitor || monitor.status === 'unknown') {
+        return {
+          status: 'unknown',
+          checkedAt: null,
+          message: 'Health check pending or not yet run'
+        };
+      }
+      if (monitor.status === 'paused') {
+        return {
+          status: 'unknown',
+          checkedAt: monitor.lastCheckedAt || null,
+          message: 'Monitor is paused'
+        };
+      }
+      const status =
+        monitor.status === 'online' ? 'healthy' :
+        monitor.status === 'offline' ? 'failed' :
+        'warning';
+      const details = [];
+      if (monitor.lastStatusCode) details.push(`HTTP ${monitor.lastStatusCode}`);
+      if (monitor.lastResponseTimeMs != null) details.push(`${monitor.lastResponseTimeMs}ms`);
+      if (monitor.lastErrorMessage) details.push(monitor.lastErrorMessage);
+      return {
+        status,
+        checkedAt: monitor.lastCheckedAt || null,
+        httpStatus: monitor.lastStatusCode || null,
+        responseTimeMs: monitor.lastResponseTimeMs || null,
+        message: details.length ? details.join(' • ') : (status === 'healthy' ? 'Domain is reachable.' : 'Degraded response')
+      };
+    };
+
     for (const project of projects) {
         const hasPrimaryFrontend = customDomains.some(cd => cd.projectId?._id?.toString() === project._id.toString() && cd.domainRole === 'primary' && (cd.targetService === 'frontend' || cd.targetService === 'both'));
         const hasPrimaryBackend = customDomains.some(cd => cd.projectId?._id?.toString() === project._id.toString() && cd.domainRole === 'primary' && (cd.targetService === 'backend' || cd.targetService === 'both'));
@@ -430,11 +465,14 @@ export const getAllDomains = async (req, res) => {
           status: { $in: ['success', 'completed'] }
         }).sort({ createdAt: -1 }).lean();
 
-        if (feDep && feDep.finalSummary?.frontendUrl) {
-           const feUrl = feDep.finalSummary.frontendUrl.replace(/^https?:\/\//, '');
+        const rawFeUrl = feDep?.finalSummary?.frontendUrl || feDep?.deploymentUrl || feDep?.providerUrl;
+        if (feDep && rawFeUrl) {
+           const feUrl = rawFeUrl.replace(/^https?:\/\//, '');
            if (!existingDomainNames.has(feUrl)) {
-                              const feMonitor = allMonitors.find(m => m.projectId.toString() === project._id.toString() && m.type === 'frontend');
-               const feHealth = feMonitor ? (feMonitor.status === 'online' ? 'Healthy' : (feMonitor.status === 'offline' ? 'Failing' : 'Degraded')) : undefined;
+               const feMonitor =
+                 allMonitors.find(m => m.projectId.toString() === project._id.toString() && m.type === 'frontend' && m.url?.includes(feUrl)) ||
+                 allMonitors.find(m => m.projectId.toString() === project._id.toString() && m.type === 'frontend');
+               const feHealth = mapMonitorToHealth(feMonitor);
                allDomains.push({
                   id: `provider_fe_${project._id}`,
                   domain: feUrl,
@@ -459,11 +497,14 @@ export const getAllDomains = async (req, res) => {
           status: { $in: ['success', 'completed'] }
         }).sort({ createdAt: -1 }).lean();
 
-        if (beDep && (beDep.finalSummary?.providerBackendUrl || beDep.finalSummary?.backendUrl)) {
-           const beUrl = (beDep.finalSummary.providerBackendUrl || beDep.finalSummary.backendUrl).replace(/^https?:\/\//, '');
+        const rawBeUrl = beDep?.finalSummary?.providerBackendUrl || beDep?.finalSummary?.backendUrl || beDep?.providerUrl;
+        if (beDep && rawBeUrl) {
+           const beUrl = rawBeUrl.replace(/^https?:\/\//, '');
            if (!existingDomainNames.has(beUrl)) {
-                              const beMonitor = allMonitors.find(m => m.projectId.toString() === project._id.toString() && m.type === 'backend');
-               const beHealth = beMonitor ? (beMonitor.status === 'online' ? 'Healthy' : (beMonitor.status === 'offline' ? 'Failing' : 'Degraded')) : undefined;
+               const beMonitor =
+                 allMonitors.find(m => m.projectId.toString() === project._id.toString() && m.type === 'backend' && m.url?.includes(beUrl)) ||
+                 allMonitors.find(m => m.projectId.toString() === project._id.toString() && m.type === 'backend');
+               const beHealth = mapMonitorToHealth(beMonitor);
                allDomains.push({
                   id: `provider_be_${project._id}`,
                   domain: beUrl,
@@ -525,7 +566,9 @@ export const getDomain = async (req, res) => {
 export const verifyDomainLogic = async (domainSetup, { fromCron = false } = {}) => {
   const prevStatus = domainSetup.status;
   domainSetup.status = "verifying";
-  await logDomainActivity({ domainSetupId: domainSetup._id, projectId: domainSetup.projectId, userId: domainSetup.userId, action: "dns_verification_started", status: "pending", message: "DNS verification started" });
+  if (!fromCron) {
+    await logDomainActivity({ domainSetupId: domainSetup._id, projectId: domainSetup.projectId, userId: domainSetup.userId, action: "dns_verification_started", status: "pending", message: "DNS verification started" });
+  }
   domainSetup.lastVerifiedAt = new Date();
   if (!fromCron) {
     addLog(domainSetup, "Manual verification triggered");
@@ -549,8 +592,9 @@ export const verifyDomainLogic = async (domainSetup, { fromCron = false } = {}) 
           let dnsStillValid = false;
           try {
             const aRecords = await dns.resolve4(domainSetup.frontendDomain).catch(() => []);
-            // Vercel's shared IP â€” any Vercel anycast address is acceptable
-            dnsStillValid = aRecords.includes("76.76.21.21") || aRecords.length > 0;
+            const cnameRecords = aRecords.length > 0 ? [] : await dns.resolveCname(domainSetup.frontendDomain).catch(() => []);
+            // Vercel's shared IP or CNAME (subdomains)
+            dnsStillValid = aRecords.includes("76.76.21.21") || aRecords.length > 0 || cnameRecords.length > 0;
           } catch (_) {
             // If resolution fails completely, treat as degraded
             dnsStillValid = false;
@@ -706,7 +750,16 @@ export const verifyDomainLogic = async (domainSetup, { fromCron = false } = {}) 
 
     domainSetup.status             = "active";
     domainSetup.dnsRecords.forEach(r => r.status = 'verified');
-    await logDomainActivity({ domainSetupId: domainSetup._id, projectId: domainSetup.projectId, userId: domainSetup.userId, action: "dns_verified", status: "success", message: "DNS verification succeeded" });
+    if (!fromCron || !wasActive) {
+      await logDomainActivity({
+        domainSetupId: domainSetup._id,
+        projectId: domainSetup.projectId,
+        userId: domainSetup.userId,
+        action: "dns_verified",
+        status: "success",
+        message: wasDegraded ? "Domain recovered — DNS verification succeeded" : "DNS verification succeeded"
+      });
+    }
     domainSetup.consecutiveFailures = 0;
     domainSetup.degradedAt         = undefined;
 
@@ -1377,7 +1430,7 @@ export const redirectToPrimary = async (req, res) => {
       userId,
       status: { $in: ["active", "partially_active", "verifying", "degraded"] },
       domainRole: "alias",
-      targetService: "frontend",
+      targetService: { $in: ["frontend", "both"] },
       isPrimary: false
     });
 
@@ -1387,7 +1440,7 @@ export const redirectToPrimary = async (req, res) => {
 
     const primaryDomain = await DomainSetup.findOne({
       projectId: domain.projectId,
-      targetService: "frontend",
+      targetService: { $in: ["frontend", "both"] },
       status: { $in: ["active", "partially_active", "verifying", "degraded"] },
       domainRole: "primary",
       isPrimary: true
@@ -1461,7 +1514,7 @@ export const disableRedirect = async (req, res) => {
       userId,
       status: { $in: ["active", "partially_active", "verifying", "degraded"] },
       domainRole: "redirect",
-      targetService: "frontend"
+      targetService: { $in: ["frontend", "both"] }
     });
 
     if (!domain) {
@@ -1546,57 +1599,85 @@ export const checkDomainHealth = async (req, res) => {
         }).sort({ createdAt: -1 }).lean();
         
         if (!dep) return res.status(404).json({ success: false, message: "No successful deployment found for provider URL" });
-        const urlStr = type === 'frontend' ? (dep.finalSummary?.frontendUrl || dep.frontendUrl) : (dep.finalSummary?.backendUrl || dep.backendUrl);
+        const urlStr = type === 'frontend'
+          ? (dep.finalSummary?.frontendUrl || dep.deploymentUrl || dep.providerUrl || dep.frontendUrl)
+          : (dep.finalSummary?.providerBackendUrl || dep.finalSummary?.backendUrl || dep.providerUrl || dep.backendUrl);
         if (!urlStr) return res.status(404).json({ success: false, message: "Provider URL not found in deployment" });
         hostname = urlStr.replace(/^https?:\/\//, '');
       }
 
-      // Mock a domain object for the health check logic
-      const domain = {
-        _id: domainSetupId,
-        projectId,
-        targetService: type,
-        domainRole: "primary",
-        frontendDomain: type === 'frontend' ? hostname : null,
-        backendDomain: type === 'backend' ? hostname : null,
-        rootDomain: hostname
+      const Monitor = (await import('../models/Monitor.js')).default;
+      const syncProviderMonitor = async (healthObj) => {
+        try {
+          const monitorStatus =
+            healthObj.status === 'healthy' ? 'online' :
+            healthObj.status === 'warning' ? 'degraded' :
+            'offline';
+          await Monitor.findOneAndUpdate(
+            { projectId, type },
+            {
+              status: monitorStatus,
+              lastCheckedAt: healthObj.checkedAt,
+              lastStatusCode: healthObj.httpStatus || null,
+              lastResponseTimeMs: healthObj.responseTimeMs || null,
+              lastErrorMessage: healthObj.status === 'healthy' ? null : healthObj.message,
+            }
+          );
+        } catch (syncErr) {
+          console.warn("[checkDomainHealth] Failed to sync Monitor:", syncErr.message);
+        }
       };
 
-      // Proceed with the normal health check logic, but don't save to DB
-      // We will extract the logic into a shared scope, or just duplicate the fetch part
       try {
         const responseTimeStart = Date.now();
-        const response = await fetch(`https://${hostname}`, { signal: AbortSignal.timeout(8000) });
-        const contentType = response.headers.get("content-type") || "";
-        
-        return res.json({
-          success: true,
-          health: {
-            status: response.status >= 200 && response.status < 300 ? "healthy" : "failed",
+        if (type === 'backend') {
+          const backendHealth = await checkBackendHealth(`https://${hostname}`, () => {});
+          const healthObj = {
+            status: backendHealth.status === 'passed' ? 'healthy' : (backendHealth.status === 'warning' ? 'warning' : 'failed'),
             checkedAt: new Date(),
-            httpStatus: response.status,
+            httpStatus: backendHealth.statusCode || null,
             sslValid: true,
             dnsResolved: true,
             redirectValid: false,
             responseTimeMs: Date.now() - responseTimeStart,
-            message: response.status >= 200 && response.status < 300 ? "Provider domain is reachable." : `Returned status ${response.status}`,
-            lastErrorCode: null
-          }
-        });
+            message: backendHealth.message || 'Backend health check completed.',
+            lastErrorCode: null,
+          };
+          await syncProviderMonitor(healthObj);
+          return res.json({ success: true, health: healthObj });
+        }
+
+        const response = await fetch(`https://${hostname}`, { signal: AbortSignal.timeout(8000) });
+        const responseTimeMs = Date.now() - responseTimeStart;
+        const ok = response.status >= 200 && response.status < 400;
+        const healthObj = {
+          status: ok ? 'healthy' : (response.status >= 400 && response.status < 500 ? 'warning' : 'failed'),
+          checkedAt: new Date(),
+          httpStatus: response.status,
+          sslValid: true,
+          dnsResolved: true,
+          redirectValid: false,
+          responseTimeMs,
+          message: ok
+            ? `Provider domain is reachable (HTTP ${response.status} • ${responseTimeMs}ms).`
+            : `Returned status ${response.status}`,
+          lastErrorCode: null
+        };
+        await syncProviderMonitor(healthObj);
+        return res.json({ success: true, health: healthObj });
       } catch (err) {
-        return res.json({
-          success: true,
-          health: {
-            status: "failed",
-            checkedAt: new Date(),
-            httpStatus: null,
-            sslValid: false,
-            dnsResolved: false,
-            responseTimeMs: null,
-            message: `Unreachable: ${err.message}`,
-            lastErrorCode: err.code
-          }
-        });
+        const healthObj = {
+          status: "failed",
+          checkedAt: new Date(),
+          httpStatus: null,
+          sslValid: false,
+          dnsResolved: false,
+          responseTimeMs: null,
+          message: `Unreachable: ${err.message}`,
+          lastErrorCode: err.code
+        };
+        await syncProviderMonitor(healthObj);
+        return res.json({ success: true, health: healthObj });
       }
     }
 
@@ -1745,23 +1826,23 @@ export const checkDomainHealth = async (req, res) => {
             health.message = `Domain returned error status ${health.httpStatus}`;
           }
         } else if (domain.domainRole === "redirect") {
-          if (health.httpStatus === 301 || health.httpStatus === 308) {
+          if (health.httpStatus === 301 || health.httpStatus === 308 || health.httpStatus === 307 || health.httpStatus === 302) {
             const location = response.headers.get("location");
             const primaryDomain = await DomainSetup.findOne({
               projectId: domain.projectId,
-              targetService: "frontend",
+              targetService: { $in: ["frontend", "both"] },
               status: "active",
               domainRole: "primary"
             });
-            const primaryHostname = primaryDomain ? (primaryDomain.frontendDomain || primaryDomain.rootDomain) : null;
+            const primaryHostname = primaryDomain ? (primaryDomain.frontendDomain || primaryDomain.rootDomain) : domain.redirectTo;
             
-            if (primaryHostname && location === `https://${primaryHostname}/__deployra_health_check?source=domain`) {
+            if (primaryHostname && location && (location.startsWith(`https://${primaryHostname}`) || location.startsWith(`http://${primaryHostname}`))) {
               health.redirectValid = true;
               health.status = "healthy";
               health.message = "Redirect is configured correctly to primary domain.";
             } else {
               health.status = "failed";
-              health.message = `Redirect target (${location}) does not match expected primary domain path.`;
+              health.message = `Redirect target (${location}) does not match expected primary domain (${primaryHostname || 'unknown'}).`;
             }
           } else {
             health.status = "failed";
