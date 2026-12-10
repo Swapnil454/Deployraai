@@ -267,8 +267,10 @@ export async function createStatusPage(req, res) {
     const publishStatus = isAdminOrOwner
       ? (finalIsPublic ? "published" : "draft")
       : (wantsPublish ? "pending_approval" : "draft");
-    const requestedBy = !isAdminOrOwner && publishStatus === "pending_approval" ? ctx.callerUserId : null;
-    const approvedBy = isAdminOrOwner && finalIsPublic ? ctx.callerUserId : null;
+    const requestedBy = !isAdminOrOwner && publishStatus === "pending_approval" ? String(ctx.callerUserId) : null;
+    const approvedBy = isAdminOrOwner && finalIsPublic ? String(ctx.callerUserId) : null;
+    const requestedAt = requestedBy ? new Date() : null;
+    const approvedAt = approvedBy ? new Date() : null;
 
     // Insert status page
     const insertRes = await uptimeDb.query(
@@ -276,13 +278,9 @@ export async function createStatusPage(req, res) {
          user_id, title, slug, is_public, publish_status,
          requested_by_user_id, requested_at, approved_by_user_id, approved_at
        )
-       VALUES (
-         $1, $2, $3, $4, $5,
-         $6, CASE WHEN $6 IS NOT NULL THEN NOW() ELSE NULL END,
-         $7, CASE WHEN $7 IS NOT NULL THEN NOW() ELSE NULL END
-       )
+       VALUES ($1, $2, $3, $4, $5, $6::text, $7::timestamptz, $8::text, $9::timestamptz)
        RETURNING *`,
-      [userId, title.trim(), normalizedSlug, finalIsPublic, publishStatus, requestedBy, approvedBy]
+      [userId, title.trim(), normalizedSlug, finalIsPublic, publishStatus, requestedBy, requestedAt, approvedBy, approvedAt]
     );
     const newPage = insertRes.rows[0];
 
@@ -369,17 +367,18 @@ export async function updateStatusPage(req, res) {
     }
 
     // Update settings
+    const requestedAtUpdate = nextRequestedBy ? new Date() : null;
     await uptimeDb.query(
       `UPDATE uptime_status_pages
        SET title = COALESCE($1, title),
            slug = COALESCE($2, slug),
            is_public = $3,
            publish_status = $4,
-           requested_by_user_id = COALESCE($5, requested_by_user_id),
-           requested_at = CASE WHEN $5 IS NOT NULL THEN NOW() ELSE requested_at END,
+           requested_by_user_id = COALESCE($5::text, requested_by_user_id),
+           requested_at = COALESCE($6::timestamptz, requested_at),
            updated_at = NOW()
-       WHERE id = $6`,
-      [typeof title === "string" ? title.trim() : null, normalizedSlug, nextIsPublic, nextPublishStatus, nextRequestedBy, id]
+       WHERE id = $7`,
+      [typeof title === "string" ? title.trim() : null, normalizedSlug, nextIsPublic, nextPublishStatus, nextRequestedBy ? String(nextRequestedBy) : null, requestedAtUpdate, id]
     );
 
     if (Array.isArray(req.body.monitors) || Array.isArray(req.body.monitor_ids)) {
