@@ -56,7 +56,7 @@ export function ObservabilitySetup({
 
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || '';
   const ingestorUrl = (
-    process.env.NEXT_PUBLIC_INGESTOR_URL || 'https://your-ingestor.onrender.com'
+    process.env.NEXT_PUBLIC_INGESTOR_URL || 'https://deployraai-56i8.onrender.com'
   ).replace(/\/+$/, '');
   const projectId = project?._id || 'your-project-id';
   const serviceName = project?.repoName || 'my-app';

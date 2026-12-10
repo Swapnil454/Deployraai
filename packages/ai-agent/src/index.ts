@@ -17,10 +17,10 @@ app.register(rateLimit, {
 app.register(aiRouter, { prefix: '/ai' });
 app.register(githubRouter, { prefix: '/github' });
 
-app.get('/health', async () => ({ status: 'ok', service: 'ai-agent' }));
-app.get('/health-1', async () => ({ status: 'ok', service: 'ai-agent' }));
-app.get('/health-2', async () => ({ status: 'ok', service: 'ai-agent' }));
-app.get('/health-3', async () => ({ status: 'ok', service: 'ai-agent' }));
+app.get('/health', { config: { rateLimit: false } }, async () => ({ status: 'ok', service: 'ai-agent', uptime: process.uptime(), timestamp: new Date().toISOString() }));
+app.get('/health-1', { config: { rateLimit: false } }, async () => ({ status: 'ok', service: 'ai-agent', endpoint: 'health-1', uptime: process.uptime(), timestamp: new Date().toISOString() }));
+app.get('/health-2', { config: { rateLimit: false } }, async () => ({ status: 'ok', service: 'ai-agent', endpoint: 'health-2', uptime: process.uptime(), timestamp: new Date().toISOString() }));
+app.get('/health-3', { config: { rateLimit: false } }, async () => ({ status: 'ok', service: 'ai-agent' }));
 
 const start = async () => {
   try {

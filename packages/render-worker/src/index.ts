@@ -10,14 +10,22 @@ const PORT = process.env.PORT || 3000;
 
 // Health endpoint for Render Web Service & Keep-Alive Ping
 app.get('/health', (req, res) => {
+  res.set('Cache-Control', 'no-store');
   res.status(200).json({
     status: 'ok',
+    service: 'synthetic-checker-bg-worker',
     uptime: process.uptime(),
     timestamp: new Date().toISOString(),
   });
 });
-app.get('/health-1', (req, res) => { res.status(200).json({ status: 'ok' }); });
-app.get('/health-2', (req, res) => { res.status(200).json({ status: 'ok' }); });
+app.get('/health-1', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.status(200).json({ status: 'ok', service: 'synthetic-checker-bg-worker', endpoint: 'health-1', uptime: process.uptime(), timestamp: new Date().toISOString() });
+});
+app.get('/health-2', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.status(200).json({ status: 'ok', service: 'synthetic-checker-bg-worker', endpoint: 'health-2', uptime: process.uptime(), timestamp: new Date().toISOString() });
+});
 app.get('/health-3', (req, res) => { res.status(200).json({ status: 'ok' }); });
 
 app.listen(PORT, () => {

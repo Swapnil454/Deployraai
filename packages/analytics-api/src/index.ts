@@ -60,10 +60,10 @@ app.register(issuesRouter, { prefix: '/issues' });
 app.register(infrastructureRouter, { prefix: '/infrastructure' });
 app.register(sdkUsageRouter, { prefix: '/sdk-usage' });
 
-app.get('/health', async () => ({ status: 'ok', ts: Date.now() }));
-app.get('/health-1', async () => ({ status: 'ok', ts: Date.now() }));
-app.get('/health-2', async () => ({ status: 'ok', ts: Date.now() }));
-app.get('/health-3', async () => ({ status: 'ok', ts: Date.now() }));
+app.get('/health', { config: { rateLimit: false } }, async () => ({ status: 'ok', service: 'analytics-api', uptime: process.uptime(), ts: Date.now() }));
+app.get('/health-1', { config: { rateLimit: false } }, async () => ({ status: 'ok', service: 'analytics-api', endpoint: 'health-1', uptime: process.uptime(), ts: Date.now() }));
+app.get('/health-2', { config: { rateLimit: false } }, async () => ({ status: 'ok', service: 'analytics-api', endpoint: 'health-2', uptime: process.uptime(), ts: Date.now() }));
+app.get('/health-3', { config: { rateLimit: false } }, async () => ({ status: 'ok', ts: Date.now() }));
 
 const start = async () => {
   try {

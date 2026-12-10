@@ -13,7 +13,7 @@ export function loadConfig(): SDKConfig {
   // The user never sets these manually.
   const token = process.env.TRACEPILOT_TOKEN || process.env.TRACEPILOT_PROJECT_ID || process.env.OTEL_SERVICE_NAME || '';
   const projectId = process.env.TRACEPILOT_PROJECT_ID || (/^[a-f0-9]{24}$/i.test(token) ? token : '') || process.env.OTEL_SERVICE_NAME || '';
-  const collectorUrl = (process.env.TRACEPILOT_INGESTOR_URL || process.env.TRACEPILOT_COLLECTOR_URL || process.env.OTEL_EXPORTER_OTLP_ENDPOINT || 'https://ingestor.deployai.in').replace(/\/+$/, '');
+  const collectorUrl = (process.env.TRACEPILOT_INGESTOR_URL || process.env.TRACEPILOT_COLLECTOR_URL || process.env.OTEL_EXPORTER_OTLP_ENDPOINT || 'https://deployraai-56i8.onrender.com').replace(/\/+$/, '');
 
   if (!token) {
     // SDK is silently disabled if not deployed via your platform.
