@@ -164,7 +164,7 @@ export default function Footer() {
             </Link>
 
             <Link
-              href="/"
+              href="/status-page/deployra-ai"
               className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#00e599] hover:text-[#34d399] transition-colors"
             >
               <span className="w-1.5 h-1.5 rounded-full bg-[#00e599]" />
