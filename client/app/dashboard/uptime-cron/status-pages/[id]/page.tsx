@@ -1,102 +1,214 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter, useParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useRouter, useParams, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, Loader2, Save, Trash2 } from "lucide-react";
+import {
+  ArrowLeft,
+  Check,
+  ExternalLink,
+  Globe,
+  Loader2,
+  Lock,
+  Save,
+  Trash2,
+  X,
+} from "lucide-react";
+import MonitorSelectionList, {
+  type SelectableMonitor,
+  type SelectedMonitorConfig,
+} from "../MonitorSelectionList";
+import SlugInput, { normalizeStatusSlug } from "../SlugInput";
+import { appendWorkspaceQuery, hasWorkspacePermission, notifyWorkspacesUpdated } from "../../workspaceApi";
 
-interface Monitor {
-  id: string;
-  url: string | null;
-  target_host: string | null;
-  dns_hostname: string | null;
-  monitor_type: string;
-  status: string;
+interface StatusPageMonitorRef {
+  monitor_id: string;
+  display_name?: string | null;
+  description?: string | null;
 }
 
-export default function EditStatusPage() {
+function EditStatusPageInner() {
   const router = useRouter();
   const params = useParams();
+  const searchParams = useSearchParams();
+  const workspaceId = searchParams?.get("workspace") || null;
   const pageId = params.id as string;
 
-  const [monitors, setMonitors] = useState<Monitor[]>([]);
+  const [monitors, setMonitors] = useState<SelectableMonitor[]>([]);
+  const [workspaceRole, setWorkspaceRole] = useState<string>("owner");
+  const canEdit = hasWorkspacePermission(workspaceRole, "editor");
+  const canAdmin = hasWorkspacePermission(workspaceRole, "admin");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [deciding, setDeciding] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showValidationErrors, setShowValidationErrors] = useState(false);
 
   // Form state
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
+  const [slugTaken, setSlugTaken] = useState(false);
   const [isPublic, setIsPublic] = useState(true);
-  const [selectedMonitorIds, setSelectedMonitorIds] = useState<Set<string>>(new Set());
+  const [publishStatus, setPublishStatus] = useState<string>("draft");
+  const [requestPublish, setRequestPublish] = useState(false);
+  const [selectedMap, setSelectedMap] = useState<Record<string, SelectedMonitorConfig>>({});
 
   const API = `${process.env.NEXT_PUBLIC_API_URL || ""}/api/uptime-cron`;
 
+  const handleSlugStatusChange = useCallback(
+    (status: { checking: boolean; available: boolean | null }) => {
+      setSlugTaken(!status.checking && status.available === false);
+    },
+    []
+  );
+
   useEffect(() => {
     let active = true;
-    
+
     Promise.all([
-      fetch(`${API}/monitors`, { credentials: "include" }).then(r => r.ok ? r.json() : Promise.reject(new Error("Failed to load monitors"))),
-      fetch(`${API}/status-pages/${pageId}`, { credentials: "include" }).then(r => r.ok ? r.json() : Promise.reject(new Error("Failed to load status page")))
+      fetch(appendWorkspaceQuery(`${API}/monitors`, workspaceId), { credentials: "include" }).then((r) =>
+        r.ok ? r.json() : Promise.reject(new Error("Failed to load monitors"))
+      ),
+      fetch(appendWorkspaceQuery(`${API}/status-pages/${pageId}`, workspaceId), { credentials: "include" }).then((r) =>
+        r.ok ? r.json() : Promise.reject(new Error("Failed to load status page"))
+      ),
     ])
-    .then(([monitorsData, pageData]) => {
-      if (active) {
+      .then(([monitorsData, pageData]) => {
+        if (!active) return;
         setMonitors(monitorsData.monitors || []);
-        
+        if (monitorsData.workspace_role) setWorkspaceRole(monitorsData.workspace_role);
+
         const page = pageData.status_page;
         setTitle(page.title);
         setSlug(page.slug);
         setIsPublic(page.is_public);
-        
-        const selectedIds = new Set<string>();
+        const pStatus = page.publish_status || (page.is_public ? "published" : "draft");
+        setPublishStatus(pStatus);
+        setRequestPublish(pStatus === "pending_approval");
+
+        const initialMap: Record<string, SelectedMonitorConfig> = {};
         if (page.monitors && Array.isArray(page.monitors)) {
-          page.monitors.forEach((m: any) => selectedIds.add(m.monitor_id));
+          (page.monitors as StatusPageMonitorRef[]).forEach((m) => {
+            initialMap[m.monitor_id] = {
+              display_name: m.display_name || "",
+              description: m.description || "",
+            };
+          });
         }
-        setSelectedMonitorIds(selectedIds);
-        
+        setSelectedMap(initialMap);
         setLoading(false);
-      }
-    })
-    .catch(err => {
-      if (active) {
+      })
+      .catch((err) => {
+        if (!active) return;
         setError(err.message);
         setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [pageId, API, workspaceId]);
+
+  const toggleMonitor = (monitor: SelectableMonitor) => {
+    setSelectedMap((prev) => {
+      const next = { ...prev };
+      if (next[monitor.id]) {
+        delete next[monitor.id];
+      } else {
+        next[monitor.id] = { display_name: "", description: "" };
       }
+      return next;
     });
+  };
 
-    return () => { active = false; };
-  }, [pageId, API]);
-
-  const toggleMonitor = (id: string) => {
-    const next = new Set(selectedMonitorIds);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    setSelectedMonitorIds(next);
+  const updateMonitorField = (
+    monitorId: string,
+    field: keyof SelectedMonitorConfig,
+    value: string
+  ) => {
+    setSelectedMap((prev) => {
+      const current = prev[monitorId];
+      if (!current) return prev;
+      return {
+        ...prev,
+        [monitorId]: { ...current, [field]: value },
+      };
+    });
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanSlug = normalizeStatusSlug(slug);
+    if (!cleanSlug) {
+      setError("Please enter a valid URL slug using letters or numbers.");
+      return;
+    }
+    if (slugTaken) {
+      setError("That URL slug is already taken. Choose another slug or pick the suggested one.");
+      return;
+    }
+    const entries = Object.entries(selectedMap);
+    const hasMissingFields = entries.some(
+      ([, cfg]) => !cfg.display_name.trim() || !cfg.description.trim()
+    );
+    if (hasMissingFields) {
+      setShowValidationErrors(true);
+      setError("Please provide a Display Title and Description for every selected monitor.");
+      return;
+    }
+
     setSaving(true);
     setError(null);
+    setShowValidationErrors(false);
     try {
-      const res = await fetch(`${API}/status-pages/${pageId}`, {
+      const monitorPayload = entries.map(([monitor_id, cfg]) => ({
+        monitor_id,
+        display_name: cfg.display_name.trim(),
+        description: cfg.description.trim(),
+      }));
+
+      const res = await fetch(appendWorkspaceQuery(`${API}/status-pages/${pageId}`, workspaceId), {
         method: "PUT",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title,
-          slug,
-          is_public: isPublic,
-          monitor_ids: Array.from(selectedMonitorIds)
-        })
+          slug: cleanSlug,
+          ...(canAdmin ? { is_public: isPublic } : { request_publish: requestPublish }),
+          monitors: monitorPayload,
+          monitor_ids: entries.map(([id]) => id),
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to update status page");
-      router.push("/dashboard/uptime-cron/status-pages");
-    } catch (err: any) {
-      setError(err.message);
+      notifyWorkspacesUpdated();
+      router.push(appendWorkspaceQuery("/dashboard/uptime-cron/status-pages", workspaceId));
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to update status page");
       setSaving(false);
+    }
+  };
+
+  const handlePublishDecision = async (action: "approve" | "reject") => {
+    setDeciding(true);
+    setError(null);
+    try {
+      const res = await fetch(appendWorkspaceQuery(`${API}/status-pages/${pageId}/publish-decision`, workspaceId), {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Failed to update publish status");
+      setIsPublic(Boolean(data.status_page?.is_public));
+      setPublishStatus(data.status_page?.publish_status || (action === "approve" ? "published" : "rejected"));
+      notifyWorkspacesUpdated();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Action failed");
+    } finally {
+      setDeciding(false);
     }
   };
 
@@ -104,149 +216,276 @@ export default function EditStatusPage() {
     if (!confirm("Are you sure you want to delete this status page? This cannot be undone.")) return;
     setDeleting(true);
     try {
-      const res = await fetch(`${API}/status-pages/${pageId}`, {
+      const res = await fetch(appendWorkspaceQuery(`${API}/status-pages/${pageId}`, workspaceId), {
         method: "DELETE",
-        credentials: "include"
+        credentials: "include",
       });
       if (!res.ok) throw new Error("Failed to delete status page");
-      router.push("/dashboard/uptime-cron/status-pages");
-    } catch (err: any) {
-      setError(err.message);
+      router.push(appendWorkspaceQuery("/dashboard/uptime-cron/status-pages", workspaceId));
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to delete status page");
       setDeleting(false);
     }
   };
 
   if (loading) {
     return (
-      <div className="flex h-full items-center justify-center bg-black">
-        <Loader2 className="w-8 h-8 text-zinc-600 animate-spin" />
+      <div className="flex w-full flex-auto shrink-0 items-center justify-center bg-[#09090b]">
+        <Loader2 className="h-6 w-6 animate-spin text-zinc-500" />
       </div>
     );
   }
 
   return (
-    <main className="min-h-full bg-black px-6 py-8 text-zinc-100 lg:px-10">
-      <div className="mx-auto w-full max-w-4xl">
-        <Link href="/dashboard/uptime-cron/status-pages" className="inline-flex items-center gap-1.5 text-xs text-zinc-500 hover:text-zinc-300 transition mb-6">
-          <ArrowLeft className="w-3.5 h-3.5" /> Back to status pages
-        </Link>
-        
-        <header className="mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight text-white">Edit status page.</h1>
-            <p className="mt-2 text-sm text-zinc-400">Update your public-facing status page configuration.</p>
-          </div>
-          <button 
-            onClick={handleDelete}
-            disabled={deleting}
-            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-red-500/10 text-red-500 hover:bg-red-500/20 transition text-sm font-semibold border border-red-500/20"
+    <main className="w-full flex-auto shrink-0 bg-[#09090b] px-6 py-7 pb-16 text-zinc-100 lg:px-10">
+      <form onSubmit={handleSave} className="mx-auto w-full max-w-7xl space-y-6">
+        <div>
+          <Link
+            href={appendWorkspaceQuery("/dashboard/uptime-cron/status-pages", workspaceId)}
+            className="mb-4 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-zinc-500 transition-colors hover:text-zinc-200"
           >
-            {deleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
-            Delete Page
-          </button>
-        </header>
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>Back to status pages</span>
+          </Link>
+
+          <header className="flex flex-col justify-between gap-4 border-b border-[#1f2026] pb-6 sm:flex-row sm:items-end">
+            <div>
+              <p className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.16em] text-zinc-400">
+                Status Pages
+              </p>
+              <h1 className="text-2xl font-semibold tracking-tight text-white">
+                Edit status page
+              </h1>
+              <p className="mt-1.5 text-[13.5px] text-zinc-400">
+                Configure branding, public visibility, and displayed services.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {slug && isPublic && (
+                <Link
+                  href={`/status-page/${slug}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#23252d] bg-[#111217] px-3.5 text-[12.5px] font-medium text-zinc-300 transition-colors hover:border-[#323540] hover:text-white"
+                >
+                  <ExternalLink className="h-3.5 w-3.5 text-zinc-400" />
+                  <span>View live page</span>
+                </Link>
+              )}
+              {canAdmin && (
+                <button
+                  type="button"
+                  onClick={handleDelete}
+                  disabled={deleting}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-red-600 px-3.5 text-[12.5px] font-semibold text-white transition-colors hover:bg-red-500 disabled:opacity-50"
+                >
+                  {deleting ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Trash2 className="h-3.5 w-3.5" />
+                  )}
+                  <span>Delete page</span>
+                </button>
+              )}
+              {canEdit && (
+                <button
+                  type="submit"
+                  disabled={saving || !title || !slug}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-white px-4 text-[12.5px] font-semibold text-black transition-colors hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {saving ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Save className="h-3.5 w-3.5" />
+                  )}
+                  <span>{saving ? "Saving…" : "Save changes"}</span>
+                </button>
+              )}
+            </div>
+          </header>
+        </div>
+
+        {canAdmin && publishStatus === "pending_approval" && (
+          <div className="flex flex-col justify-between gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 sm:flex-row sm:items-center">
+            <div>
+              <p className="text-[13px] font-semibold text-amber-200">
+                Publish approval requested by an Editor
+              </p>
+              <p className="text-[12px] text-amber-200/75">
+                Approve to make this status page publicly accessible at /status-page/{slug}, or reject to keep it private.
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                disabled={deciding}
+                onClick={() => handlePublishDecision("reject")}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 px-3 text-[12px] font-medium text-zinc-200 hover:bg-zinc-800 disabled:opacity-50"
+              >
+                <X className="h-3.5 w-3.5" /> Reject
+              </button>
+              <button
+                type="button"
+                disabled={deciding}
+                onClick={() => handlePublishDecision("approve")}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-emerald-600 px-3.5 text-[12px] font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+              >
+                <Check className="h-3.5 w-3.5" /> Approve &amp; Publish
+              </button>
+            </div>
+          </div>
+        )}
 
         {error && (
-          <div className="mb-6 p-4 rounded-lg bg-red-900/20 border border-red-900/50 text-red-400 text-sm">
+          <div className="rounded-lg border border-[#361b1e] border-l-2 border-l-red-500 bg-[#140e0f] px-4 py-3 text-[13px] text-red-300">
             {error}
           </div>
         )}
 
-        <form onSubmit={handleSave} className="space-y-8">
-          <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-6 space-y-6">
-            <h2 className="text-lg font-bold text-white mb-4 border-b border-zinc-800 pb-2">1. Global settings</h2>
-            
-            <div className="grid gap-6 sm:grid-cols-2">
-              <label className="block text-sm font-semibold">
+        {/* Section 1: General Settings */}
+        <section className="overflow-hidden rounded-lg border border-[#1f2026] bg-[#0c0d11]">
+          <div className="border-b border-[#1f2026] bg-[#111217] px-5 py-3">
+            <h2 className="text-[13.5px] font-semibold text-white">1. General settings</h2>
+          </div>
+
+          <div className="grid gap-4 p-5 lg:grid-cols-12 lg:items-start">
+            <label className="block lg:col-span-4">
+              <span className="mb-1.5 block text-[12.5px] font-medium text-zinc-300">
                 Status Page Name
-                <input 
-                  required
-                  type="text" 
-                  value={title}
-                  onChange={e => setTitle(e.target.value)}
-                  placeholder="e.g. DeployAI Systems"
-                  className="mt-2 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none transition"
-                />
-              </label>
-
-              <label className="block text-sm font-semibold">
-                URL Slug
-                <div className="mt-2 flex rounded-lg shadow-sm">
-                  <span className="inline-flex items-center rounded-l-lg border border-r-0 border-zinc-700 bg-zinc-800 px-3 text-sm text-zinc-400">
-                    /status-page/
-                  </span>
-                  <input
-                    required
-                    type="text"
-                    value={slug}
-                    onChange={e => setSlug(e.target.value)}
-                    placeholder="my-company"
-                    className="w-full rounded-none rounded-r-lg border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none transition"
-                  />
-                </div>
-              </label>
-            </div>
-
-            <label className="flex items-center gap-3">
-              <input 
-                type="checkbox" 
-                checked={isPublic}
-                onChange={e => setIsPublic(e.target.checked)}
-                className="rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500 focus:ring-offset-zinc-900" 
+              </span>
+              <input
+                required
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="e.g. Deployra Systems"
+                className="h-10 w-full rounded-lg border border-[#23252d] bg-[#090a0d] px-3 text-[13.5px] text-white placeholder-zinc-600 outline-none transition-colors focus:border-zinc-500"
               />
-              <span className="text-sm font-semibold">Make this status page public (accessible to anyone)</span>
             </label>
-          </div>
 
-          <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-6">
-            <h2 className="text-lg font-bold text-white mb-2 border-b border-zinc-800 pb-2 flex items-center justify-between">
-              <span>2. Monitors on status page</span>
-              <span className="text-xs font-normal text-zinc-400 bg-zinc-800 px-2 py-0.5 rounded-full">{selectedMonitorIds.size} selected</span>
-            </h2>
-            <p className="text-sm text-zinc-400 mb-4">Select the monitors you want to display on this status page.</p>
+            <SlugInput
+              value={slug}
+              onChange={(next) => setSlug(next)}
+              apiBase={API}
+              excludeId={pageId}
+              onStatusChange={handleSlugStatusChange}
+            />
 
-            {monitors.length === 0 ? (
-              <div className="text-center py-8 text-zinc-500 text-sm border border-dashed border-zinc-800 rounded-lg">
-                You haven't created any monitors yet. <Link href="/dashboard/uptime-cron/monitoring/new" className="text-emerald-400 hover:underline">Create a monitor first</Link>.
-              </div>
-            ) : (
-              <div className="space-y-2 max-h-96 overflow-y-auto pr-2 custom-scrollbar">
-                {monitors.map(m => {
-                  const target = m.url || m.target_host || m.dns_hostname || "Unknown target";
-                  const isSelected = selectedMonitorIds.has(m.id);
-                  return (
-                    <label key={m.id} className={`flex items-center gap-4 p-3 rounded-lg border cursor-pointer transition ${isSelected ? "border-emerald-500/50 bg-emerald-500/5" : "border-zinc-800 bg-zinc-900/50 hover:border-zinc-700"}`}>
-                      <input 
-                        type="checkbox" 
-                        checked={isSelected}
-                        onChange={() => toggleMonitor(m.id)}
-                        className="rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500 focus:ring-offset-zinc-900" 
+            <div className="flex h-10 items-center justify-between gap-3 rounded-lg border border-[#23252d] bg-[#0e1015] px-3.5 lg:col-span-4 lg:mt-[24px]">
+              {canAdmin ? (
+                <>
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    {isPublic ? (
+                      <Globe className="h-4 w-4 shrink-0 text-emerald-400" />
+                    ) : (
+                      <Lock className="h-4 w-4 shrink-0 text-zinc-500" />
+                    )}
+                    <span className="truncate text-[13px] font-medium text-zinc-200">
+                      {isPublic ? "Public page" : "Private (members only)"}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={isPublic}
+                    aria-label="Make this status page public"
+                    onClick={() => setIsPublic((v) => !v)}
+                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-colors ${
+                      isPublic
+                        ? "border-emerald-500/60 bg-emerald-500"
+                        : "border-[#2a2d37] bg-[#181a20]"
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform ${
+                        isPublic ? "translate-x-4.5" : "translate-x-0.5"
+                      }`}
+                    />
+                  </button>
+                </>
+              ) : isPublic ? (
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <Globe className="h-4 w-4 shrink-0 text-emerald-400" />
+                  <span className="truncate text-[12.5px] font-medium text-emerald-300">
+                    Published (Admin-approved)
+                  </span>
+                </div>
+              ) : (
+                <>
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <Lock className="h-4 w-4 shrink-0 text-amber-400" />
+                    <span className="truncate text-[12.5px] font-medium text-zinc-200">
+                      {requestPublish ? "Publish approval requested" : "Draft (Private)"}
+                    </span>
+                  </div>
+                  {canEdit && (
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={requestPublish}
+                      aria-label="Request admin approval to publish"
+                      onClick={() => setRequestPublish((v) => !v)}
+                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-colors ${
+                        requestPublish
+                          ? "border-amber-500/60 bg-amber-500"
+                          : "border-[#2a2d37] bg-[#181a20]"
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform ${
+                          requestPublish ? "translate-x-4.5" : "translate-x-0.5"
+                        }`}
                       />
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className={`h-2 w-2 rounded-full ${m.status === 'up' ? 'bg-emerald-500' : m.status === 'down' ? 'bg-red-500' : m.status === 'paused' ? 'bg-zinc-500' : 'bg-amber-500'}`} />
-                          <span className="font-semibold text-sm truncate">{target}</span>
-                        </div>
-                        <div className="text-xs text-zinc-500 mt-1 uppercase tracking-wider font-mono">{m.monitor_type}</div>
-                      </div>
-                    </label>
-                  );
-                })}
-              </div>
-            )}
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
           </div>
+        </section>
 
-          <div className="flex justify-end pt-4">
-            <button 
-              type="submit" 
+        {/* Section 2: Monitors */}
+        <MonitorSelectionList
+          monitors={monitors}
+          selectedMap={selectedMap}
+          showValidationErrors={showValidationErrors}
+          onToggleMonitor={toggleMonitor}
+          onUpdateField={updateMonitorField}
+          workspaceId={workspaceId}
+        />
+
+        {/* Bottom Actions */}
+        <div className="flex items-center justify-end gap-3 border-t border-[#1f2026] pt-5">
+          <Link
+            href={appendWorkspaceQuery("/dashboard/uptime-cron/status-pages", workspaceId)}
+            className="inline-flex h-9 items-center rounded-lg border border-[#23252d] bg-[#111217] px-4 text-[13px] font-medium text-zinc-300 transition-colors hover:border-[#323540] hover:text-white"
+          >
+            {canEdit ? "Cancel" : "Back"}
+          </Link>
+          {canEdit && (
+            <button
+              type="submit"
               disabled={saving || !title || !slug}
-              className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed text-white px-6 py-2.5 rounded-lg text-sm font-bold transition">
-              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-              {saving ? "Saving..." : "Save changes"}
+              className="inline-flex h-9 items-center gap-2 rounded-lg bg-white px-5 text-[13px] font-semibold text-black transition-colors hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {saving ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Save className="h-3.5 w-3.5" />
+              )}
+              <span>{saving ? "Saving…" : "Save changes"}</span>
             </button>
-          </div>
-        </form>
-      </div>
+          )}
+        </div>
+      </form>
     </main>
+  );
+}
+
+export default function EditStatusPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#09090b]" />}>
+      <EditStatusPageInner />
+    </Suspense>
   );
 }

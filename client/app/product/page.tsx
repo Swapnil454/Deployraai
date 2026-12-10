@@ -1,0 +1,177 @@
+"use client";
+
+import React from "react";
+import Link from "next/link";
+import {
+  Activity,
+  ArrowRight,
+  GitPullRequest,
+  Globe,
+  Layers,
+  Network,
+  Radio,
+  Shield,
+  Terminal,
+} from "lucide-react";
+import MarketingPageShell from "../components/MarketingPageShell";
+import { useTheme } from "../components/ThemeContext";
+
+const CAPABILITIES = [
+  {
+    icon: Layers,
+    title: "Cloud Deployments & Workflows",
+    description:
+      "Connect GitHub repositories for instant AST detection, isolated Docker/Kaniko builds, preview environments, and zero-downtime rollouts.",
+    href: "/dashboard/deployments/fullstack",
+    cta: "Explore deployments",
+  },
+  {
+    icon: Network,
+    title: "Private Service Mesh",
+    description:
+      "Wire frontend apps, Go/Node backends, Redis queues, and PostgreSQL databases inside an encrypted private VPC mesh with mTLS.",
+    href: "/dashboard/infrastructure",
+    cta: "View infrastructure",
+  },
+  {
+    icon: Activity,
+    title: "Zero-Code Observability",
+    description:
+      "Auto-instrument runtime traces, Core Web Vitals, memory heap usage, and live click telemetry without manual SDK boilerplate.",
+    href: "/dashboard/observability/dashboards",
+    cta: "Open observability",
+  },
+  {
+    icon: Radio,
+    title: "Multi-Region Uptime & Cron Jobs",
+    description:
+      "Sub-30s HTTP, DNS, SSL, and heartbeat monitors across US, EU, and APAC nodes with quorum-verified outage confirmation.",
+    href: "/dashboard/uptime-cron",
+    cta: "Configure monitors",
+  },
+  {
+    icon: GitPullRequest,
+    title: "AI Auto-Fix & Root-Cause PRs",
+    description:
+      "When runtime exceptions spike, Deployra isolates the stack trace, verifies a patch in sandbox, and raises a ready-to-merge Pull Request.",
+    href: "/dashboard/issues",
+    cta: "Inspect auto-fix",
+  },
+  {
+    icon: Globe,
+    title: "Branded Status Pages & Incidents",
+    description:
+      "Keep customers informed with custom-domain status pages, maintenance windows, and Slack, Discord, and PagerDuty alert routing.",
+    href: "/dashboard/status-pages",
+    cta: "Manage status pages",
+  },
+  {
+    icon: Terminal,
+    title: "Real-Time Log Rules & SLOs",
+    description:
+      "Stream structured logs into ClickHouse, trigger regex/threshold alerts, and track error budgets across critical user journeys.",
+    href: "/dashboard/log-rules",
+    cta: "Set log rules",
+  },
+  {
+    icon: Shield,
+    title: "Integrations Hub",
+    description:
+      "Migrate or connect workloads from Vercel, Railway, Render, Netlify, Cloudflare, and GitHub in just a few clicks.",
+    href: "/docs/integrations",
+    cta: "Browse integrations",
+  },
+];
+
+export default function ProductPage() {
+  const { isLight } = useTheme();
+  const cardCls = isLight
+    ? "bg-white border-slate-200/90"
+    : "bg-[#0d0e12] border-white/[0.1]";
+
+  return (
+    <MarketingPageShell
+      eyebrow="Deployra Platform"
+      title="Everything required to ship and"
+      accentWord="stay online."
+      description="From automated git-to-cloud builds to distributed tracing, global uptime checks, and self-healing Pull Requests — built into one cohesive platform."
+    >
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-12">
+        {CAPABILITIES.map((cap) => {
+          const Icon = cap.icon;
+          return (
+            <div
+              key={cap.title}
+              className={`rounded-lg border p-6 flex flex-col justify-between gap-5 ${cardCls}`}
+            >
+              <div className="space-y-3">
+                <div
+                  className={`w-9 h-9 rounded-lg border flex items-center justify-center ${
+                    isLight
+                      ? "bg-slate-100 border-slate-200 text-slate-900"
+                      : "bg-white/[0.04] border-white/[0.1] text-[#00e599]"
+                  }`}
+                >
+                  <Icon className="w-4.5 h-4.5" />
+                </div>
+                <h2 className={`text-[17px] font-semibold ${isLight ? "text-slate-950" : "text-white"}`}>
+                  {cap.title}
+                </h2>
+                <p className={`text-[14px] leading-relaxed ${isLight ? "text-slate-600" : "text-zinc-400"}`}>
+                  {cap.description}
+                </p>
+              </div>
+
+              <Link
+                href={cap.href}
+                className={`inline-flex items-center gap-1.5 text-[13px] font-medium hover:underline underline-offset-2 w-fit ${
+                  isLight ? "text-slate-900" : "text-[#00e599]"
+                }`}
+              >
+                <span>{cap.cta}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Bottom CTA */}
+      <div
+        className={`rounded-lg border p-6 sm:p-9 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 ${cardCls}`}
+      >
+        <div>
+          <h3 className={`text-[19px] font-semibold ${isLight ? "text-slate-950" : "text-white"}`}>
+            Start building with Deployra for free
+          </h3>
+          <p className={`text-[14px] mt-1 ${isLight ? "text-slate-600" : "text-zinc-400"}`}>
+            No credit card required for Hobby projects. Upgrade anytime as your traffic grows.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <Link
+            href="/register"
+            className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-lg font-medium text-[14px] transition-colors ${
+              isLight
+                ? "bg-slate-950 text-white hover:bg-slate-800"
+                : "bg-white text-black hover:bg-zinc-200"
+            }`}
+          >
+            <span>Deploy for free</span>
+            <ArrowRight className="w-4 h-4" />
+          </Link>
+          <Link
+            href="/pricing"
+            className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-lg border font-medium text-[14px] transition-colors ${
+              isLight
+                ? "border-slate-300 text-slate-900 hover:bg-slate-50"
+                : "border-white/[0.14] text-white hover:bg-white/[0.05]"
+            }`}
+          >
+            <span>View pricing</span>
+          </Link>
+        </div>
+      </div>
+    </MarketingPageShell>
+  );
+}

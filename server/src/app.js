@@ -89,7 +89,7 @@ function corsOriginFn(origin, cb) {
   if (ALLOWED_ORIGINS.has(origin)) return cb(null, true);
   cb(new Error('CORS: origin ' + origin + ' is not allowed'));
 }
-app.use(cors({ origin: corsOriginFn, credentials: true, methods: ['GET','POST','PUT','PATCH','DELETE','OPTIONS'], allowedHeaders: ['Content-Type','Authorization','Cookie'] }));
+app.use(cors({ origin: corsOriginFn, credentials: true, methods: ['GET','POST','PUT','PATCH','DELETE','OPTIONS'], allowedHeaders: ['Content-Type','Authorization','X-API-Key','Cookie'] }));
 app.options('/*splat', cors({ origin: corsOriginFn, credentials: true }));
 
 const apiLimiter = rateLimit({

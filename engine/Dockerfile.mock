@@ -1,0 +1,6 @@
+FROM golang:1.25
+WORKDIR /app
+COPY loadtest/mock/main.go .
+RUN go build -o mock-server main.go
+CMD ["./mock-server"]
+

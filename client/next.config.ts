@@ -18,10 +18,15 @@ const nextConfig: NextConfig = {
     ],
   },
   async rewrites() {
+    const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
     return [
       {
         source: '/api/uptime-proxy/:path*',
-        destination: `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}/api/:path*`,
+        destination: `${apiBase}/api/:path*`,
+      },
+      {
+        source: '/api/uptime-cron/external/:path*',
+        destination: `${apiBase}/api/uptime-cron/external/:path*`,
       },
     ];
   },

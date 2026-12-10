@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 135" width="100%" height="100%" style="background: transparent; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+  <defs>
+    <filter id="cardShadowInv" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#000000" flood-opacity="0.75" />
+    </filter>
+    <linearGradient id="cardGradInv" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#181a26" />
+      <stop offset="100%" stop-color="#11131c" />
+    </linearGradient>
+  </defs>
+
+  <g filter="url(#cardShadowInv)">
+    <!-- Main Card Body -->
+    <rect x="5" y="5" width="290" height="125" rx="14" fill="url(#cardGradInv)" stroke="rgba(255, 255, 255, 0.12)" stroke-width="1.2" />
+
+    <!-- Top Header Row -->
+    <g transform="translate(18, 24)">
+      <!-- Users Icon -->
+      <circle cx="10" cy="10" r="10" fill="rgba(59, 130, 246, 0.16)" stroke="rgba(59, 130, 246, 0.4)" stroke-width="1" />
+      <path d="M6 14 C6 11 8 10 10 10 C12 10 14 11 14 14 M10 8 C11.1 8 12 7.1 12 6 C12 4.9 11.1 4 10 4 C8.9 4 8 4.9 8 6 C8 7.1 8.9 8 10 8 Z" stroke="#60a5fa" stroke-width="1.6" stroke-linecap="round" fill="none" />
+
+      <!-- Title -->
+      <text x="28" y="14" fill="#ffffff" font-size="11.5" font-weight="700" letter-spacing="-0.2px">Invite Team Member</text>
+
+      <!-- Badge Pill -->
+      <rect x="188" y="2" width="76" height="18" rx="9" fill="rgba(59, 130, 246, 0.14)" stroke="rgba(59, 130, 246, 0.4)" stroke-width="1" />
+      <circle cx="198" cy="11" r="3" fill="#60a5fa" />
+      <text x="206" y="14" fill="#60a5fa" font-size="9" font-weight="700" font-family="monospace">INVITE</text>
+    </g>
+
+    <!-- Email Field Box -->
+    <rect x="18" y="48" width="264" height="34" rx="7" fill="#0d0f17" stroke="rgba(255, 255, 255, 0.06)" stroke-width="1" />
+    <text x="28" y="69" fill="#e4e4e7" font-size="10.5" font-family="monospace">devops-lead@company.com</text>
+
+    <!-- Role selection + Send Button Row -->
+    <g transform="translate(18, 92)">
+      <!-- Role dropdown preview -->
+      <rect x="0" y="0" width="160" height="28" rx="6" fill="#141620" stroke="rgba(255,255,255,0.08)" stroke-width="1" />
+      <text x="10" y="18" fill="#d4d4d8" font-size="10.5">Role: <tspan fill="#38bdf8" font-weight="600">SRE Lead</tspan></text>
+      <!-- Caret down -->
+      <path d="M142 12 L146 16 L150 12" stroke="#71717a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+
+      <!-- Send Invite Button -->
+      <rect x="170" y="0" width="94" height="28" rx="6" fill="#2563eb" />
+      <text x="217" y="18" fill="#ffffff" font-size="10.5" font-weight="700" text-anchor="middle">Send Invite</text>
+    </g>
+  </g>
+</svg>

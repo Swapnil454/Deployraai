@@ -16,6 +16,7 @@ const TITLE_MAP: Record<string, string> = {
   "/dashboard/backend-usage": "Backend Usage",
   "/dashboard/workflows": "Workflows",
   "/dashboard/support": "Support",
+  "/dashboard/notifications": "Notifications",
   "/dashboard/settings": "Settings",
   "/dashboard/deployments/frontend": "Frontend Deployments",
   "/dashboard/deployments/backend": "Backend Deployments",

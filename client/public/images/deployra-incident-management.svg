@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1050 560" width="100%" height="100%" style="background: transparent; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+  <defs>
+    <filter id="incShadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#000000" flood-opacity="0.65" />
+    </filter>
+
+    <linearGradient id="incHeaderGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#ef4444" stop-opacity="0.15" />
+      <stop offset="100%" stop-color="#ef4444" stop-opacity="0.0" />
+    </linearGradient>
+
+    <linearGradient id="timelineLineGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#ef4444" />
+      <stop offset="45%" stop-color="#f59e0b" />
+      <stop offset="85%" stop-color="#00e599" />
+    </linearGradient>
+  </defs>
+
+  <!-- ── TOP INCIDENT BANNER ── -->
+  <g transform="translate(60, 30)">
+    <!-- Incident Header Pill -->
+    <rect x="0" y="0" width="420" height="42" rx="21" fill="#161822" stroke="rgba(255,255,255,0.08)" stroke-width="1" />
+    <!-- Red pulse beacon -->
+    <circle cx="22" cy="21" r="5" fill="#ef4444" />
+    <circle cx="22" cy="21" r="10" fill="#ef4444" opacity="0.25" />
+    <text x="42" y="25" fill="#ffffff" font-size="13.5" font-weight="700" letter-spacing="-0.2px">INC-2048 • API Gateway Degradation</text>
+    <rect x="330" y="10" width="76" height="22" rx="11" fill="rgba(239, 68, 68, 0.16)" stroke="rgba(239, 68, 68, 0.4)" stroke-width="1" />
+    <text x="368" y="25" fill="#f87171" font-size="10" font-weight="700" font-family="monospace" text-anchor="middle">ACTIVE</text>
+
+    <!-- Metrics Stat Chips -->
+    <g transform="translate(440, 3)">
+      <!-- Impacted -->
+      <rect x="0" y="0" width="140" height="36" rx="8" fill="#161822" stroke="rgba(255,255,255,0.06)" stroke-width="1" />
+      <text x="14" y="22" fill="#a1a1aa" font-size="11">Error rate:</text>
+      <text x="76" y="22" fill="#ef4444" font-size="12.5" font-weight="700" font-family="monospace">42.8%</text>
+
+      <!-- Duration -->
+      <rect x="155" y="0" width="150" height="36" rx="8" fill="#161822" stroke="rgba(255,255,255,0.06)" stroke-width="1" />
+      <text x="169" y="22" fill="#a1a1aa" font-size="11">Duration:</text>
+      <text x="228" y="22" fill="#f59e0b" font-size="12.5" font-weight="700" font-family="monospace">6m 40s</text>
+
+      <!-- Severity -->
+      <rect x="320" y="0" width="160" height="36" rx="8" fill="#1f1414" stroke="rgba(239,68,68,0.3)" stroke-width="1" />
+      <text x="334" y="22" fill="#f87171" font-size="11">Severity:</text>
+      <text x="390" y="22" fill="#f87171" font-size="12.5" font-weight="700" font-family="monospace">SEV-1 (High)</text>
+    </g>
+  </g>
+
+  <!-- ── MAIN TIMELINE GRAPHIC ── -->
+  <g transform="translate(60, 110)">
+    <!-- Container Backdrop Box (clean & transparent) -->
+    <rect x="0" y="0" width="930" height="390" rx="16" fill="#141620" fill-opacity="0.5" stroke="rgba(255,255,255,0.06)" stroke-width="1" />
+
+    <!-- Section Header Inside Container -->
+    <text x="25" y="32" fill="#ffffff" font-size="13" font-weight="700">Live Incident Progression &amp; Root Cause Analysis</text>
+    <text x="25" y="48" fill="#71717a" font-size="10.5">Real-time incident feed synchronized with automated telemetry triggers</text>
+
+    <!-- Horizontal Progression Connecting Track -->
+    <g transform="translate(30, 105)">
+      <!-- Background Track -->
+      <line x1="50" y1="20" x2="820" y2="20" stroke="rgba(255,255,255,0.08)" stroke-width="3" stroke-linecap="round" />
+      <!-- Active Progress Line -->
+      <line x1="50" y1="20" x2="620" y2="20" stroke="url(#timelineLineGrad)" stroke-width="3" stroke-linecap="round" />
+
+      <!-- STEP 1: Detected -->
+      <g transform="translate(50, 20)">
+        <circle cx="0" cy="0" r="12" fill="#1f1414" stroke="#ef4444" stroke-width="2.5" />
+        <circle cx="0" cy="0" r="4.5" fill="#ef4444" />
+        <text x="0" y="32" fill="#ffffff" font-size="11.5" font-weight="700" text-anchor="middle">Detected</text>
+        <text x="0" y="47" fill="#f87171" font-size="10" font-family="monospace" text-anchor="middle">11:32:00 UTC</text>
+        <text x="0" y="62" fill="#71717a" font-size="9.5" text-anchor="middle">503 from 2 regions</text>
+      </g>
+
+      <!-- STEP 2: Declared & Paged -->
+      <g transform="translate(240, 20)">
+        <circle cx="0" cy="0" r="12" fill="#1f1813" stroke="#f59e0b" stroke-width="2.5" />
+        <circle cx="0" cy="0" r="4.5" fill="#f59e0b" />
+        <text x="0" y="32" fill="#ffffff" font-size="11.5" font-weight="700" text-anchor="middle">On-Call Paged</text>
+        <text x="0" y="47" fill="#fbbf24" font-size="10" font-family="monospace" text-anchor="middle">11:32:45 UTC</text>
+        <text x="0" y="62" fill="#71717a" font-size="9.5" text-anchor="middle">Slack war-room created</text>
+      </g>
+
+      <!-- STEP 3: Root Cause Identified -->
+      <g transform="translate(430, 20)">
+        <circle cx="0" cy="0" r="12" fill="#1f1813" stroke="#f59e0b" stroke-width="2.5" />
+        <circle cx="0" cy="0" r="4.5" fill="#f59e0b" />
+        <text x="0" y="32" fill="#ffffff" font-size="11.5" font-weight="700" text-anchor="middle">Identified</text>
+        <text x="0" y="47" fill="#fbbf24" font-size="10" font-family="monospace" text-anchor="middle">11:34:10 UTC</text>
+        <text x="0" y="62" fill="#71717a" font-size="9.5" text-anchor="middle">Pool connection leak</text>
+      </g>
+
+      <!-- STEP 4: Mitigating -->
+      <g transform="translate(620, 20)">
+        <circle cx="0" cy="0" r="14" fill="#0c1f19" stroke="#00e599" stroke-width="2.5" />
+        <circle cx="0" cy="0" r="5" fill="#00e599" />
+        <circle cx="0" cy="0" r="20" fill="#00e599" opacity="0.18" />
+        <text x="0" y="32" fill="#00e599" font-size="11.5" font-weight="700" text-anchor="middle">Mitigating</text>
+        <text x="0" y="47" fill="#00e599" font-size="10" font-family="monospace" text-anchor="middle">11:38:00 UTC</text>
+        <text x="0" y="62" fill="#a1a1aa" font-size="9.5" text-anchor="middle">Traffic rerouted</text>
+      </g>
+
+      <!-- STEP 5: Resolved (Future step) -->
+      <g transform="translate(820, 20)">
+        <circle cx="0" cy="0" r="11" fill="#161822" stroke="rgba(255,255,255,0.15)" stroke-width="2" />
+        <circle cx="0" cy="0" r="3.5" fill="#71717a" />
+        <text x="0" y="32" fill="#71717a" font-size="11.5" font-weight="600" text-anchor="middle">Resolved</text>
+        <text x="0" y="47" fill="#52525b" font-size="10" font-family="monospace" text-anchor="middle">Pending</text>
+        <text x="0" y="62" fill="#52525b" font-size="9.5" text-anchor="middle">Post-mortem review</text>
+      </g>
+    </g>
+
+    <!-- ── ACTIVITY LOG FEED CARDS (BOTTOM OF CONTAINER) ── -->
+    <g transform="translate(25, 200)">
+      <!-- Feed Item 1 -->
+      <rect x="0" y="0" width="880" height="48" rx="8" fill="#10121b" stroke="rgba(255,255,255,0.05)" stroke-width="1" />
+      <circle cx="22" cy="24" r="4" fill="#00e599" />
+      <text x="36" y="28" fill="#ffffff" font-size="12" font-weight="600">Sarah K. (SRE Lead) applied mitigation patch</text>
+      <text x="36" y="42" fill="#71717a" font-size="10.5">Pool timeout adjusted to 1500ms • Replica cluster-02 promoted to active</text>
+      <text x="860" y="28" fill="#71717a" font-size="10.5" font-family="monospace" text-anchor="end">2m ago</text>
+
+      <!-- Feed Item 2 -->
+      <rect x="0" y="58" width="880" height="48" rx="8" fill="#10121b" stroke="rgba(255,255,255,0.05)" stroke-width="1" />
+      <circle cx="22" cy="82" r="4" fill="#f59e0b" />
+      <text x="36" y="86" fill="#ffffff" font-size="12" font-weight="600">Public Status Page updated: Investigating API latency</text>
+      <text x="36" y="100" fill="#71717a" font-size="10.5">Automated update published to status.deployra.com • 2,840 subscribers notified</text>
+      <text x="860" y="86" fill="#71717a" font-size="10.5" font-family="monospace" text-anchor="end">4m ago</text>
+
+      <!-- Feed Item 3 -->
+      <rect x="0" y="116" width="880" height="48" rx="8" fill="#10121b" stroke="rgba(255,255,255,0.05)" stroke-width="1" />
+      <circle cx="22" cy="140" r="4" fill="#ef4444" />
+      <text x="36" y="144" fill="#ffffff" font-size="12" font-weight="600">Incident declared by Deployra Uptime Probe Engine</text>
+      <text x="36" y="158" fill="#71717a" font-size="10.5">Root cause: HTTP 503 Service Unavailable on POST /v1/transactions</text>
+      <text x="860" y="144" fill="#71717a" font-size="10.5" font-family="monospace" text-anchor="end">6m ago</text>
+    </g>
+  </g>
+</svg>
