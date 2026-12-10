@@ -16,6 +16,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { appendWorkspaceQuery, hasWorkspacePermission } from "../workspaceApi";
+import ConfirmModal from "../ConfirmModal";
 
 interface MaintenanceWindow {
   id: string;
@@ -95,6 +96,8 @@ function MaintenanceWindowsPageInner() {
     monitor_ids: [] as string[],
   });
   const [submitting, setSubmitting] = useState(false);
+  const [confirmDeleteWindowId, setConfirmDeleteWindowId] = useState<string | null>(null);
+  const [deletingWindow, setDeletingWindow] = useState(false);
 
   const timezones = Intl.supportedValuesOf("timeZone");
   const API = `${process.env.NEXT_PUBLIC_API_URL || ""}/api/uptime-cron`;
@@ -254,16 +257,25 @@ function MaintenanceWindowsPageInner() {
     }
   };
 
-  const deleteWindow = async (id: string) => {
-    if (!canAdmin || !confirm("Delete this maintenance window?")) return;
+  const deleteWindow = (id: string) => {
+    if (!canAdmin) return;
+    setConfirmDeleteWindowId(id);
+  };
+
+  const executeDeleteWindow = async () => {
+    if (!canAdmin || !confirmDeleteWindowId || deletingWindow) return;
+    setDeletingWindow(true);
     try {
-      await fetch(appendWorkspaceQuery(`${API}/maintenance/${id}`, workspaceId), {
+      await fetch(appendWorkspaceQuery(`${API}/maintenance/${confirmDeleteWindowId}`, workspaceId), {
         method: "DELETE",
         credentials: "include",
       });
+      setConfirmDeleteWindowId(null);
       await reloadAll();
     } catch (err) {
       console.error(err);
+    } finally {
+      setDeletingWindow(false);
     }
   };
 
@@ -877,6 +889,16 @@ function MaintenanceWindowsPageInner() {
           </div>
         )}
       </div>
+
+      <ConfirmModal
+        open={Boolean(confirmDeleteWindowId)}
+        title="Delete maintenance window?"
+        description="This permanently deletes the maintenance schedule. Future monitor alerts will no longer be suppressed during this window."
+        confirmLabel="Delete window"
+        loading={deletingWindow}
+        onCancel={() => setConfirmDeleteWindowId(null)}
+        onConfirm={executeDeleteWindow}
+      />
     </main>
   );
 }

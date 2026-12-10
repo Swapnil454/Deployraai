@@ -72,12 +72,12 @@ export default function Header() {
       {/* ── Top Announcement Banner (Scrolls away with page naturally) ─── */}
       <div className="home-theme-root w-full">
         <div className="w-full bg-[#011910] py-2 sm:py-2.5 px-4 text-center text-[13px] text-white/95 tracking-normal select-none relative z-40">
-          <span>Migrating production infrastructure? Get up to $10K in migration credits. </span>
+          <span>Monitor your software, APIs &amp; servers with instant alerts and live status pages — free to start. </span>
           <Link
-            href="/register"
-            className="underline hover:text-white transition-colors ml-1 font-normal underline-offset-2"
+            href={user ? "/dashboard/uptime-cron" : "/register"}
+            className="underline hover:text-white transition-colors ml-1 font-medium underline-offset-2"
           >
-            Apply now
+            Start monitoring &rarr;
           </Link>
         </div>
       </div>

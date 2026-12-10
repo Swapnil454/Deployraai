@@ -26,6 +26,7 @@ import {
 import { toast } from "sonner";
 import { appendWorkspaceQuery, hasWorkspacePermission } from "../workspaceApi";
 import IntegrationBrandIcon from "./IntegrationBrandIcon";
+import ConfirmModal from "../ConfirmModal";
 
 type CategoryId =
   | "all"
@@ -384,6 +385,12 @@ function IntegrationsPageInner() {
   const [modalError, setModalError] = useState<string | null>(null);
 
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmAction, setConfirmAction] = useState<
+    | { type: "integration"; item: IntegrationItem }
+    | { type: "api_key"; id: string; name: string }
+    | null
+  >(null);
+  const [confirmLoading, setConfirmLoading] = useState(false);
 
   // API key creation state
   const [keyModalType, setKeyModalType] = useState<"main" | "readonly" | "monitor" | null>(null);
@@ -568,21 +575,39 @@ function IntegrationsPageInner() {
     }
   };
 
-  const handleDeleteIntegration = async (item: IntegrationItem) => {
-    if (!canAdmin || !confirm(`Remove "${item.name}" integration?`)) return;
-    setBusyId(item.id);
+  const handleDeleteIntegration = (item: IntegrationItem) => {
+    if (!canAdmin) return;
+    setConfirmAction({ type: "integration", item });
+  };
+
+  const executeConfirmAction = async () => {
+    if (!confirmAction || !canAdmin) return;
+    setConfirmLoading(true);
     try {
-      const res = await fetch(
-        appendWorkspaceQuery(`${API}/integrations/${item.id}`, workspaceId),
-        { method: "DELETE", credentials: "include" }
-      );
-      if (!res.ok) throw new Error("Failed to delete integration");
-      setIntegrations((prev) => prev.filter((i) => i.id !== item.id));
-      toast.success(`Removed "${item.name}"`);
+      if (confirmAction.type === "integration") {
+        const item = confirmAction.item;
+        const res = await fetch(
+          appendWorkspaceQuery(`${API}/integrations/${item.id}`, workspaceId),
+          { method: "DELETE", credentials: "include" }
+        );
+        if (!res.ok) throw new Error("Failed to delete integration");
+        setIntegrations((prev) => prev.filter((i) => i.id !== item.id));
+        toast.success(`Removed "${item.name}"`);
+      } else {
+        const { id } = confirmAction;
+        const res = await fetch(appendWorkspaceQuery(`${API}/api-keys/${id}`, workspaceId), {
+          method: "DELETE",
+          credentials: "include",
+        });
+        if (!res.ok) throw new Error("Failed to revoke API key");
+        setApiKeys((prev) => prev.filter((k) => k.id !== id));
+        toast.success("API key revoked");
+      }
+      setConfirmAction(null);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Delete failed");
     } finally {
-      setBusyId(null);
+      setConfirmLoading(false);
     }
   };
 
@@ -615,22 +640,10 @@ function IntegrationsPageInner() {
     }
   };
 
-  const handleDeleteApiKey = async (keyId: string) => {
-    if (!canAdmin || !confirm("Revoke this API key immediately?")) return;
-    setBusyId(keyId);
-    try {
-      const res = await fetch(appendWorkspaceQuery(`${API}/api-keys/${keyId}`, workspaceId), {
-        method: "DELETE",
-        credentials: "include",
-      });
-      if (!res.ok) throw new Error("Failed to revoke API key");
-      setApiKeys((prev) => prev.filter((k) => k.id !== keyId));
-      toast.success("API key revoked");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not revoke API key");
-    } finally {
-      setBusyId(null);
-    }
+  const handleDeleteApiKey = (keyId: string) => {
+    if (!canAdmin) return;
+    const found = apiKeys.find((k) => k.id === keyId);
+    setConfirmAction({ type: "api_key", id: keyId, name: found?.name || "this API key" });
   };
 
   const providerMap = useMemo(() => new Map(PROVIDERS.map((p) => [p.id, p])), []);
@@ -1524,6 +1537,24 @@ function IntegrationsPageInner() {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        open={Boolean(confirmAction)}
+        title={
+          confirmAction?.type === "integration"
+            ? `Remove "${confirmAction.item.name}"?`
+            : `Revoke "${confirmAction?.name ?? "API key"}"?`
+        }
+        description={
+          confirmAction?.type === "integration"
+            ? "This channel will immediately stop receiving monitor downtime and recovery alerts."
+            : "Any scripts, CI pipelines, or MCP clients using this API key will lose access immediately."
+        }
+        confirmLabel={confirmAction?.type === "integration" ? "Remove integration" : "Revoke key"}
+        loading={confirmLoading}
+        onCancel={() => setConfirmAction(null)}
+        onConfirm={executeConfirmAction}
+      />
     </main>
   );
 }

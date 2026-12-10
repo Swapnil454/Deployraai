@@ -1099,12 +1099,10 @@ export async function externalDeleteMonitor(req, res) {
     if (!UUID_RE.test(String(req.params.monitorId || ""))) {
       return res.status(400).json({ error: "Invalid monitor ID." });
     }
-    const result = await uptimeDb.query(
-      `DELETE FROM uptime_monitors WHERE id = $1 AND user_id = $2`,
-      [req.params.monitorId, apiKey.user_id]
-    );
-    if (result.rowCount === 0) return res.status(404).json({ error: "Monitor not found." });
-    res.json({ success: true });
+    const { deleteMonitorsAndClearData } = await import("./service.js");
+    const deletedIds = await deleteMonitorsAndClearData(apiKey.user_id, [req.params.monitorId]);
+    if (deletedIds.length === 0) return res.status(404).json({ error: "Monitor not found." });
+    res.json({ success: true, deleted_count: deletedIds.length });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
