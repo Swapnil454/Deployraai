@@ -12,11 +12,12 @@ import {
   Loader2,
   Pause,
   Play,
-  RefreshCw,
   Trash2,
   TrendingDown,
   TrendingUp,
   XCircle,
+  Settings,
+  RefreshCw,
 } from "lucide-react";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -24,7 +25,7 @@ import {
 interface Monitor {
   id: string;
   url: string;
-  monitor_type: "http" | "keyword" | "ping" | "port" | "heartbeat" | "dns";
+  monitor_type: "http" | "keyword" | "ping" | "port" | "heartbeat" | "dns" | "api" | "udp";
   target_host: string | null;
   target_port: number | null;
   connect_timeout: number | null;
@@ -47,6 +48,8 @@ interface Monitor {
   dns_match_mode: string | null;
   dns_resolver_mode: string | null;
   dns_custom_resolver_ip: string | null;
+  udp_probe_type?: string | null;
+  under_maintenance?: boolean;
 }
 
 interface Check {
@@ -56,6 +59,7 @@ interface Check {
   status_code: number | null;
   response_time_ms: number;
   error_message: string | null;
+  suppressed_by_window_id?: string | null;
 }
 
 interface Pagination { total: number; page: number; per_page: number; total_pages: number; }
@@ -83,7 +87,7 @@ interface DashboardData {
   mtbf_hours: number | null;
 }
 
-type ChartWindow = "1h" | "6h" | "24h" | "7d" | "30d";
+type ChartWindow = "1h" | "3h" | "6h" | "12h";
 type CheckFilter = "all" | "up" | "down";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -200,10 +204,10 @@ function DeleteModal({ url, onConfirm, onCancel, loading }: {
 
 function UptimeBar({ checks }: { checks: Check[] }) {
   const now = Date.now();
-  const cutoff = now - 24 * 3600 * 1000;
+  const cutoff = now - 12 * 3600 * 1000;
   const recent = checks.filter((c) => new Date(c.checked_at).getTime() >= cutoff);
-  const BUCKETS = 48;
-  const bucketMs = (24 * 3600 * 1000) / BUCKETS;
+  const BUCKETS = 24;
+  const bucketMs = (12 * 3600 * 1000) / BUCKETS;
   const buckets = Array.from({ length: BUCKETS }, (_, i) => {
     const start = cutoff + i * bucketMs;
     const end = start + bucketMs;
@@ -229,10 +233,9 @@ function UptimeBar({ checks }: { checks: Check[] }) {
 function ResponseTimeChart({ checks, windowH }: { checks: Check[]; windowH: ChartWindow }) {
   const windowMs: Record<ChartWindow, number> = {
     "1h":  1 * 3600_000,
+    "3h":  3 * 3600_000,
     "6h":  6 * 3600_000,
-    "24h": 24 * 3600_000,
-    "7d":  7 * 86400_000,
-    "30d": 30 * 86400_000,
+    "12h": 12 * 3600_000,
   };
   const cutoff = Date.now() - windowMs[windowH];
   const pts = [...checks].filter((c) => new Date(c.checked_at).getTime() >= cutoff).reverse();
@@ -293,7 +296,7 @@ function ResponseTimeChart({ checks, windowH }: { checks: Check[]; windowH: Char
         <polygon points={areaPts} fill="url(#chartGrad)" />
 
         {/* Down incident vertical lines */}
-        {pts.map((c, i) => !c.success ? (
+        {pts.map((c, i) => (!c.success && !c.suppressed_by_window_id) ? (
           <line key={`vl${i}`} x1={tx(times[i])} y1={PADY} x2={tx(times[i])} y2={H - PADY}
             stroke="#ef4444" strokeWidth="2" strokeOpacity="0.45" />
         ) : null)}
@@ -302,16 +305,24 @@ function ResponseTimeChart({ checks, windowH }: { checks: Check[]; windowH: Char
         <polyline points={linePts} fill="none" stroke="#818cf8" strokeWidth="2.5"
           strokeLinejoin="round" strokeLinecap="round" filter="url(#glow)" />
 
-        {/* Dots — green for success, red for failure */}
-        {pts.map((c, i) => (
-          <circle key={`dot${i}`}
-            cx={tx(times[i])} cy={ty(rtms[i])}
-            r={pts.length < 50 ? 4 : 3}
-            fill={c.success ? "#22c55e" : "#ef4444"}
-            stroke={c.success ? "#16a34a" : "#dc2626"}
-            strokeWidth="1.5"
-          />
-        ))}
+        {/* Dots — green for success, red for failure, gray for maintenance */}
+        {pts.map((c, i) => {
+          let fill = c.success ? "#22c55e" : "#ef4444";
+          let stroke = c.success ? "#16a34a" : "#dc2626";
+          if (c.suppressed_by_window_id) {
+            fill = "#6b7280";
+            stroke = "#4b5563";
+          }
+          return (
+            <circle key={`dot${i}`}
+              cx={tx(times[i])} cy={ty(rtms[i])}
+              r={pts.length < 50 ? 4 : 3}
+              fill={fill}
+              stroke={stroke}
+              strokeWidth="1.5"
+            />
+          );
+        })}
       </svg>
 
       {/* Stats row */}
@@ -564,12 +575,21 @@ export default function MonitorDetailPage() {
   const displayUrl = monitor.monitor_type === "ping" || monitor.monitor_type === "port" ? (monitor.target_host ?? "") : (monitor.monitor_type === "dns" ? (monitor.dns_hostname ?? "") : monitor.url);
   const host = (() => { try { return new URL(displayUrl).hostname; } catch { return displayUrl; } })();
 
-  const statusConfig = {
+  let statusConfig = {
     up:      { label: "Up",      dot: "bg-emerald-500",              badge: "bg-emerald-500/15 text-emerald-400 border-emerald-500/20", icon: <TrendingUp  className="h-5 w-5 text-emerald-400" /> },
     down:    { label: "Down",    dot: "bg-red-500 animate-pulse",    badge: "bg-red-500/15 text-red-400 border-red-500/20",             icon: <TrendingDown className="h-5 w-5 text-red-400" /> },
     paused:  { label: "Paused",  dot: "bg-zinc-500",                 badge: "bg-zinc-700/30 text-zinc-400 border-zinc-600/30",          icon: <Pause       className="h-5 w-5 text-zinc-400" /> },
     pending: { label: "Pending", dot: "bg-yellow-500 animate-pulse", badge: "bg-yellow-500/15 text-yellow-400 border-yellow-500/20",    icon: <Loader2     className="h-5 w-5 animate-spin text-yellow-400" /> },
   }[monitor.status];
+
+  if (monitor.under_maintenance) {
+    statusConfig = {
+      label: "Maintenance",
+      dot: "bg-zinc-500 animate-pulse",
+      badge: "bg-zinc-500/15 text-zinc-300 border-zinc-500/20",
+      icon: <Settings className="h-5 w-5 text-zinc-400" />
+    };
+  }
 
   const s24  = summary["24h"];
   const s7d  = summary["7d"];
@@ -578,10 +598,9 @@ export default function MonitorDetailPage() {
   const checkWindowOptions: { label: string; value: ChartWindow | "all" }[] = [
     { label: "All time", value: "all" },
     { label: "1h",       value: "1h" },
+    { label: "3h",       value: "3h" },
     { label: "6h",       value: "6h" },
-    { label: "24h",      value: "24h" },
-    { label: "7d",       value: "7d" },
-    { label: "30d",      value: "30d" },
+    { label: "12h",      value: "12h" },
   ];
 
   return (
@@ -618,6 +637,10 @@ export default function MonitorDetailPage() {
                             ? `DNS / ${monitor.dns_record_type}`
                             : monitor.monitor_type === "keyword" 
                             ? `${monitor.http_method} / KEYWORD` 
+                            : monitor.monitor_type === "api"
+                            ? `${monitor.http_method} / API`
+                            : monitor.monitor_type === "udp"
+                            ? `UDP / ${monitor.udp_probe_type?.toUpperCase() || 'RAW'}`
                             : `${monitor.http_method} / HTTP`}
                   </span>
                   {monitor.group_name && (
@@ -729,9 +752,9 @@ export default function MonitorDetailPage() {
               <p className="mt-1 text-xs text-zinc-500">Mean time between failures</p>
             </StatCard>
 
-            {/* ③ Last 24 hours — wider (col-span-2) */}
+            {/* ③ Last 12 hours (Raw Checks) — wider (col-span-2) */}
             <div className="col-span-2 flex flex-col rounded-xl border border-zinc-800 bg-zinc-950 p-5">
-              <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Last 24 hours</span>
+              <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Last 12 hours</span>
               <div className="mt-3 flex items-baseline gap-3">
                 <p className={`text-3xl font-bold tabular-nums ${uptimePctColor(s24.uptime_pct)}`}>
                   {s24.uptime_pct !== null ? `${Number(s24.uptime_pct).toFixed(2)}%` : "—"}
@@ -742,7 +765,7 @@ export default function MonitorDetailPage() {
                 <UptimeBar checks={chartChecks} />
               </div>
               <div className="mt-2 flex justify-between text-[10px] text-zinc-700">
-                <span>24h ago</span><span>Now</span>
+                <span>12h ago</span><span>Now</span>
               </div>
             </div>
 
@@ -774,7 +797,7 @@ export default function MonitorDetailPage() {
               </div>
               {/* Window selector */}
               <div className="flex overflow-hidden rounded-lg border border-zinc-700">
-                {(["1h", "6h", "24h", "7d", "30d"] as ChartWindow[]).map((w) => (
+                {(["1h", "3h", "6h", "12h"] as ChartWindow[]).map((w) => (
                   <button key={w} onClick={() => setChartWindow(w)}
                     className={`px-3 py-1.5 text-xs font-semibold transition
                       ${chartWindow === w ? "bg-indigo-600 text-white" : "text-zinc-400 hover:bg-zinc-800 hover:text-white"}`}>
@@ -899,13 +922,16 @@ export default function MonitorDetailPage() {
             ) : (
               <div className="divide-y divide-zinc-800/40">
                 {checks.map((c, i) => {
-                  const rowState = !c.success ? "down" : c.is_slow ? "slow" : "up";
+                  let rowState = !c.success ? "down" : c.is_slow ? "slow" : "up";
+                  if (c.suppressed_by_window_id) rowState = "maintenance";
+
                   return (
                     <div key={i}
                       className={`grid grid-cols-[1fr_auto_auto_auto_2fr] items-center gap-4 px-6 py-3 transition-colors
                         ${
                           rowState === "down" ? "hover:bg-red-500/5"
                           : rowState === "slow" ? "hover:bg-amber-500/5"
+                          : rowState === "maintenance" ? "hover:bg-zinc-500/5"
                           : "hover:bg-emerald-500/5"
                         }`}>
                       {/* Time + dot */}
@@ -913,6 +939,7 @@ export default function MonitorDetailPage() {
                         <span className={`h-2 w-2 shrink-0 rounded-full ${
                           rowState === "down" ? "bg-red-500"
                           : rowState === "slow" ? "bg-amber-400"
+                          : rowState === "maintenance" ? "bg-zinc-500"
                           : "bg-emerald-500"
                         }`} />
                         {formatDateTime(c.checked_at)}
@@ -921,9 +948,10 @@ export default function MonitorDetailPage() {
                       <span className={`inline-block rounded-md px-2 py-0.5 text-center text-xs font-bold ${
                         rowState === "down" ? "bg-red-500/15 text-red-300"
                         : rowState === "slow" ? "bg-amber-500/15 text-amber-300"
+                        : rowState === "maintenance" ? "bg-zinc-500/20 text-zinc-400"
                         : "bg-emerald-500/15 text-emerald-300"
                       }`}>
-                        {rowState === "down" ? "DOWN" : rowState === "slow" ? "SLOW" : "UP"}
+                        {rowState === "down" ? "DOWN" : rowState === "slow" ? "SLOW" : rowState === "maintenance" ? "MAINTENANCE" : "UP"}
                       </span>
                       {/* HTTP code */}
                       <span className={`text-right text-xs font-mono font-semibold ${
