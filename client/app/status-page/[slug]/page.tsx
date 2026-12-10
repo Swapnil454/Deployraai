@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useParams } from "next/navigation";
-import { Loader2, Check, AlertTriangle, XCircle, Globe, Calendar, ChevronDown, Link as LinkIcon, ExternalLink, TrendingUp, Clock, ShieldAlert, Activity } from "lucide-react";
+import { Loader2, Check, AlertTriangle, XCircle, Globe, Calendar, ChevronDown, TrendingUp, Clock, ShieldAlert } from "lucide-react";
 
 interface StatusPage {
   id: string;
@@ -14,13 +14,23 @@ interface StatusPage {
 
 interface StatusMonitor {
   id: string;
-  target: string;
-  monitor_type: string;
+  display_name?: string | null;
+  description?: string | null;
+  target?: string;
   status: string;
   history?: { date: string; uptime_percentage: string }[];
   uptime_overall?: string;
   last_checked_at?: string;
   interval_seconds?: number;
+}
+
+function getFallbackTitle(target?: string): string {
+  if (!target) return "Service";
+  try {
+    return new URL(target).hostname || target;
+  } catch {
+    return target.replace(/^https?:\/\//i, "").split("/")[0] || target;
+  }
 }
 
 interface GlobalMetrics {
@@ -105,10 +115,10 @@ export default function PublicStatusPage() {
 
   if (error || !pageData) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-[#F4F7F9] text-center text-slate-300 p-6">
+      <div className="flex min-h-screen flex-col items-center justify-center bg-[#F4F7F9] text-center text-slate-600 p-6">
         <AlertTriangle className="w-12 h-12 text-slate-400 mb-4" />
-        <h1 className="text-2xl font-bold text-white mb-2">Status Page Not Found</h1>
-        <p className="text-slate-400">The status page you are looking for does not exist or is private.</p>
+        <h1 className="text-2xl font-bold text-slate-900 mb-2">Status Page Not Found</h1>
+        <p className="text-slate-500">The status page you are looking for does not exist or is private.</p>
       </div>
     );
   }
@@ -328,22 +338,26 @@ export default function PublicStatusPage() {
               return (
                 <div key={m.id} className="bg-white/95 backdrop-blur-sm rounded-[20px] shadow-lg border border-slate-200/80 p-5 sm:p-6 transition hover:shadow-xl">
                   {/* Monitor Header */}
-                  <div className="flex flex-col sm:flex-row justify-between items-start gap-4 mb-4">
-                    <div className="flex items-center gap-4">
-                      <div className="h-[40px] w-[40px] bg-slate-50 border border-slate-100 rounded-xl flex items-center justify-center shrink-0">
-                        <LinkIcon className="w-4 h-4 text-slate-400" strokeWidth={2.5} />
-                      </div>
-                      <div className="flex flex-col">
-                        <div className="flex items-center gap-2">
-                          <h4 className="text-[19px] font-extrabold text-slate-900 truncate max-w-[200px] sm:max-w-md">{m.target}</h4>
-                          <ExternalLink className="w-[18px] h-[18px] text-slate-400" />
-                        </div>
-                        <div className="flex items-center gap-2 mt-1">
-                          <span className="bg-slate-100 text-slate-500 text-[11px] font-bold px-2 py-0.5 rounded uppercase tracking-wider">{m.monitor_type}</span>
-                          <span className="text-slate-300">•</span>
-                          <span className="text-[12px] font-bold text-slate-400 tracking-wide">Production</span>
-                        </div>
-                      </div>
+                  <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <h4 className="text-[18px] font-bold text-slate-900 truncate max-w-[260px] sm:max-w-lg">
+                        {m.display_name || getFallbackTitle(m.target)}
+                      </h4>
+                      {m.description && (
+                        <button
+                          type="button"
+                          aria-label={`Description for ${m.display_name || getFallbackTitle(m.target)}`}
+                          className="relative inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border border-slate-300 bg-white text-[11px] font-semibold text-slate-400 transition-colors hover:border-slate-500 hover:text-slate-700 focus:border-slate-500 focus:text-slate-700 focus:outline-none group/tip cursor-help"
+                        >
+                          ?
+                          <span
+                            role="tooltip"
+                            className="pointer-events-none absolute bottom-full left-1/2 z-30 mb-2.5 hidden w-max max-w-[260px] -translate-x-1/2 rounded-md bg-[#202124] px-3 py-1.5 text-center text-[12px] font-medium leading-snug text-white shadow-xl whitespace-normal group-hover/tip:block group-focus/tip:block before:absolute before:top-full before:left-1/2 before:-translate-x-1/2 before:border-[5px] before:border-transparent before:border-t-[#202124]"
+                          >
+                            {m.description}
+                          </span>
+                        </button>
+                      )}
                     </div>
                     
                     <div className="flex items-center gap-6 self-start sm:self-auto w-full sm:w-auto justify-between sm:justify-end">

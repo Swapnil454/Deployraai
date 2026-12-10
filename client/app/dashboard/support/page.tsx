@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Plus, Search, ChevronDown, MessageSquare, Loader2, Clock, AlertCircle, ChevronsUpDown, SlidersHorizontal, Check } from "lucide-react";
+import { Plus, Search, ChevronDown, MessageSquare, Loader2, SlidersHorizontal, Check, HelpCircle, BookOpen, Activity, ArrowUpRight } from "lucide-react";
 
 interface SupportCase {
   _id: string;
@@ -24,16 +24,16 @@ export function CustomSelect({ value, onChange, options }: { value: string, onCh
     <div className="relative">
       <div 
         onClick={() => setIsOpen(!isOpen)}
-        className={`w-full bg-[#000] border ${isOpen ? 'border-white/20 ring-1 ring-white/10' : 'border-white/10'} rounded-md p-3 text-[13px] text-zinc-300 flex items-center justify-between cursor-pointer hover:border-white/20 transition-all shadow-sm`}
+        className={`w-full bg-[#14161c] border ${isOpen ? 'border-zinc-500' : 'border-[#272a34]'} rounded-lg p-3 text-[13px] text-zinc-200 flex items-center justify-between cursor-pointer hover:border-[#353946] transition-colors`}
       >
         <span>{selected.label}</span>
-        <ChevronDown className={`w-4 h-4 text-zinc-500 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
+        <ChevronDown className={`w-4 h-4 text-zinc-400 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
       </div>
       
       {isOpen && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setIsOpen(false)} />
-          <div className="absolute top-full left-0 mt-2 w-full bg-[#050505] border border-white/10 rounded-md shadow-2xl z-50 overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-100">
+          <div className="absolute top-full left-0 mt-2 w-full bg-[#14161c] border border-[#272a34] rounded-lg shadow-2xl z-50 overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-100">
             {options.map((opt, index) => (
               <div 
                 key={opt.value}
@@ -63,16 +63,16 @@ export function TableFilterDropdown({ value, onChange, options, placeholder }: a
     <div className="relative">
       <div 
         onClick={() => setIsOpen(!isOpen)}
-        className={`flex items-center gap-2 bg-transparent border ${isOpen ? 'border-white/20 ring-1 ring-white/10 text-white' : 'border-white/10 text-zinc-300'} px-3.5 py-1.5 rounded-full text-[13px] font-medium hover:text-white hover:bg-white/5 transition-all shadow-sm cursor-pointer select-none`}
+        className={`flex items-center gap-2 bg-[#14161c] border ${isOpen ? 'border-zinc-500 text-white' : 'border-[#272a34] text-zinc-200'} px-3.5 py-1.5 rounded-lg text-[13px] font-medium hover:text-white hover:bg-[#1a1d25] hover:border-[#353946] transition-colors cursor-pointer select-none`}
       >
         <span>{selected.label}</span>
-        <ChevronDown className={`w-4 h-4 text-zinc-500 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
+        <ChevronDown className={`w-4 h-4 text-zinc-400 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
       </div>
       
       {isOpen && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setIsOpen(false)} />
-          <div className="absolute top-full left-0 mt-2 w-48 bg-[#0a0a0a] border border-white/10 rounded-md shadow-2xl z-50 overflow-hidden py-1 animate-in fade-in zoom-in-95 duration-100 flex flex-col">
+          <div className="absolute top-full left-0 mt-2 w-48 bg-[#14161c] border border-[#272a34] rounded-lg shadow-2xl z-50 overflow-hidden py-1 animate-in fade-in zoom-in-95 duration-100 flex flex-col">
             {options.map((opt:any, index:number) => (
               <div 
                 key={opt.value}
@@ -104,7 +104,7 @@ export function SortDropdown({ value, onChange }: any) {
     <div className="relative">
       <button 
         onClick={() => setIsOpen(!isOpen)}
-        className={`flex items-center justify-center w-10 h-10 bg-transparent border ${isOpen ? 'border-white/20 bg-white/5 text-white' : 'border-white/10 text-zinc-400'} rounded-[6px] hover:bg-white/5 transition-colors shrink-0 shadow-sm`}
+        className={`flex items-center justify-center w-10 h-10 bg-[#14161c] border ${isOpen ? 'border-zinc-500 bg-[#1c1f28] text-white' : 'border-[#272a34] text-zinc-300'} rounded-lg hover:bg-[#1a1d25] hover:text-white transition-colors shrink-0`}
       >
         <SlidersHorizontal className="w-[18px] h-[18px]" />
       </button>
@@ -112,7 +112,7 @@ export function SortDropdown({ value, onChange }: any) {
       {isOpen && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setIsOpen(false)} />
-          <div className="absolute top-full right-0 mt-2 w-48 bg-[#0a0a0a] border border-white/10 rounded-md shadow-2xl z-50 overflow-hidden py-1 animate-in fade-in zoom-in-95 duration-100 flex flex-col">
+          <div className="absolute top-full right-0 mt-2 w-48 bg-[#14161c] border border-[#272a34] rounded-lg shadow-2xl z-50 overflow-hidden py-1 animate-in fade-in zoom-in-95 duration-100 flex flex-col">
             {options.map((opt:any, index:number) => (
               <div 
                 key={opt.value}
@@ -267,9 +267,9 @@ export default function SupportCasesPage() {
   };
 
   return (
-    <div className="flex flex-col h-full w-full bg-[#000000] text-zinc-200">
+    <div className="flex flex-col w-full flex-auto shrink-0 bg-[#09090b] text-zinc-200">
       {/* Toolbar */}
-      <div className="px-8 py-6 flex flex-col gap-4 max-w-7xl mx-auto w-full">
+      <div className="px-8 py-7 flex flex-col gap-4 max-w-7xl mx-auto w-full">
         <div className="flex items-center gap-3">
           {/* Search Bar */}
           <div className="relative flex-1">
@@ -279,7 +279,7 @@ export default function SupportCasesPage() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search cases..."
-              className="w-full bg-[#050505] border border-white/10 rounded-[6px] py-2.5 pl-10 pr-4 text-[14px] text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-white/20 transition-all shadow-sm"
+              className="w-full h-10 bg-[#14161c] border border-[#272a34] rounded-lg pl-10 pr-4 text-[13.5px] text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-zinc-500 transition-colors"
             />
           </div>
           
@@ -290,24 +290,24 @@ export default function SupportCasesPage() {
           <button
             onClick={createAiCase}
             disabled={isCreating}
-            className="flex items-center gap-2 bg-transparent border border-white/10 text-zinc-300 hover:text-white hover:bg-white/5 px-3 py-2 rounded-[6px] text-[14px] font-medium transition-colors shrink-0 shadow-sm disabled:opacity-50"
+            className="flex items-center gap-2 h-10 bg-[#161820] border border-[#272a34] text-zinc-100 hover:bg-[#1e212b] hover:border-[#353946] px-3.5 rounded-lg text-[13.5px] font-medium transition-colors shrink-0 disabled:opacity-50"
           >
-            {isCreating ? <Loader2 className="w-[18px] h-[18px] animate-spin" /> : <MessageSquare className="w-[18px] h-[18px]" />}
+            {isCreating ? <Loader2 className="w-4 h-4 animate-spin" /> : <MessageSquare className="w-4 h-4 text-zinc-300" />}
             Help
           </button>
 
           {/* New Case Button */}
           <button
             onClick={() => setIsModalOpen(true)}
-            className="flex items-center gap-2 bg-black border border-white/10 text-zinc-100 hover:bg-zinc-900 hover:border-white/20 px-3 py-2 rounded-[6px] text-[14px] font-medium transition-colors shrink-0 shadow-sm"
+            className="flex items-center gap-2 h-10 bg-white text-black hover:bg-zinc-200 px-4 rounded-lg text-[13.5px] font-semibold transition-colors shrink-0"
           >
-            <Plus className="w-[18px] h-[18px]" />
+            <Plus className="w-4 h-4" />
             New Case
           </button>
         </div>
 
         {/* Filters */}
-        <div className="flex items-center gap-3 mt-1">
+        <div className="flex items-center gap-2.5 mt-0.5">
           <TableFilterDropdown 
             options={[
               { value: "", label: "All Statuses" },
@@ -339,28 +339,38 @@ export default function SupportCasesPage() {
             <Loader2 className="w-8 h-8 text-zinc-500 animate-spin" />
           </div>
         ) : cases.length === 0 ? (
-          <div className="mt-4 border border-white/10 bg-transparent rounded-xl flex flex-col items-center justify-center py-40 px-4">
-            <div className="w-10 h-10 border border-white/10 rounded-xl flex items-center justify-center mb-5">
-              <MessageSquare className="w-4 h-4 text-zinc-400" />
+          <div className="mt-3 border border-[#1f2026] bg-[#0c0d11] rounded-xl flex flex-col items-center justify-center py-24 px-4">
+            <div className="w-11 h-11 bg-[#181a22] border border-[#272a34] rounded-xl flex items-center justify-center mb-5">
+              <MessageSquare className="w-4.5 h-4.5 text-zinc-300" />
             </div>
-            <h2 className="text-[15px] font-semibold text-white mb-1.5 tracking-tight">No Cases</h2>
-            <p className="text-[14px] text-zinc-500 mb-6 text-center">
-              Create a new case to get assistance.
+            <h2 className="text-[15.5px] font-semibold text-white mb-1.5 tracking-tight">No Cases</h2>
+            <p className="text-[13.5px] text-zinc-400 mb-6 text-center max-w-sm">
+              Start an instant AI help session or create a new support case to get assistance.
             </p>
-            <button
-              onClick={() => setIsModalOpen(true)}
-              className="flex items-center gap-2 bg-transparent border border-white/10 hover:border-white/20 hover:bg-[#141414] text-white px-3 py-1.5 rounded-md text-[13px] font-medium transition-colors"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              New Case
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              <button
+                onClick={createAiCase}
+                disabled={isCreating}
+                className="flex items-center gap-2 h-9 bg-[#1c1f28] border border-[#2c303d] hover:bg-[#252935] text-white px-4 rounded-lg text-[13px] font-medium transition-colors disabled:opacity-50"
+              >
+                {isCreating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <HelpCircle className="w-3.5 h-3.5 text-zinc-300" />}
+                Help
+              </button>
+              <button
+                onClick={() => setIsModalOpen(true)}
+                className="flex items-center gap-2 h-9 bg-white text-black hover:bg-zinc-200 px-4 rounded-lg text-[13px] font-semibold transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                New Case
+              </button>
+            </div>
           </div>
         ) : (
-          <div className="mt-4 flex flex-col gap-2">
-            {cases.map((c, index) => (
+          <div className="mt-3 flex flex-col gap-2">
+            {cases.map((c) => (
               <div 
                 key={c._id} 
-                className="flex items-center justify-between p-[20px] bg-[#000000] border border-white/10 rounded-xl hover:bg-[#141414] transition-colors cursor-pointer shadow-sm"
+                className="flex items-center justify-between p-[20px] bg-[#111319] border border-[#232630] rounded-xl hover:bg-[#171922] hover:border-[#323644] transition-colors cursor-pointer"
                 onClick={() => router.push(`/dashboard/support/${c._id}`)}
               >
                 <div className="flex flex-col gap-1">
@@ -368,9 +378,9 @@ export default function SupportCasesPage() {
                     <span className="text-[14px] font-semibold text-white">
                       {highlightMatch(c.title, debouncedQuery)}
                     </span>
-                    <span className="text-[14px] text-zinc-500 font-mono tracking-tight">#{c._id}</span>
+                    <span className="text-[13px] text-zinc-500 font-mono tracking-tight">#{c._id}</span>
                   </div>
-                  <div className="text-[14px] text-zinc-400">
+                  <div className="text-[13.5px] text-zinc-400">
                     Opened by swapnil822 {getTimeAgo(c.createdAt)} - Last updated {getTimeAgo(c.updatedAt)}
                   </div>
                 </div>
@@ -383,14 +393,13 @@ export default function SupportCasesPage() {
                     className="w-[22px] h-[22px] rounded-full shrink-0"
                   />
                   {/* Severity Pill */}
-                  <span className="px-2.5 py-1 bg-[#1a1a1a] border border-white/10 rounded-full text-[12px] text-zinc-300 font-medium tracking-wide">
+                  <span className="px-2.5 py-1 bg-[#1e212b] border border-[#2c303d] rounded-md text-[12px] text-zinc-200 font-medium tracking-wide">
                     Severity {c.severity === 'high' ? '1' : c.severity === 'medium' ? '2' : '3'}
                   </span>
                   {/* Status Pill */}
-                  <span className={`px-2.5 py-1 border rounded-full text-[12px] font-medium tracking-wide ${
-                    c.status === 'open' ? 'bg-[#0070F3] border-[#0070F3] text-white' :
-                    c.status === 'closed' ? 'bg-transparent border-white/10 text-zinc-400' :
-                    'bg-transparent border-white/10 text-zinc-400'
+                  <span className={`px-2.5 py-1 rounded-md text-[12px] font-semibold tracking-wide ${
+                    c.status === 'open' ? 'bg-blue-600 text-white' :
+                    'bg-[#1c1f28] border border-[#2c303d] text-zinc-300'
                   }`}>
                     {c.status.charAt(0).toUpperCase() + c.status.slice(1)}
                   </span>
@@ -399,36 +408,89 @@ export default function SupportCasesPage() {
             ))}
           </div>
         )}
+
+        {/* Quick Help Resources */}
+        <div className="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <button
+            type="button"
+            onClick={createAiCase}
+            disabled={isCreating}
+            className="group flex items-start justify-between gap-3 rounded-xl border border-[#232630] bg-[#111319] p-4 text-left transition-colors hover:border-[#323644] hover:bg-[#171922] disabled:opacity-50"
+          >
+            <div className="flex items-start gap-3">
+              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#2c303d] bg-[#1b1e27] text-zinc-200 group-hover:text-white">
+                <HelpCircle className="h-4 w-4" />
+              </span>
+              <div>
+                <div className="text-[13.5px] font-semibold text-white">AI Instant Help</div>
+                <p className="mt-0.5 text-[12.5px] text-zinc-400">Troubleshoot deployments and logs with AI support.</p>
+              </div>
+            </div>
+            <ArrowUpRight className="h-4 w-4 shrink-0 text-zinc-500 group-hover:text-white" />
+          </button>
+
+          <Link
+            href="/docs/integrations"
+            className="group flex items-start justify-between gap-3 rounded-xl border border-[#232630] bg-[#111319] p-4 text-left transition-colors hover:border-[#323644] hover:bg-[#171922]"
+          >
+            <div className="flex items-start gap-3">
+              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#2c303d] bg-[#1b1e27] text-zinc-200 group-hover:text-white">
+                <BookOpen className="h-4 w-4" />
+              </span>
+              <div>
+                <div className="text-[13.5px] font-semibold text-white">Documentation</div>
+                <p className="mt-0.5 text-[12.5px] text-zinc-400">Setup guides for GitHub, Vercel, Render, and tokens.</p>
+              </div>
+            </div>
+            <ArrowUpRight className="h-4 w-4 shrink-0 text-zinc-500 group-hover:text-white" />
+          </Link>
+
+          <Link
+            href="/dashboard/uptime-cron/status-pages"
+            className="group flex items-start justify-between gap-3 rounded-xl border border-[#232630] bg-[#111319] p-4 text-left transition-colors hover:border-[#323644] hover:bg-[#171922]"
+          >
+            <div className="flex items-start gap-3">
+              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#2c303d] bg-[#1b1e27] text-zinc-200 group-hover:text-white">
+                <Activity className="h-4 w-4" />
+              </span>
+              <div>
+                <div className="text-[13.5px] font-semibold text-white">System Status</div>
+                <p className="mt-0.5 text-[12.5px] text-zinc-400">Check live service health and uptime status pages.</p>
+              </div>
+            </div>
+            <ArrowUpRight className="h-4 w-4 shrink-0 text-zinc-500 group-hover:text-white" />
+          </Link>
+        </div>
       </div>
 
       {/* New Case Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm p-4 overflow-hidden">
-          <div className="bg-[#0a0a0a] border border-white/10 rounded-2xl w-full max-w-[640px] h-full shadow-2xl relative flex flex-col overflow-hidden animate-in slide-in-from-right duration-300">
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/70 p-4 overflow-hidden">
+          <div className="bg-[#0e1015] border border-[#232630] rounded-2xl w-full max-w-[640px] h-full shadow-2xl relative flex flex-col overflow-hidden animate-in slide-in-from-right duration-300">
             {/* Header */}
-            <div className="flex items-center justify-between px-8 pt-8 pb-4 shrink-0">
-              <h2 className="text-[24px] font-bold text-white tracking-tight">Support Case</h2>
+            <div className="flex items-center justify-between px-8 pt-8 pb-4 shrink-0 border-b border-[#1f2026]">
+              <h2 className="text-[22px] font-semibold text-white tracking-tight">Support Case</h2>
               <button 
                 onClick={() => setIsModalOpen(false)}
-                className="text-zinc-400 hover:text-white transition-colors w-8 h-8 flex items-center justify-center rounded-[8px] border border-white/10 hover:bg-white/5 shadow-sm"
+                className="text-zinc-300 hover:text-white transition-colors w-8 h-8 flex items-center justify-center rounded-lg bg-[#161820] border border-[#272a34] hover:bg-[#1e212b]"
               >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
               </button>
             </div>
             
             {/* Body */}
-            <div className="px-8 pb-8 space-y-4 overflow-y-auto flex-1 custom-scrollbar">
+            <div className="px-8 py-6 space-y-4 overflow-y-auto flex-1 custom-scrollbar">
               <div className="space-y-4">
                 <p className="text-[14px] text-zinc-400">
                   The more detail you can provide, the better we can help you.
                 </p>
-                {/* Vercel-like Project badges */}
+                {/* Project badges */}
                 <div className="flex items-center gap-2">
-                  <div className="flex items-center gap-2 px-3 py-1.5 rounded-full border border-white/10 bg-transparent w-fit">
+                  <div className="flex items-center gap-2 px-3 py-1.5 rounded-full border border-[#272a34] bg-[#14161c] w-fit">
                     <img src="https://github.com/swapnil822.png" className="w-4 h-4 rounded-full" alt="avatar" />
-                    <span className="text-[13px] text-zinc-200 font-medium">swapnil822's projects</span>
+                    <span className="text-[13px] text-zinc-200 font-medium">swapnil822&apos;s projects</span>
                   </div>
-                  <div className="px-3 py-1.5 rounded-full border border-white/10 bg-[#111] text-[13px] text-zinc-300 font-medium w-fit">
+                  <div className="px-3 py-1.5 rounded-full border border-[#272a34] bg-[#1a1d26] text-[13px] text-zinc-200 font-medium w-fit">
                     Hobby
                   </div>
                 </div>
@@ -436,7 +498,7 @@ export default function SupportCasesPage() {
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-[13px] font-medium text-zinc-400">Problem Area</label>
+                  <label className="text-[13px] font-medium text-zinc-300">Problem Area</label>
                   <CustomSelect 
                     value={formData.issueType}
                     onChange={(val) => setFormData({...formData, issueType: val})}
@@ -449,7 +511,7 @@ export default function SupportCasesPage() {
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-[13px] font-medium text-zinc-400">Severity Level</label>
+                  <label className="text-[13px] font-medium text-zinc-300">Severity Level</label>
                   <CustomSelect 
                     value={formData.severity}
                     onChange={(val) => setFormData({...formData, severity: val})}
@@ -463,33 +525,33 @@ export default function SupportCasesPage() {
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <label className="text-[13px] font-medium text-zinc-400">Subject</label>
+                <label className="text-[13px] font-medium text-zinc-300">Subject</label>
                 <div>
                   <input 
                     type="text" 
                     value={formData.title}
                     onChange={(e) => setFormData({...formData, title: e.target.value})}
                     maxLength={100}
-                    className={`w-full bg-[#000] border ${formData.title.length >= 100 ? 'border-red-500/50 focus:border-red-500 focus:ring-red-500/20' : 'border-white/10 focus:border-white/20 focus:ring-white/20'} rounded-md p-3 text-[14px] text-zinc-100 placeholder-zinc-600 focus:outline-none focus:ring-1 shadow-sm`}
+                    className={`w-full bg-[#14161c] border ${formData.title.length >= 100 ? 'border-red-500/70 focus:border-red-500' : 'border-[#272a34] focus:border-zinc-500'} rounded-lg p-3 text-[14px] text-zinc-100 placeholder-zinc-500 focus:outline-none transition-colors`}
                     placeholder="Summarize your issue..."
                   />
-                  <div className={`text-[11px] text-right mt-1 ${formData.title.length >= 100 ? 'text-red-500 font-medium' : 'text-zinc-600'}`}>
+                  <div className={`text-[11px] text-right mt-1 ${formData.title.length >= 100 ? 'text-red-500 font-medium' : 'text-zinc-500'}`}>
                     {formData.title.length} / 100
                   </div>
                 </div>
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <label className="text-[13px] font-medium text-zinc-400">Description</label>
+                <label className="text-[13px] font-medium text-zinc-300">Description</label>
                 <div>
                   <textarea 
                     value={formData.description}
                     onChange={(e) => setFormData({...formData, description: e.target.value})}
                     maxLength={250}
-                    className={`w-full bg-[#000] border ${formData.description.length >= 250 ? 'border-red-500/50 focus:border-red-500 focus:ring-red-500/20' : 'border-white/10 focus:border-white/20 focus:ring-white/20'} rounded-md p-3 text-[14px] text-zinc-100 placeholder-zinc-600 focus:outline-none focus:ring-1 min-h-[180px] resize-y shadow-sm`}
+                    className={`w-full bg-[#14161c] border ${formData.description.length >= 250 ? 'border-red-500/70 focus:border-red-500' : 'border-[#272a34] focus:border-zinc-500'} rounded-lg p-3 text-[14px] text-zinc-100 placeholder-zinc-500 focus:outline-none min-h-[180px] resize-y transition-colors`}
                     placeholder="Provide as much detail as possible..."
                   />
-                  <div className={`text-[11px] text-right mt-1 ${formData.description.length >= 250 ? 'text-red-500 font-medium' : 'text-zinc-600'}`}>
+                  <div className={`text-[11px] text-right mt-1 ${formData.description.length >= 250 ? 'text-red-500 font-medium' : 'text-zinc-500'}`}>
                     {formData.description.length} / 250
                   </div>
                 </div>
@@ -497,17 +559,17 @@ export default function SupportCasesPage() {
             </div>
 
             {/* Footer */}
-            <div className="p-6 border-t border-white/5 flex gap-3 shrink-0 bg-[#0a0a0a] justify-end">
+            <div className="p-6 border-t border-[#1f2026] flex gap-3 shrink-0 bg-[#111217] justify-end">
               <button 
                 onClick={() => setIsModalOpen(false)}
-                className="px-6 py-2.5 bg-transparent text-white border border-white/10 rounded-md text-[14px] font-medium hover:bg-[#141414] transition-colors"
+                className="px-5 py-2.5 bg-[#1a1d26] text-zinc-200 border border-[#272a34] rounded-lg text-[13.5px] font-medium hover:bg-[#232733] hover:text-white transition-colors"
               >
                 Cancel
               </button>
               <button 
                 onClick={handleCreateHumanCase}
                 disabled={isCreating || !formData.title || !formData.description}
-                className="px-6 py-2.5 bg-white text-black rounded-md text-[14px] font-medium hover:bg-zinc-200 transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+                className="px-5 py-2.5 bg-white text-black rounded-lg text-[13.5px] font-semibold hover:bg-zinc-200 transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
               >
                 {isCreating && <Loader2 className="w-4 h-4 animate-spin" />}
                 Submit Case

@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { FormEvent, Suspense, useEffect, useRef, useState } from "react";
+import { appendWorkspaceQuery, hasWorkspacePermission } from "../../workspaceApi";
 import {
+  AlertTriangle,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -19,6 +21,7 @@ import {
   Webhook,
   X,
 } from "lucide-react";
+import TeamNotifySelector from "../../TeamNotifySelector";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -350,8 +353,12 @@ function StatusCodeInput({
 let _kvId = 1;
 function newKVRow(): KVRow { return { id: _kvId++, key: "", value: "" }; }
 
-export default function NewUptimeMonitorPage() {
+function NewUptimeMonitorPageInner() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const workspaceId = searchParams?.get("workspace") || null;
+  const [workspaceRole, setWorkspaceRole] = useState<string>("owner");
+  const canAdmin = hasWorkspacePermission(workspaceRole, "admin");
 
   // ── Basic fields ──
   const [monitorType, setMonitorType] = useState<MonitorType>("HTTP / website monitoring");
@@ -434,6 +441,10 @@ export default function NewUptimeMonitorPage() {
   const [slowResponseAlert, setSlowResponseAlert] = useState(false);
   const [slowResponseMs, setSlowResponseMs] = useState("2000");
 
+  // Team alert notifications & integrations
+  const [notificationMemberIds, setNotificationMemberIds] = useState<string[]>([]);
+  const [notificationIntegrationIds, setNotificationIntegrationIds] = useState<string[]>([]);
+
   // Form state
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
@@ -451,16 +462,17 @@ export default function NewUptimeMonitorPage() {
 
   useEffect(() => {
     let active = true;
-    void fetch(`${uptimeApi}/groups`, { credentials: "include" })
+    void fetch(appendWorkspaceQuery(`${uptimeApi}/groups`, workspaceId), { credentials: "include" })
       .then((r) => r.ok ? r.json() : Promise.reject(new Error("Could not load groups.")))
-      .then((d: { groups: UptimeGroup[] }) => {
+      .then((d: { groups: UptimeGroup[]; workspace_role?: string }) => {
         if (!active) return;
         setGroups(d.groups);
         setSelectedGroup((cur) => cur || d.groups[0]?.id || "");
+        if (d.workspace_role) setWorkspaceRole(d.workspace_role);
       })
       .catch((e: Error) => active && setFormError(e.message));
     return () => { active = false; };
-  }, []);
+  }, [workspaceId]);
 
   // ── KV row helpers ────────────────────────────────────────────────────────────
 
@@ -483,7 +495,7 @@ export default function NewUptimeMonitorPage() {
     const name = newGroup.trim();
     if (!name) return;
     try {
-      const r = await fetch(`${uptimeApi}/groups`, {
+      const r = await fetch(appendWorkspaceQuery(`${uptimeApi}/groups`, workspaceId), {
         method: "POST", credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name }),
@@ -569,7 +581,7 @@ export default function NewUptimeMonitorPage() {
     };
 
     try {
-      const res = await fetch(`${uptimeApi}/monitors`, {
+      const res = await fetch(appendWorkspaceQuery(`${uptimeApi}/monitors`, workspaceId), {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
@@ -621,12 +633,14 @@ export default function NewUptimeMonitorPage() {
           udp_expect_any_response: monitorType === "UDP monitoring" ? udpExpectAnyResponse : null,
           udp_raw_expected_response: monitorType === "UDP monitoring" ? udpRawExpectedResponse : null,
           udp_response_timeout_ms: monitorType === "UDP monitoring" ? Number(udpResponseTimeoutMs) : null,
+          notification_member_ids: notificationMemberIds,
+          notification_integration_ids: notificationIntegrationIds,
         }),
       });
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Could not create monitor.");
-      router.push(`/dashboard/uptime-cron/monitoring/${data.monitor.id}`);
+      router.push(appendWorkspaceQuery(`/dashboard/uptime-cron/monitoring/${data.monitor.id}`, workspaceId));
     } catch (e) {
       setFormError(e instanceof Error ? e.message : "Could not create monitor.");
     } finally {
@@ -642,7 +656,7 @@ export default function NewUptimeMonitorPage() {
 
         <header className="flex items-center gap-3 border-b border-zinc-800 pb-4">
           <Link
-            href="/dashboard/uptime-cron"
+            href={appendWorkspaceQuery("/dashboard/uptime-cron", workspaceId)}
             aria-label="Back to monitoring"
             className="grid h-9 w-9 place-items-center rounded-lg bg-zinc-900 text-zinc-300 transition hover:bg-zinc-800 hover:text-white"
           >
@@ -657,10 +671,24 @@ export default function NewUptimeMonitorPage() {
         </header>
 
         <div className="mt-5">
-          <form
-            onSubmit={submit}
-            className="overflow-visible rounded-2xl border border-zinc-800 bg-[#111318] shadow-[0_24px_60px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.035)]"
-          >
+          {!canAdmin ? (
+            <div className="rounded-2xl border border-zinc-800 bg-[#111318] p-8 text-center">
+              <h2 className="text-base font-semibold text-white">Admin permission required</h2>
+              <p className="mt-2 text-sm text-zinc-400">
+                Your current role (<span className="capitalize text-zinc-200">{workspaceRole}</span>) cannot create new monitors in this workspace. Editors can edit/pause existing monitors and add maintenance windows; only Admins and Owners can create or delete monitors.
+              </p>
+              <Link
+                href={appendWorkspaceQuery("/dashboard/uptime-cron", workspaceId)}
+                className="mt-5 inline-flex h-9 items-center rounded-lg bg-white px-4 text-sm font-semibold text-black hover:bg-zinc-200"
+              >
+                Back to monitors
+              </Link>
+            </div>
+          ) : (
+            <form
+              onSubmit={submit}
+              className="overflow-visible rounded-2xl border border-zinc-800 bg-[#111318] shadow-[0_24px_60px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.035)]"
+            >
 
             {/* ── Monitor type + URL + group + tags ── */}
             <CardSection>
@@ -708,6 +736,27 @@ export default function NewUptimeMonitorPage() {
                   </div>
                 )}
               </div>
+
+              {monitorType === "UDP monitoring" && (
+                <div className="mt-4 flex items-start gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-amber-200 shadow-sm backdrop-blur-sm animate-in fade-in duration-200">
+                  <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
+                  <div className="text-xs leading-relaxed">
+                    <span className="font-semibold text-amber-300">UDP Monitoring Notice:</span>{" "}
+                    UDP is connectionless and does not perform a handshake. Many UDP servers (e.g., DNS on 8.8.8.8, NTP, or proprietary daemons) silently drop unexpected or raw payloads without replying to prevent DDoS amplification attacks, which can trigger false downtime timeouts.
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-amber-300/90">
+                      <span>💡 <strong>Recommendation:</strong> For DNS servers, switch the probe type below to</span>
+                      <button
+                        type="button"
+                        onClick={() => setUdpProbeType("dns")}
+                        className="font-semibold underline hover:text-amber-100"
+                      >
+                        DNS query
+                      </button>
+                      <span>or use the dedicated <strong>DNS monitoring</strong> type.</span>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {monitorType !== "Cron job / Heartbeat monitoring" && (
                 <div className="mt-6 flex flex-col gap-4 sm:flex-row">
@@ -938,7 +987,12 @@ export default function NewUptimeMonitorPage() {
 
               {monitorType === "UDP monitoring" && (
                 <div className="mt-6 space-y-5 rounded-lg border border-zinc-700 bg-zinc-900/50 p-5">
-                  <h3 className="text-sm font-bold text-white">UDP Probe Settings</h3>
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-bold text-white">UDP Probe Settings</h3>
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-xs font-medium text-amber-300">
+                      <AlertTriangle className="h-3 w-3" /> Silent-drop alert risk
+                    </span>
+                  </div>
                   <div className="grid gap-5 sm:grid-cols-2">
                     <label className="block text-sm font-semibold">
                       Probe Type
@@ -981,6 +1035,13 @@ export default function NewUptimeMonitorPage() {
 
                   {udpProbeType === "raw" && (
                     <div className="space-y-5">
+                      <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/20 bg-amber-950/30 p-3 text-xs text-amber-200/90">
+                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+                        <div>
+                          <strong className="text-amber-300">Raw Payload Warning:</strong> Most public UDP services silently discard unformatted payloads. If you expect a response from an external service, make sure it understands the raw data, or switch probe type to <strong>DNS query</strong> or <strong>SNMP</strong>.
+                        </div>
+                      </div>
+
                       <label className="block text-sm font-semibold">
                         Raw UDP Payload (Hex or plain text)
                         <span className="block mt-1 text-xs text-zinc-400 font-normal">Data sent in the UDP packet.</span>
@@ -1067,27 +1128,17 @@ export default function NewUptimeMonitorPage() {
 
             {/* ── Notifications ── */}
             <CardSection>
-              <h2 className="text-base font-bold text-white">How will we notify you?</h2>
-              <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-                {[
-                  { title: "E-mail",       note: "workspace@deployai.dev", enabled: true },
-                  { title: "SMS message",  note: "Add phone number" },
-                  { title: "Voice call",   note: "Add phone number" },
-                  { title: "Push",         note: "Download the app" },
-                ].map((ch) => (
-                  <label key={ch.title} className="flex gap-2 text-sm">
-                    <input type="checkbox" defaultChecked={ch.enabled} className="mt-0.5 h-4 w-4 accent-indigo-600" />
-                    <span>
-                      <strong className="block text-slate-200">{ch.title}</strong>
-                      <small className="mt-1 block text-slate-400">{ch.note}</small>
-                      <span className="mt-2 inline-block text-xs text-slate-500">No delay, no repeat</span>
-                    </span>
-                  </label>
-                ))}
-              </div>
-              <p className="mt-5 text-xs text-slate-400">
-                Set up notification channels in <span className="text-emerald-400">Integrations &amp; Team</span> and edit them later.
+              <h2 className="text-base font-bold text-white mb-1">Who will notify you?</h2>
+              <p className="text-xs text-slate-400 mb-4">
+                Choose which team members or notify-only seats receive alerts when this monitor goes down or recovers.
               </p>
+              <TeamNotifySelector
+                selectedIds={notificationMemberIds}
+                onChange={setNotificationMemberIds}
+                selectedIntegrationIds={notificationIntegrationIds}
+                onIntegrationsChange={setNotificationIntegrationIds}
+                workspaceId={workspaceId}
+              />
             </CardSection>
 
             {/* ── Monitor interval ── */}
@@ -1437,7 +1488,7 @@ export default function NewUptimeMonitorPage() {
               <p className="hidden text-xs text-slate-400 sm:block">You can refine these settings at any time.</p>
               <div className="ml-auto flex gap-3">
                 <Link
-                  href="/dashboard/uptime-cron"
+                  href={appendWorkspaceQuery("/dashboard/uptime-cron", workspaceId)}
                   className="inline-flex h-10 items-center rounded-lg border border-slate-600 px-4 text-sm font-semibold text-slate-300 hover:bg-slate-800"
                 >
                   Cancel
@@ -1461,9 +1512,18 @@ export default function NewUptimeMonitorPage() {
             {formError && (
               <p className="px-6 pb-5 text-sm text-rose-400 md:px-8">{formError}</p>
             )}
-          </form>
+            </form>
+          )}
         </div>
       </div>
     </main>
+  );
+}
+
+export default function NewUptimeMonitorPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-black" />}>
+      <NewUptimeMonitorPageInner />
+    </Suspense>
   );
 }

@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 135" width="100%" height="100%" style="background: transparent; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+  <defs>
+    <filter id="cardShadow2" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#000000" flood-opacity="0.75" />
+    </filter>
+    <linearGradient id="cardGrad2" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#181a26" />
+      <stop offset="100%" stop-color="#11131c" />
+    </linearGradient>
+  </defs>
+
+  <g filter="url(#cardShadow2)">
+    <!-- Main Card Body -->
+    <rect x="5" y="5" width="290" height="125" rx="14" fill="url(#cardGrad2)" stroke="rgba(255, 255, 255, 0.12)" stroke-width="1.2" />
+
+    <!-- Top Header Row -->
+    <g transform="translate(18, 24)">
+      <!-- Green Shield/User Icon -->
+      <circle cx="10" cy="10" r="10" fill="rgba(0, 229, 153, 0.16)" stroke="rgba(0, 229, 153, 0.4)" stroke-width="1" />
+      <path d="M7 10 L9 12 L13 7" stroke="#00e599" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+
+      <!-- Title -->
+      <text x="28" y="14" fill="#ffffff" font-size="11.5" font-weight="700" letter-spacing="-0.2px">On-Call Escalated</text>
+
+      <!-- Badge Pill -->
+      <rect x="180" y="2" width="84" height="18" rx="9" fill="rgba(0, 229, 153, 0.14)" stroke="rgba(0, 229, 153, 0.4)" stroke-width="1" />
+      <circle cx="190" cy="11" r="3" fill="#00e599" />
+      <text x="198" y="14" fill="#00e599" font-size="9" font-weight="700" font-family="monospace">NOTIFIED</text>
+    </g>
+
+    <!-- Avatars & Team Row -->
+    <g transform="translate(18, 52)">
+      <!-- Avatars Stack -->
+      <g>
+        <circle cx="13" cy="13" r="13" fill="#27272a" stroke="#181a26" stroke-width="2" />
+        <text x="13" y="17" fill="#f4f4f5" font-size="9" font-weight="700" text-anchor="middle">ML</text>
+
+        <circle cx="33" cy="13" r="13" fill="#1e293b" stroke="#181a26" stroke-width="2" />
+        <text x="33" y="17" fill="#38bdf8" font-size="9" font-weight="700" text-anchor="middle">PA</text>
+
+        <circle cx="53" cy="13" r="13" fill="#312e81" stroke="#181a26" stroke-width="2" />
+        <text x="53" y="17" fill="#a5b4fc" font-size="9" font-weight="700" text-anchor="middle">SK</text>
+
+        <circle cx="73" cy="13" r="13" fill="#1c1917" stroke="#181a26" stroke-width="2" />
+        <text x="73" y="17" fill="#fb923c" font-size="9" font-weight="700" text-anchor="middle">+2</text>
+      </g>
+
+      <!-- Label next to avatars -->
+      <g transform="translate(98, 0)">
+        <text x="0" y="12" fill="#ffffff" font-size="11" font-weight="600">DevOps Primary Team</text>
+        <text x="0" y="25" fill="#71717a" font-size="9.5" font-family="monospace">PagerDuty Level 1 Active</text>
+      </g>
+    </g>
+
+    <!-- Footer Status Row -->
+    <g transform="translate(18, 108)">
+      <rect x="0" y="0" width="264" height="18" rx="4" fill="#0d0f17" />
+      <circle cx="8" cy="9" r="2.5" fill="#00e599" />
+      <text x="16" y="12.5" fill="#a1a1aa" font-size="9.5" font-family="monospace">Acknowledged by Sarah K. • 12s ago</text>
+    </g>
+  </g>
+</svg>

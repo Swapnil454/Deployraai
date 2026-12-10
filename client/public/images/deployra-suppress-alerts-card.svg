@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 135" width="100%" height="100%" style="background: transparent; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+  <defs>
+    <filter id="cardShadowMaint2" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#000000" flood-opacity="0.75" />
+    </filter>
+    <linearGradient id="cardGradMaint2" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#181a26" />
+      <stop offset="100%" stop-color="#11131c" />
+    </linearGradient>
+  </defs>
+
+  <g filter="url(#cardShadowMaint2)">
+    <!-- Main Card Body -->
+    <rect x="5" y="5" width="290" height="125" rx="14" fill="url(#cardGradMaint2)" stroke="rgba(255, 255, 255, 0.12)" stroke-width="1.2" />
+
+    <!-- Top Header Row -->
+    <g transform="translate(18, 24)">
+      <!-- Mute / Shield Icon -->
+      <circle cx="10" cy="10" r="10" fill="rgba(0, 229, 153, 0.16)" stroke="rgba(0, 229, 153, 0.4)" stroke-width="1" />
+      <path d="M7 10 L9.5 12.5 L13.5 7.5" stroke="#00e599" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+
+      <!-- Title -->
+      <text x="28" y="14" fill="#ffffff" font-size="11.5" font-weight="700" letter-spacing="-0.2px">Suppress Alerts</text>
+
+      <!-- Badge Pill -->
+      <rect x="190" y="2" width="74" height="18" rx="9" fill="rgba(0, 229, 153, 0.14)" stroke="rgba(0, 229, 153, 0.4)" stroke-width="1" />
+      <circle cx="200" cy="11" r="3" fill="#00e599" />
+      <text x="208" y="14" fill="#00e599" font-size="9" font-weight="700" font-family="monospace">ACTIVE</text>
+    </g>
+
+    <!-- Rules Box -->
+    <rect x="18" y="48" width="264" height="44" rx="8" fill="#0d0f17" stroke="rgba(255, 255, 255, 0.06)" stroke-width="1" />
+    <text x="28" y="65" fill="#d4d4d8" font-size="10.5" font-family="monospace">
+      <tspan fill="#71717a">PAGERDUTY &amp; SLACK:</tspan> <tspan fill="#38bdf8" font-weight="600">Muted</tspan>
+    </text>
+    <text x="28" y="81" fill="#d4d4d8" font-size="10.5" font-family="monospace">
+      <tspan fill="#71717a">UPTIME SLA CALC:</tspan> <tspan fill="#00e599" font-weight="600">Protected</tspan>
+    </text>
+
+    <!-- Footer Stats Row -->
+    <g transform="translate(18, 108)">
+      <rect x="0" y="0" width="264" height="16" rx="4" fill="#0d0f17" />
+      <circle cx="8" cy="8" r="2.5" fill="#38bdf8" />
+      <text x="16" y="11" fill="#a1a1aa" font-size="9.5" font-family="monospace">Auto-resumes monitoring at 11:00 PM UTC</text>
+    </g>
+  </g>
+</svg>

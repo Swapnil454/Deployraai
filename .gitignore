@@ -57,3 +57,23 @@ Thumbs.db
 
 # NPM Credentials
 .npmrc
+
+# Benchmark, test artifacts, and internal algorithm scratch
+algorithms/
+engine/*.json
+engine/*.pprof
+engine/*.pgo
+engine/main
+engine/mock_hosts
+engine/test_sigkill.exe
+engine/uptime-engine-*
+engine/scratch/
+server/src/scratch/
+engine/rc_artifacts/
+engine/*.txt
+
+# Go engine spool (ClickHouse local disk buffer - binary replay files)
+engine/spool/
+engine/incidents.jsonl
+engine/incidents.jsonl.replaying
+*.bin
