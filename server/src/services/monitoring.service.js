@@ -82,13 +82,13 @@ export const createDefaultMonitors = async (projectId, passedFrontendUrl = null,
   if (!frontendUrl && domainSetup && domainSetup.targetService !== 'backend') {
     frontendUrl = `https://${domainSetup.frontendDomain || domainSetup.rootDomain}`;
   } else if (!frontendUrl && latestFrontendDeploy) {
-    frontendUrl = latestFrontendDeploy.finalSummary?.frontendUrl || latestFrontendDeploy.frontendUrl;
+    frontendUrl = latestFrontendDeploy.finalSummary?.frontendUrl || latestFrontendDeploy.deploymentUrl || latestFrontendDeploy.providerUrl || latestFrontendDeploy.frontendUrl;
   }
 
   if (!backendUrl && domainSetup && domainSetup.targetService !== 'frontend') {
     backendUrl = `https://${domainSetup.backendDomain || domainSetup.rootDomain}`;
   } else if (!backendUrl && latestBackendDeploy) {
-    backendUrl = latestBackendDeploy.finalSummary?.backendUrl || latestBackendDeploy.backendUrl;
+    backendUrl = latestBackendDeploy.finalSummary?.providerBackendUrl || latestBackendDeploy.finalSummary?.backendUrl || latestBackendDeploy.providerUrl || latestBackendDeploy.backendUrl;
   }
   
   if (frontendUrl && !frontendUrl.startsWith('http')) frontendUrl = `https://${frontendUrl}`;

@@ -27,9 +27,13 @@ interface TracePilotProviderProps {
   allowedCorsUrls?: (string | RegExp)[];
 }
 
-let currentSessionId = crypto.randomUUID();
+let currentSessionId =
+  typeof globalThis !== 'undefined' && globalThis.crypto?.randomUUID
+    ? globalThis.crypto.randomUUID()
+    : `sess_${Date.now()}_${Math.random().toString(36).slice(2)}`;
 let rumSequenceNum = 0;
 let __flushRRWebEvents: (() => void) | null = null;
+const DEFAULT_ALLOWED_CORS_URLS: (string | RegExp)[] = [/.*/];
 
 function canRegisterWebVitals() {
   return (
@@ -48,9 +52,12 @@ export function TracePilotProvider({
   ingestorUrl = 'https://ingestor.deployai.in/v1/traces',
   rumUrl = 'https://ingestor.deployai.in/v1/rum',
   enableSessionReplay = false,
-  allowedCorsUrls = [/.*/] // By default allow context propagation to any backend
+  allowedCorsUrls = DEFAULT_ALLOWED_CORS_URLS
 }: TracePilotProviderProps) {
   const [provider, setProvider] = useState<WebTracerProvider | null>(null);
+  const corsUrlsKey = (allowedCorsUrls || DEFAULT_ALLOWED_CORS_URLS).map((u) => String(u)).join('|');
+  const corsUrlsRef = React.useRef<(string | RegExp)[]>(allowedCorsUrls || DEFAULT_ALLOWED_CORS_URLS);
+  corsUrlsRef.current = allowedCorsUrls || DEFAULT_ALLOWED_CORS_URLS;
   
   useEffect(() => {
     if (!token) return;
@@ -82,10 +89,10 @@ export function TracePilotProvider({
       tracerProvider: webProvider,
       instrumentations: [
         new FetchInstrumentation({
-          propagateTraceHeaderCorsUrls: allowedCorsUrls,
+          propagateTraceHeaderCorsUrls: corsUrlsRef.current,
         }),
         new XMLHttpRequestInstrumentation({
-          propagateTraceHeaderCorsUrls: allowedCorsUrls,
+          propagateTraceHeaderCorsUrls: corsUrlsRef.current,
         }),
       ],
     });
@@ -230,7 +237,9 @@ export function TracePilotProvider({
         clearTimeout(initialFlushTimer);
         clearTimeout(initialRumTimer);
         flush();
-        webProvider.forceFlush().catch(console.error);
+        webProvider.forceFlush().catch(console.error).finally(() => {
+          webProvider.shutdown().catch(() => {});
+        });
         if (stopFn) stopFn();
         if (flushInterval) clearInterval(flushInterval);
         if (typeof document !== 'undefined') {
@@ -246,7 +255,9 @@ export function TracePilotProvider({
 
     return () => {
       clearTimeout(initialFlushTimer);
-      webProvider.forceFlush().catch(console.error);
+      webProvider.forceFlush().catch(console.error).finally(() => {
+        webProvider.shutdown().catch(() => {});
+      });
       if (stopFn) stopFn();
       if (flushInterval) clearInterval(flushInterval);
       if (typeof document !== 'undefined') {
@@ -257,7 +268,7 @@ export function TracePilotProvider({
       }
       __flushRRWebEvents = null;
     };
-  }, [token, serviceName, environment, ingestorUrl, rumUrl, enableSessionReplay, allowedCorsUrls]);
+  }, [token, serviceName, environment, ingestorUrl, rumUrl, enableSessionReplay, corsUrlsKey]);
 
   return (
     <TracePilotContext.Provider value={{ provider }}>

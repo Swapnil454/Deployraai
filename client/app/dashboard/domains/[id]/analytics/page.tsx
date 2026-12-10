@@ -30,7 +30,7 @@ export default function AnalyticsPage() {
       });
       if (res.ok) {
         const data = await res.json();
-        setDomain(data.domainSetup || data.domain);
+        setDomain(data.domainSetup || data.domain || (data?._id ? data : null));
       }
     } catch (err) {
       console.error("Failed to fetch domain details", err);

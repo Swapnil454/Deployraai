@@ -65,11 +65,13 @@ describe('React SDK - ErrorBoundary', () => {
       expect(mockExport).toHaveBeenCalled();
     }, { timeout: 2000 });
 
-    const spans = mockExport.mock.calls[0][0];
-    expect(spans).toBeDefined();
-    expect(spans.length).toBe(1);
-    expect(spans[0].name).toBe('React Component Crash');
-    expect(spans[0].status.message).toBe('Component render crashed!');
+    const allSpans = mockExport.mock.calls.flatMap((call) => call[0] || []);
+    expect(allSpans.length).toBeGreaterThanOrEqual(2);
+    const mountSpan = allSpans.find((s: any) => s.name === 'spa.mount');
+    const crashSpan = allSpans.find((s: any) => s.name === 'React Component Crash');
+    expect(mountSpan).toBeDefined();
+    expect(crashSpan).toBeDefined();
+    expect(crashSpan.status.message).toBe('Component render crashed!');
 
     console.error = originalError;
   });

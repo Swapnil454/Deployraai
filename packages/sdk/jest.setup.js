@@ -18,8 +18,8 @@ global.fetch = jest.fn(() =>
 const originalSetTimeout = global.setTimeout;
 const originalClearTimeout = global.clearTimeout;
 
-global.setTimeout = function(callback, ms) {
-  const timerId = originalSetTimeout(callback, ms);
+global.setTimeout = function(callback, ms, ...args) {
+  const timerId = originalSetTimeout(callback, ms, ...args);
   return {
     id: timerId,
     unref: () => {},
