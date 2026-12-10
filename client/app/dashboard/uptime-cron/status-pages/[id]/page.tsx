@@ -20,6 +20,7 @@ import MonitorSelectionList, {
 } from "../MonitorSelectionList";
 import SlugInput, { normalizeStatusSlug } from "../SlugInput";
 import { appendWorkspaceQuery, hasWorkspacePermission, notifyWorkspacesUpdated } from "../../workspaceApi";
+import ConfirmModal from "../../ConfirmModal";
 
 interface StatusPageMonitorRef {
   monitor_id: string;
@@ -41,6 +42,7 @@ function EditStatusPageInner() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [deciding, setDeciding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showValidationErrors, setShowValidationErrors] = useState(false);
@@ -213,7 +215,6 @@ function EditStatusPageInner() {
   };
 
   const handleDelete = async () => {
-    if (!confirm("Are you sure you want to delete this status page? This cannot be undone.")) return;
     setDeleting(true);
     try {
       const res = await fetch(appendWorkspaceQuery(`${API}/status-pages/${pageId}`, workspaceId), {
@@ -221,6 +222,7 @@ function EditStatusPageInner() {
         credentials: "include",
       });
       if (!res.ok) throw new Error("Failed to delete status page");
+      setConfirmDeleteOpen(false);
       router.push(appendWorkspaceQuery("/dashboard/uptime-cron/status-pages", workspaceId));
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to delete status page");
@@ -275,7 +277,7 @@ function EditStatusPageInner() {
               {canAdmin && (
                 <button
                   type="button"
-                  onClick={handleDelete}
+                  onClick={() => setConfirmDeleteOpen(true)}
                   disabled={deleting}
                   className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-red-600 px-3.5 text-[12.5px] font-semibold text-white transition-colors hover:bg-red-500 disabled:opacity-50"
                 >
@@ -478,6 +480,16 @@ function EditStatusPageInner() {
           )}
         </div>
       </form>
+
+      <ConfirmModal
+        open={confirmDeleteOpen}
+        title="Delete status page?"
+        description={`Are you sure you want to delete "${title || "this status page"}"? Its public URL (/status-page/${slug || "..."}) will immediately stop working and cannot be undone.`}
+        confirmLabel="Delete page"
+        loading={deleting}
+        onCancel={() => setConfirmDeleteOpen(false)}
+        onConfirm={handleDelete}
+      />
     </main>
   );
 }

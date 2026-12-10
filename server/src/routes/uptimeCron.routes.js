@@ -1,7 +1,7 @@
 import express from "express";
 import { requireAuth } from "../middleware/auth.middleware.js";
 import {
-  createGroup, createMonitor, deleteMonitor,
+  createGroup, deleteGroup, createMonitor, deleteMonitor, bulkDeleteMonitors,
   getIncident, getMonitorDashboard,
   listChecks, listGroups, listIncidents, listMonitors,
   pauseMonitor, updateMonitor,
@@ -54,12 +54,15 @@ router.use(requireAuth);
 router.post("/system-status/auto-native", toggleAutoNativeProber);
 
 // Groups
-router.get("/groups",  listGroups);
-router.post("/groups", createGroup);
+router.get("/groups",           listGroups);
+router.post("/groups",          createGroup);
+router.delete("/groups/:groupId", deleteGroup);
 
 // Monitors
 router.get("/monitors",                       listMonitors);
 router.post("/monitors",                      createMonitor);
+router.post("/monitors/bulk-delete",          bulkDeleteMonitors);
+router.delete("/monitors",                    bulkDeleteMonitors);
 router.get("/monitors/:monitorId",            getMonitorDashboard);
 router.get("/monitors/:monitorId/checks",     listChecks);
 router.get("/monitors/:monitorId/latency",    getMonitorLatency);

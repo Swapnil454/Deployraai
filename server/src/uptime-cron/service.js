@@ -1,6 +1,10 @@
 import { uptimeDb } from "./db.js";
 import { chWrite } from "../utils/clickhouse.js";
-import { CLICKHOUSE_TELEMETRY_TABLE } from "./clickhouseSchema.js";
+import {
+  CLICKHOUSE_TELEMETRY_TABLE,
+  CLICKHOUSE_HOURLY_ROLLUPS_TABLE,
+  CLICKHOUSE_DAILY_ROLLUPS_TABLE,
+} from "./clickhouseSchema.js";
 import { runHttpCheck } from "./checker.js";
 import { runPingCheck } from "./pingChecker.js";
 import { runPortCheck } from "./portChecker.js";
@@ -121,6 +125,90 @@ export async function flushBuffers() {
     flushPostgresBuffers(),
     flushClickHouseBuffer()
   ]);
+}
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function purgeMonitorBuffers(monitorIds) {
+  const idSet = new Set((monitorIds || []).map((id) => String(id)));
+  if (idSet.size === 0) return;
+
+  for (let i = checksLogBuffer.length - 1; i >= 0; i--) {
+    if (idSet.has(String(checksLogBuffer[i].monitorId))) {
+      checksLogBuffer.splice(i, 1);
+    }
+  }
+  for (const key of dailyMetricsBuffer.keys()) {
+    const monId = key.split("_")[0];
+    if (idSet.has(monId)) {
+      dailyMetricsBuffer.delete(key);
+    }
+  }
+  for (let i = clickhouseBuffer.length - 1; i >= 0; i--) {
+    if (idSet.has(String(clickhouseBuffer[i].monitor_id))) {
+      clickhouseBuffer.splice(i, 1);
+    }
+  }
+}
+
+/**
+ * Permanently delete one or more monitors and clear all associated database records:
+ * - PostgreSQL uptime_monitors (transactionally cascading to checks, incidents, activity,
+ *   metrics, heartbeat state, status-page/maintenance links, notifications, integrations, API keys)
+ * - In-memory Node prober batch buffers
+ * - ClickHouse raw telemetry & hourly/daily rollup partitions (best-effort async mutation)
+ */
+export async function deleteMonitorsAndClearData(userId, rawIds) {
+  const cleanIds = [...new Set(
+    (Array.isArray(rawIds) ? rawIds : [rawIds])
+      .filter((id) => typeof id === "string" && UUID_PATTERN.test(id.trim()))
+      .map((id) => id.trim())
+  )];
+  if (cleanIds.length === 0) return [];
+  if (cleanIds.length > 500) {
+    throw new Error("Cannot delete more than 500 monitors in a single request.");
+  }
+
+  let deletedIds = [];
+  const client = await uptimeDb.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query(
+      `DELETE FROM uptime_monitors
+       WHERE user_id = $1 AND id = ANY($2::uuid[])
+       RETURNING id`,
+      [userId, cleanIds]
+    );
+    deletedIds = rows.map((r) => r.id);
+    await client.query("COMMIT");
+  } catch (err) {
+    try { await client.query("ROLLBACK"); } catch {}
+    throw err;
+  } finally {
+    client.release();
+  }
+
+  if (deletedIds.length === 0) return [];
+
+  purgeMonitorBuffers(deletedIds);
+
+  // Best-effort non-blocking ClickHouse cleanup for raw telemetry + rollups
+  const chTables = [
+    CLICKHOUSE_TELEMETRY_TABLE,
+    CLICKHOUSE_HOURLY_ROLLUPS_TABLE,
+    CLICKHOUSE_DAILY_ROLLUPS_TABLE,
+  ];
+  void Promise.allSettled(
+    chTables.map((tableName) =>
+      chWrite.command({
+        query: `ALTER TABLE ${tableName} DELETE WHERE monitor_id IN ({ids:Array(UUID)}) SETTINGS mutations_sync = 0`,
+        query_params: { ids: deletedIds },
+        abort_signal: AbortSignal.timeout(4000),
+      })
+    )
+  );
+
+  return deletedIds;
 }
 
 // Flush buffers every 5 seconds asynchronously

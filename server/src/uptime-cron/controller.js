@@ -2,7 +2,7 @@ import { uptimeDb } from "./db.js";
 import { validateMonitorPayload } from "./validation.js";
 import { isMonitorUnderMaintenance } from "./maintenanceEvaluation.js";
 import { ch } from "../utils/clickhouse.js";
-import { getProberSystemStatus, setAutoNativeProber } from "./service.js";
+import { deleteMonitorsAndClearData, getProberSystemStatus, setAutoNativeProber } from "./service.js";
 import { ensureTeamSchema, requireUptimeAccess } from "./teamController.js";
 import { ensureIntegrationsSchema, syncMonitorIntegrations } from "./integrationController.js";
 
@@ -45,7 +45,15 @@ export async function listGroups(req, res) {
   if (!ctx) return;
   const userId = ctx.targetOwnerId;
   await ensureDefaultGroup(userId);
-  const { rows } = await uptimeDb.query("SELECT * FROM uptime_groups WHERE user_id = $1 ORDER BY created_at", [userId]);
+  const { rows } = await uptimeDb.query(
+    `SELECT g.*, COUNT(m.id)::int AS monitor_count
+     FROM uptime_groups g
+     LEFT JOIN uptime_monitors m ON m.group_id = g.id
+     WHERE g.user_id = $1
+     GROUP BY g.id
+     ORDER BY g.created_at`,
+    [userId]
+  );
   res.json({ groups: rows, workspace_role: ctx.role, workspace_team_name: ctx.teamName, is_owner: ctx.isOwner });
 }
 
@@ -58,7 +66,31 @@ export async function createGroup(req, res) {
     "INSERT INTO uptime_groups (user_id, name) VALUES ($1, $2) ON CONFLICT (user_id, name) DO UPDATE SET name = EXCLUDED.name RETURNING *",
     [ctx.targetOwnerId, name],
   );
-  res.status(201).json({ group: rows[0] });
+  res.status(201).json({ group: { ...rows[0], monitor_count: 0 } });
+}
+
+export async function deleteGroup(req, res) {
+  const ctx = await requireUptimeAccess(req, res, "admin");
+  if (!ctx) return;
+  const { groupId } = req.params;
+  if (!UUID_RE.test(String(groupId || ""))) {
+    return res.status(400).json({ error: "Invalid group ID." });
+  }
+  const existing = await uptimeDb.query(
+    "SELECT id, name FROM uptime_groups WHERE id = $1 AND user_id = $2",
+    [groupId, ctx.targetOwnerId],
+  );
+  if (existing.rowCount === 0) {
+    return res.status(404).json({ error: "Group not found." });
+  }
+  if (existing.rows[0].name === "Monitors (default)") {
+    return res.status(400).json({ error: "The default group cannot be deleted." });
+  }
+  await uptimeDb.query(
+    "DELETE FROM uptime_groups WHERE id = $1 AND user_id = $2",
+    [groupId, ctx.targetOwnerId],
+  );
+  res.json({ success: true, deleted_id: groupId });
 }
 
 /**
@@ -814,12 +846,35 @@ export async function updateMonitor(req, res) {
 export async function deleteMonitor(req, res) {
   const ctx = await requireUptimeAccess(req, res, "admin");
   if (!ctx) return;
-  const { rowCount } = await uptimeDb.query(
-    "DELETE FROM uptime_monitors WHERE id = $1 AND user_id = $2",
-    [req.params.monitorId, ctx.targetOwnerId],
-  );
-  if (!rowCount) return res.status(404).json({ error: "Monitor not found." });
-  res.json({ success: true });
+  try {
+    const deletedIds = await deleteMonitorsAndClearData(ctx.targetOwnerId, [req.params.monitorId]);
+    if (deletedIds.length === 0) return res.status(404).json({ error: "Monitor not found." });
+    res.json({ success: true, deleted_count: 1, deleted_ids: deletedIds });
+  } catch (error) {
+    res.status(400).json({ error: error.message || "Failed to delete monitor." });
+  }
+}
+
+export async function bulkDeleteMonitors(req, res) {
+  const ctx = await requireUptimeAccess(req, res, "admin");
+  if (!ctx) return;
+  const rawIds = req.body?.monitor_ids;
+  if (!Array.isArray(rawIds) || rawIds.length === 0) {
+    return res.status(400).json({ error: "Please select at least one monitor to delete." });
+  }
+  try {
+    const deletedIds = await deleteMonitorsAndClearData(ctx.targetOwnerId, rawIds);
+    if (deletedIds.length === 0) {
+      return res.status(404).json({ error: "No matching monitors found in this workspace." });
+    }
+    res.json({
+      success: true,
+      deleted_count: deletedIds.length,
+      deleted_ids: deletedIds,
+    });
+  } catch (error) {
+    res.status(400).json({ error: error.message || "Bulk monitor deletion failed." });
+  }
 }
 
 /**

@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { appendWorkspaceQuery, hasWorkspacePermission } from "../workspaceApi";
+import ConfirmModal from "../ConfirmModal";
 import {
   Bell,
   Check,
@@ -108,6 +109,7 @@ function TeamMembersPageInner() {
   const [search, setSearch] = useState("");
   const [seatFilter, setSeatFilter] = useState<"all" | "full" | "notify_only" | "pending">("all");
   const [savingMemberId, setSavingMemberId] = useState<string | null>(null);
+  const [confirmRemoveMember, setConfirmRemoveMember] = useState<TeamMember | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // Invite modal state
@@ -278,16 +280,21 @@ function TeamMembersPageInner() {
     }
   };
 
-  const handleRemoveMember = async (member: TeamMember) => {
-    if (!confirm(`Remove ${member.email} from team members and monitor alerts?`)) return;
-    setSavingMemberId(member.id);
+  const handleRemoveMember = (member: TeamMember) => {
+    setConfirmRemoveMember(member);
+  };
+
+  const executeRemoveMember = async () => {
+    if (!confirmRemoveMember) return;
+    setSavingMemberId(confirmRemoveMember.id);
     try {
-      const res = await fetch(appendWorkspaceQuery(`${API}/team-members/${member.id}`, workspaceId), {
+      const res = await fetch(appendWorkspaceQuery(`${API}/team-members/${confirmRemoveMember.id}`, workspaceId), {
         method: "DELETE",
         credentials: "include",
       });
       if (!res.ok) throw new Error("Failed to remove member.");
-      setMembers((prev) => prev.filter((m) => m.id !== member.id));
+      setMembers((prev) => prev.filter((m) => m.id !== confirmRemoveMember.id));
+      setConfirmRemoveMember(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Remove failed.");
     } finally {
@@ -1081,6 +1088,16 @@ function TeamMembersPageInner() {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        open={Boolean(confirmRemoveMember)}
+        title={confirmRemoveMember ? `Remove ${confirmRemoveMember.email}?` : "Remove team member?"}
+        description="They will lose shared access to this Uptime Cron Job workspace and will be detached from all monitor alert notifications."
+        confirmLabel="Remove member"
+        loading={Boolean(confirmRemoveMember && savingMemberId === confirmRemoveMember.id)}
+        onCancel={() => setConfirmRemoveMember(null)}
+        onConfirm={executeRemoveMember}
+      />
     </>
   );
 }

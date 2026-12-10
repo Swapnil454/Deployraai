@@ -6,12 +6,14 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { appendWorkspaceQuery, hasWorkspacePermission } from "./workspaceApi";
 import {
   Activity,
+  Check,
   ChevronDown,
   ChevronRight,
   Clock3,
   Edit2,
   ExternalLink,
   Loader2,
+  Minus,
   MoreHorizontal,
   Pause,
   Play,
@@ -22,6 +24,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { toast } from "sonner";
 import TeamNotifySelector from "./TeamNotifySelector";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -865,12 +868,14 @@ function MonitorActions({
 // ─── Monitor row ──────────────────────────────────────────────────────────────
 
 function MonitorRow({
-  monitor, workspaceId, canEdit, canAdmin, onPause, onDelete, onEdit, pendingDelete, deletingId, cancelDelete,
+  monitor, workspaceId, canEdit, canAdmin, selected, onToggleSelect, onPause, onDelete, onEdit, pendingDelete, deletingId, cancelDelete,
 }: {
   monitor: Monitor;
   workspaceId?: string | null;
   canEdit: boolean;
   canAdmin: boolean;
+  selected: boolean;
+  onToggleSelect: (id: string) => void;
   onPause: (id: string, paused: boolean) => void;
   onDelete: (id: string) => void;
   onEdit: (monitor: Monitor) => void;
@@ -912,8 +917,29 @@ function MonitorRow({
     // Use div + onClick instead of <Link> wrapper to avoid nested <a> from actions menu
     <div
       onClick={() => router.push(appendWorkspaceQuery(`/dashboard/uptime-cron/monitoring/${monitor.id}`, workspaceId))}
-      className="group flex cursor-pointer items-center gap-3.5 px-4 py-3 transition-colors hover:bg-[#12141a]"
+      className={`group flex cursor-pointer items-center gap-3.5 px-4 py-3 transition-colors ${
+        selected ? "bg-[#151822]" : "hover:bg-[#12141a]"
+      }`}
     >
+      {canAdmin && (
+        <button
+          type="button"
+          aria-label={`Select ${host}`}
+          aria-pressed={selected}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onToggleSelect(monitor.id);
+          }}
+          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
+            selected
+              ? "border-white bg-white text-black"
+              : "border-[#2e313d] bg-[#090a0d] text-transparent hover:border-zinc-400"
+          }`}
+        >
+          <Check className="h-3 w-3 stroke-[2.75]" />
+        </button>
+      )}
       <StatusDot status={monitor.status} under_maintenance={monitor.under_maintenance} />
 
       <div className="min-w-0 flex-1">
@@ -989,13 +1015,16 @@ function MonitorRow({
 // ─── Group section ────────────────────────────────────────────────────────────
 
 function GroupSection({
-  name, monitors, workspaceId, canEdit, canAdmin, onPause, onDelete, onEdit, pendingDelete, deletingId, cancelDelete,
+  name, monitors, workspaceId, canEdit, canAdmin, selectedIds, onToggleSelect, onToggleGroupSelect, onPause, onDelete, onEdit, pendingDelete, deletingId, cancelDelete,
 }: {
   name: string;
   monitors: Monitor[];
   workspaceId?: string | null;
   canEdit: boolean;
   canAdmin: boolean;
+  selectedIds: Set<string>;
+  onToggleSelect: (id: string) => void;
+  onToggleGroupSelect: (ids: string[]) => void;
   onPause: (id: string, paused: boolean) => void;
   onDelete: (id: string) => void;
   onEdit: (monitor: Monitor) => void;
@@ -1007,11 +1036,45 @@ function GroupSection({
   const up     = monitors.filter((m) => m.status === "up").length;
   const down   = monitors.filter((m) => m.status === "down").length;
   const paused = monitors.filter((m) => m.status === "paused").length;
+  const groupIds = monitors.map((m) => m.id);
+  const selectedInGroup = groupIds.filter((id) => selectedIds.has(id)).length;
+  const allGroupSelected = groupIds.length > 0 && selectedInGroup === groupIds.length;
+  const someGroupSelected = selectedInGroup > 0 && !allGroupSelected;
 
   return (
     <div className="mb-4 overflow-hidden rounded-lg border border-[#1f2026] bg-[#0c0d11]">
-      <button onClick={() => setCollapsed((c) => !c)}
-        className="flex w-full items-center gap-2.5 border-b border-[#1f2026] bg-[#111217] px-4 py-2.5 text-left transition-colors hover:bg-[#15171e]">
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() => setCollapsed((c) => !c)}
+        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setCollapsed((c) => !c); } }}
+        className="flex w-full cursor-pointer items-center gap-2.5 border-b border-[#1f2026] bg-[#111217] px-4 py-2.5 text-left transition-colors hover:bg-[#15171e]"
+      >
+        {canAdmin && (
+          <button
+            type="button"
+            aria-label={`Select all in ${name}`}
+            aria-pressed={allGroupSelected}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onToggleGroupSelect(groupIds);
+            }}
+            className={`mr-1 flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
+              allGroupSelected || someGroupSelected
+                ? "border-white bg-white text-black"
+                : "border-[#2e313d] bg-[#090a0d] text-transparent hover:border-zinc-400"
+            }`}
+          >
+            {allGroupSelected ? (
+              <Check className="h-3 w-3 stroke-[2.75]" />
+            ) : someGroupSelected ? (
+              <Minus className="h-3 w-3 stroke-[2.75]" />
+            ) : (
+              <Check className="h-3 w-3 stroke-[2.75]" />
+            )}
+          </button>
+        )}
         <ChevronRight className={`h-3.5 w-3.5 shrink-0 text-zinc-500 transition-transform ${collapsed ? "" : "rotate-90"}`} />
         <span className="flex-1 text-[13px] font-semibold text-zinc-200">{name}</span>
         <div className="flex items-center gap-3 text-[12px]">
@@ -1020,11 +1083,12 @@ function GroupSection({
           {paused > 0 && <span className="text-zinc-500 tabular-nums">{paused} paused</span>}
           <span className="text-zinc-600 tabular-nums">({monitors.length})</span>
         </div>
-      </button>
+      </div>
       {!collapsed && (
         <div className="divide-y divide-[#181920]">
           {monitors.map((m) => (
             <MonitorRow key={m.id} monitor={m} workspaceId={workspaceId} canEdit={canEdit} canAdmin={canAdmin}
+              selected={selectedIds.has(m.id)} onToggleSelect={onToggleSelect}
               onPause={onPause} onDelete={onDelete} onEdit={onEdit}
               pendingDelete={pendingDelete} deletingId={deletingId} cancelDelete={cancelDelete} />
           ))}
@@ -1099,6 +1163,9 @@ function UptimeCronMonitoringPageInner() {
   const [filterOpen, setFilterOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [confirmBulkOpen, setConfirmBulkOpen] = useState(false);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
   const [editingMonitor, setEditingMonitor] = useState<Monitor | null>(null);
   const [togglingAutoNative, setTogglingAutoNative] = useState(false);
   const filterRef = useRef<HTMLDivElement>(null);
@@ -1174,10 +1241,68 @@ function UptimeCronMonitoringPageInner() {
     setDeletingId(id);
     setPendingDelete(null);
     try {
-      await fetch(appendWorkspaceQuery(`${API}/monitors/${id}`, workspaceId), { method: "DELETE", credentials: "include" });
+      const res = await fetch(appendWorkspaceQuery(`${API}/monitors/${id}`, workspaceId), { method: "DELETE", credentials: "include" });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        throw new Error(d.error || "Failed to delete monitor");
+      }
       setMonitors((ms) => ms.filter((m) => m.id !== id));
-    } catch { fetchMonitors(); }
-    finally { setDeletingId(null); }
+      setSelectedIds((prev) => {
+        if (!prev.has(id)) return prev;
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+      toast.success("Monitor deleted and database records cleared.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to delete monitor");
+      fetchMonitors();
+    } finally { setDeletingId(null); }
+  }
+
+  function toggleSelect(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleGroupSelect(ids: string[]) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      const allSelected = ids.length > 0 && ids.every((id) => next.has(id));
+      if (allSelected) ids.forEach((id) => next.delete(id));
+      else ids.forEach((id) => next.add(id));
+      return next;
+    });
+  }
+
+  async function handleBulkDelete() {
+    const idsToDelete = Array.from(selectedIds);
+    if (idsToDelete.length === 0 || bulkDeleting) return;
+    setBulkDeleting(true);
+    try {
+      const res = await fetch(appendWorkspaceQuery(`${API}/monitors/bulk-delete`, workspaceId), {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ monitor_ids: idsToDelete }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Failed to delete selected monitors");
+      const deletedSet = new Set<string>(data.deleted_ids || idsToDelete);
+      setMonitors((ms) => ms.filter((m) => !deletedSet.has(m.id)));
+      setSelectedIds(new Set());
+      setConfirmBulkOpen(false);
+      toast.success(`Deleted ${data.deleted_count ?? deletedSet.size} monitors and cleared database records.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Bulk deletion failed");
+      fetchMonitors();
+    } finally {
+      setBulkDeleting(false);
+    }
   }
 
   function handleSaved(updated: Monitor) {
@@ -1328,25 +1453,78 @@ function UptimeCronMonitoringPageInner() {
               <input className="w-full bg-transparent text-[13px] text-white outline-none placeholder:text-zinc-600"
                 placeholder="Search monitors or groups…" value={search} onChange={(e) => setSearch(e.target.value)} />
             </label>
-            <div ref={filterRef} className="relative">
-              <button onClick={() => setFilterOpen((o) => !o)}
-                className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-[#1f2026] bg-[#0d0e12] px-3 text-[13px] text-zinc-300 transition-colors hover:border-[#2e303a] hover:text-white">
-                {filterLabels[statusFilter]}
-                <ChevronDown className="h-3.5 w-3.5 text-zinc-500" />
-              </button>
-              {filterOpen && (
-                <div className="absolute right-0 top-full z-30 mt-1 w-40 overflow-hidden rounded-lg border border-[#23252d] bg-[#111217] py-1 shadow-xl">
-                  {Object.entries(filterLabels).map(([val, label]) => (
-                    <button key={val}
-                      onClick={() => { setStatusFilter(val as typeof statusFilter); setFilterOpen(false); }}
-                      className={`block w-full px-3.5 py-2 text-left text-[13px] transition-colors hover:bg-[#191b22] ${statusFilter === val ? "bg-[#191b22] text-white font-medium" : "text-zinc-400"}`}>
-                      {label}
-                    </button>
-                  ))}
-                </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {canAdmin && filtered.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => toggleGroupSelect(filtered.map((m) => m.id))}
+                  className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-[#1f2026] bg-[#0d0e12] px-3 text-[12.5px] font-medium text-zinc-300 transition-colors hover:border-[#2e303a] hover:text-white"
+                >
+                  {filtered.length > 0 && filtered.every((m) => selectedIds.has(m.id))
+                    ? "Deselect all"
+                    : `Select all (${filtered.length})`}
+                </button>
               )}
+              <div ref={filterRef} className="relative">
+                <button onClick={() => setFilterOpen((o) => !o)}
+                  className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-[#1f2026] bg-[#0d0e12] px-3 text-[13px] text-zinc-300 transition-colors hover:border-[#2e303a] hover:text-white">
+                  {filterLabels[statusFilter]}
+                  <ChevronDown className="h-3.5 w-3.5 text-zinc-500" />
+                </button>
+                {filterOpen && (
+                  <div className="absolute right-0 top-full z-30 mt-1 w-40 overflow-hidden rounded-lg border border-[#23252d] bg-[#111217] py-1 shadow-xl">
+                    {Object.entries(filterLabels).map(([val, label]) => (
+                      <button key={val}
+                        onClick={() => { setStatusFilter(val as typeof statusFilter); setFilterOpen(false); }}
+                        className={`block w-full px-3.5 py-2 text-left text-[13px] transition-colors hover:bg-[#191b22] ${statusFilter === val ? "bg-[#191b22] text-white font-medium" : "text-zinc-400"}`}>
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
+
+          {/* Bulk selection action bar */}
+          {canAdmin && selectedIds.size > 0 && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#2a2d38] bg-[#111319] px-4 py-2.5">
+              <div className="flex items-center gap-3 text-[13px]">
+                <span className="rounded bg-white px-2 py-0.5 font-mono text-[11.5px] font-semibold text-black tabular-nums">
+                  {selectedIds.size}
+                </span>
+                <span className="font-medium text-zinc-200">
+                  monitor{selectedIds.size === 1 ? "" : "s"} selected
+                </span>
+                {filtered.length > selectedIds.size && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedIds(new Set(filtered.map((m) => m.id)))}
+                    className="text-[12px] text-zinc-400 underline underline-offset-4 hover:text-white"
+                  >
+                    Select all {filtered.length} visible
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedIds(new Set())}
+                  className="inline-flex h-8 items-center rounded-lg border border-[#272a34] bg-[#161820] px-3 text-[12px] font-medium text-zinc-300 hover:text-white"
+                >
+                  Clear
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmBulkOpen(true)}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-red-600 px-3.5 text-[12.5px] font-semibold text-white transition-colors hover:bg-red-500"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Delete {selectedIds.size}
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Content */}
           {loading ? (
@@ -1383,6 +1561,7 @@ function UptimeCronMonitoringPageInner() {
                 <GroupSection
                   key={groupName} name={groupName} monitors={groupMonitors}
                   workspaceId={workspaceId} canEdit={canEdit} canAdmin={canAdmin}
+                  selectedIds={selectedIds} onToggleSelect={toggleSelect} onToggleGroupSelect={toggleGroupSelect}
                   onPause={handlePause} onDelete={handleDelete} onEdit={setEditingMonitor}
                   pendingDelete={pendingDelete} deletingId={deletingId} cancelDelete={() => setPendingDelete(null)}
                 />
@@ -1391,6 +1570,63 @@ function UptimeCronMonitoringPageInner() {
           )}
         </div>
       </main>
+
+      {/* Bulk Delete Confirmation Modal */}
+      {confirmBulkOpen && canAdmin && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
+          <div className="w-full max-w-md overflow-hidden rounded-xl border border-[#232630] bg-[#0e1015] shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[#1f2026] bg-[#111217] px-5 py-4">
+              <h2 className="flex items-center gap-2 text-[15px] font-semibold text-white">
+                <Trash2 className="h-4 w-4 text-red-400" />
+                Delete {selectedIds.size} monitor{selectedIds.size === 1 ? "" : "s"}?
+              </h2>
+              <button
+                type="button"
+                disabled={bulkDeleting}
+                onClick={() => setConfirmBulkOpen(false)}
+                className="text-zinc-400 hover:text-white disabled:opacity-40"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-4 p-5">
+              <p className="text-[13px] leading-relaxed text-zinc-300">
+                This permanently removes <strong className="text-white">{selectedIds.size}</strong> selected monitor
+                {selectedIds.size === 1 ? "" : "s"} and clears all associated database records (check logs, incidents,
+                daily metrics, heartbeat state, status page links, maintenance assignments, alert rules, and telemetry).
+              </p>
+              <div className="flex items-center justify-end gap-2.5 pt-1">
+                <button
+                  type="button"
+                  disabled={bulkDeleting}
+                  onClick={() => setConfirmBulkOpen(false)}
+                  className="inline-flex h-9 items-center rounded-lg border border-[#272a34] bg-[#161820] px-4 text-[13px] font-medium text-zinc-300 hover:text-white disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkDeleting}
+                  onClick={handleBulkDelete}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-red-600 px-4 text-[13px] font-semibold text-white transition-colors hover:bg-red-500 disabled:opacity-60"
+                >
+                  {bulkDeleting ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      Deleting…
+                    </>
+                  ) : (
+                    <>
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Delete {selectedIds.size} monitor{selectedIds.size === 1 ? "" : "s"}
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Edit slide-over */}
       {editingMonitor && canEdit && (

@@ -2,10 +2,12 @@
 
 import { FormEvent, Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { FolderPlus, Plus } from "lucide-react";
+import { Folder, FolderPlus, Loader2, Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { appendWorkspaceQuery, hasWorkspacePermission } from "../workspaceApi";
+import ConfirmModal from "../ConfirmModal";
 
-type UptimeGroup = { id: string; name: string };
+type UptimeGroup = { id: string; name: string; monitor_count?: number };
 const uptimeApi = `${process.env.NEXT_PUBLIC_API_URL || ""}/api/uptime-cron`;
 
 function UptimeGroupsPageInner() {
@@ -18,6 +20,9 @@ function UptimeGroupsPageInner() {
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [confirmDeleteGroup, setConfirmDeleteGroup] = useState<UptimeGroup | null>(null);
+  const [deletingGroup, setDeletingGroup] = useState(false);
 
   const canAdmin = hasWorkspacePermission(workspaceRole, "admin");
 
@@ -31,7 +36,8 @@ function UptimeGroupsPageInner() {
         if (data.workspace_role) setWorkspaceRole(data.workspace_role);
         setWorkspaceTeamName(data.workspace_team_name || null);
       })
-      .catch((loadError: Error) => active && setError(loadError.message));
+      .catch((loadError: Error) => active && setError(loadError.message))
+      .finally(() => active && setLoading(false));
     return () => { active = false; };
   }, [workspaceId]);
 
@@ -41,11 +47,19 @@ function UptimeGroupsPageInner() {
     setSaving(true);
     setError("");
     try {
-      const response = await fetch(appendWorkspaceQuery(`${uptimeApi}/groups`, workspaceId), { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
+      const response = await fetch(appendWorkspaceQuery(`${uptimeApi}/groups`, workspaceId), {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: name.trim() }),
+      });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not create group.");
-      setGroups((current) => current.some((group) => group.id === data.group.id) ? current : [...current, data.group]);
+      setGroups((current) =>
+        current.some((group) => group.id === data.group.id) ? current : [...current, data.group]
+      );
       setName("");
+      toast.success(`Created group "${data.group.name}"`);
     } catch (createError) {
       setError(createError instanceof Error ? createError.message : "Could not create group.");
     } finally {
@@ -53,39 +67,148 @@ function UptimeGroupsPageInner() {
     }
   }
 
+  async function executeDeleteGroup() {
+    if (!confirmDeleteGroup || !canAdmin || deletingGroup) return;
+    setDeletingGroup(true);
+    setError("");
+    try {
+      const res = await fetch(
+        appendWorkspaceQuery(`${uptimeApi}/groups/${confirmDeleteGroup.id}`, workspaceId),
+        { method: "DELETE", credentials: "include" }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Could not delete group.");
+      setGroups((prev) => prev.filter((g) => g.id !== confirmDeleteGroup.id));
+      toast.success(`Deleted group "${confirmDeleteGroup.name}"`);
+      setConfirmDeleteGroup(null);
+    } catch (delErr) {
+      const msg = delErr instanceof Error ? delErr.message : "Could not delete group.";
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setDeletingGroup(false);
+    }
+  }
+
   return (
-    <main className="min-h-full bg-black px-6 py-8 text-zinc-100 lg:px-10">
-      <div className="mx-auto w-full max-w-6xl">
-        <header className="border-b border-zinc-800 pb-6">
-          <p className="text-xs font-bold tracking-[0.16em] text-emerald-400">
-            {workspaceTeamName ? `UPTIME CRON JOB (${workspaceTeamName.toUpperCase()}) · ${workspaceRole.toUpperCase()}` : "UPTIME CRON JOB"}
+    <main className="w-full flex-auto shrink-0 bg-[#09090b] px-6 py-7 text-zinc-100 lg:px-10">
+      <div className="mx-auto w-full max-w-7xl">
+        <header className="border-b border-[#1f2026] pb-6">
+          <p className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.16em] text-zinc-400">
+            {workspaceTeamName ? `Uptime Cron Job (${workspaceTeamName}) · ${workspaceRole}` : "Uptime Monitoring"}
           </p>
-          <h1 className="mt-2 text-3xl font-bold tracking-tight text-white">Monitor groups</h1>
-          <p className="mt-2 text-sm text-zinc-400">Organise monitors and assign new checks to the right group.</p>
+          <h1 className="flex items-center gap-2.5 text-2xl font-semibold tracking-tight text-white">
+            <FolderPlus className="h-5 w-5 text-zinc-300" />
+            <span>Monitor groups</span>
+            {loading && <Loader2 className="h-4 w-4 animate-spin text-zinc-500" />}
+          </h1>
+          <p className="mt-1.5 text-[13.5px] text-zinc-400">
+            Organise monitors into logical folders and assign checks to the right group.
+          </p>
         </header>
+
         <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-          <section className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/50">
-            <div className="border-b border-zinc-800 px-6 py-4 text-sm font-semibold">Your groups</div>
-            <div className="divide-y divide-zinc-800">{groups.map((group) => <div key={group.id} className="flex items-center gap-3 px-6 py-4"><FolderPlus className="h-4 w-4 text-emerald-400" /><span className="text-sm font-medium text-zinc-200">{group.name}</span></div>)}</div>
+          <section className="overflow-hidden rounded-xl border border-[#1f2026] bg-[#0c0d11]">
+            <div className="flex items-center justify-between border-b border-[#1f2026] bg-[#111217] px-5 py-3.5 text-[13px] font-semibold text-zinc-200">
+              <span>Your groups</span>
+              <span className="font-mono text-[11.5px] font-normal text-zinc-500">
+                {groups.length} total
+              </span>
+            </div>
+            <div className="divide-y divide-[#181920]">
+              {groups.map((group) => {
+                const isDefault = group.name === "Monitors (default)";
+                const count = group.monitor_count ?? 0;
+                return (
+                  <div
+                    key={group.id}
+                    className="flex items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-[#12141a]"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-[#22242c] bg-[#14151a] text-emerald-400">
+                        <Folder className="h-4 w-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="truncate text-[13.5px] font-medium text-zinc-100">
+                            {group.name}
+                          </span>
+                          {isDefault && (
+                            <span className="rounded bg-[#1b1f2a] px-1.5 py-0.5 font-mono text-[10px] uppercase text-zinc-400">
+                              Default
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11.5px] text-zinc-500">
+                          {count} monitor{count === 1 ? "" : "s"}
+                        </p>
+                      </div>
+                    </div>
+
+                    {canAdmin && !isDefault && (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteGroup(group)}
+                        className="inline-flex h-7.5 shrink-0 items-center gap-1.5 rounded-md bg-red-600 px-2.5 text-[11.5px] font-semibold text-white transition-colors hover:bg-red-500"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        <span>Delete</span>
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </section>
+
           {canAdmin && (
-            <form onSubmit={createGroup} className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-6">
-              <h2 className="text-base font-semibold text-white">Add group</h2>
-              <p className="mt-2 text-sm text-zinc-400">Groups are stored in the Uptime Cron database and appear in the Create Monitor form.</p>
-              <input value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Production APIs" className="mt-5 h-11 w-full rounded-lg border border-zinc-700 bg-black px-3 text-sm outline-none placeholder:text-zinc-600 focus:border-indigo-500" />
-              {error && <p className="mt-3 text-xs text-rose-400">{error}</p>}
-              <button disabled={saving} className="mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-60"><Plus className="h-4 w-4" />{saving ? "Creating..." : "Create group"}</button>
+            <form
+              onSubmit={createGroup}
+              className="self-start rounded-xl border border-[#1f2026] bg-[#0c0d11] p-5"
+            >
+              <h2 className="text-[15px] font-semibold text-white">Add group</h2>
+              <p className="mt-1.5 text-[12.5px] leading-relaxed text-zinc-400">
+                Groups are stored in your Uptime workspace and appear in the Create &amp; Edit Monitor forms.
+              </p>
+              <input
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                placeholder="e.g. Production APIs"
+                className="mt-4 h-10 w-full rounded-lg border border-[#272a34] bg-[#14161c] px-3 text-[13px] text-white outline-none placeholder:text-zinc-500 focus:border-zinc-500"
+              />
+              {error && <p className="mt-2.5 text-[12px] text-rose-400">{error}</p>}
+              <button
+                disabled={saving || !name.trim()}
+                className="mt-3.5 inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-white text-[13px] font-semibold text-black transition-colors hover:bg-zinc-200 disabled:opacity-50"
+              >
+                {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+                <span>{saving ? "Creating…" : "Create group"}</span>
+              </button>
             </form>
           )}
         </div>
       </div>
+
+      <ConfirmModal
+        open={Boolean(confirmDeleteGroup)}
+        title={confirmDeleteGroup ? `Delete "${confirmDeleteGroup.name}"?` : "Delete group?"}
+        description={
+          confirmDeleteGroup && (confirmDeleteGroup.monitor_count ?? 0) > 0
+            ? `This deletes the group "${confirmDeleteGroup.name}". Its ${confirmDeleteGroup.monitor_count} monitor(s) will not be deleted and will move to Ungrouped.`
+            : "This deletes the group permanently. You can recreate a group with the same name anytime."
+        }
+        confirmLabel="Delete group"
+        loading={deletingGroup}
+        onCancel={() => setConfirmDeleteGroup(null)}
+        onConfirm={executeDeleteGroup}
+      />
     </main>
   );
 }
 
 export default function UptimeGroupsPage() {
   return (
-    <Suspense fallback={<div className="min-h-full bg-black" />}>
+    <Suspense fallback={<div className="min-h-screen bg-[#09090b]" />}>
       <UptimeGroupsPageInner />
     </Suspense>
   );
