@@ -1,7 +1,12 @@
 import Monitor from '../models/Monitor.js';
 import MonitorCheck from '../models/MonitorCheck.js';
 import Project from '../models/Project.js';
-import { createDefaultMonitors, runMonitorCheck } from '../services/monitoring.service.js';
+import {
+  createDefaultMonitors,
+  ensureMonitorsForAllDeployedProjects,
+  runMonitorCheck,
+  runProjectMonitors
+} from '../services/monitoring.service.js';
 
 const MONITOR_TIME_RANGES = {
   '1h': { hours: 1, label: 'Last 1 Hour' },
@@ -47,11 +52,53 @@ export const createMonitors = async (req, res) => {
     const project = await Project.findOne({ _id: projectId, userId: req.user.userId });
     if (!project) return res.status(404).json({ error: "Project not found" });
 
-    const result = await createDefaultMonitors(projectId);
-    res.json({ success: true, result });
+    const result = await createDefaultMonitors(projectId, null, null, { awaitInitialCheck: true, forceEnable: true });
+    // Also ensure any already-existing enabled monitor for this project gets a fresh check on explicit start
+    if ((result.probed || 0) === 0) {
+      await runProjectMonitors(projectId);
+    }
+    const monitors = await Monitor.find({ projectId }).sort({ type: -1 }).lean();
+    res.json({ success: true, result, monitors });
   } catch (error) {
     console.error("Create monitors error:", error);
     res.status(500).json({ error: "Failed to create monitors" });
+  }
+};
+
+export const getMonitorsOverview = async (req, res) => {
+  try {
+    await ensureMonitorsForAllDeployedProjects({ userId: req.user.userId, runUnchecked: true });
+    const [projects, monitors] = await Promise.all([
+      Project.find({ userId: req.user.userId }).select('repoName repoFullName configuration status').sort({ updatedAt: -1 }).lean(),
+      Monitor.find({ userId: req.user.userId }).sort({ type: -1 }).lean(),
+    ]);
+
+    const monitorsByProject = new Map();
+    for (const m of monitors) {
+      const pid = m.projectId.toString();
+      if (!monitorsByProject.has(pid)) monitorsByProject.set(pid, []);
+      monitorsByProject.get(pid).push(m);
+    }
+
+    const overview = projects.map((p) => ({
+      ...p,
+      monitors: monitorsByProject.get(p._id.toString()) || [],
+    }));
+
+    res.json({ success: true, projects: overview });
+  } catch (error) {
+    console.error("Get monitors overview error:", error);
+    res.status(500).json({ error: "Failed to load monitoring overview" });
+  }
+};
+
+export const startAllUserMonitors = async (req, res) => {
+  try {
+    const result = await ensureMonitorsForAllDeployedProjects({ userId: req.user.userId, runUnchecked: true, forceEnable: true });
+    res.json({ success: true, result });
+  } catch (error) {
+    console.error("Start all monitors error:", error);
+    res.status(500).json({ error: "Failed to start monitors for deployed projects" });
   }
 };
 
@@ -89,7 +136,12 @@ export const checkMonitorNow = async (req, res) => {
     const monitor = await Monitor.findOne({ _id: monitorId, userId: req.user.userId });
     if (!monitor) return res.status(404).json({ error: "Monitor not found" });
 
-    const updatedMonitor = await runMonitorCheck(monitorId);
+    if (!monitor.isEnabled) {
+      monitor.isEnabled = true;
+      monitor.manuallyDisabled = false;
+      await monitor.save();
+    }
+    const updatedMonitor = await runMonitorCheck(monitorId, { force: true });
     res.json({ success: true, monitor: updatedMonitor });
   } catch (error) {
     console.error("Check monitor error:", error);
@@ -102,7 +154,7 @@ export const pauseMonitor = async (req, res) => {
     const { monitorId } = req.params;
     const monitor = await Monitor.findOneAndUpdate(
       { _id: monitorId, userId: req.user.userId },
-      { isEnabled: false, status: 'paused' },
+      { isEnabled: false, manuallyDisabled: true, status: 'paused' },
       { returnDocument: 'after' }
     );
     if (!monitor) return res.status(404).json({ error: "Monitor not found" });
@@ -118,14 +170,107 @@ export const resumeMonitor = async (req, res) => {
     const { monitorId } = req.params;
     const monitor = await Monitor.findOneAndUpdate(
       { _id: monitorId, userId: req.user.userId },
-      { isEnabled: true, status: 'unknown' },
+      { isEnabled: true, manuallyDisabled: false, status: 'unknown' },
+      { returnDocument: 'after' }
+    );
+    if (!monitor) return res.status(404).json({ error: "Monitor not found" });
+    const checked = await runMonitorCheck(monitor._id, { force: true }).catch(() => monitor);
+    res.json({ success: true, monitor: checked || monitor });
+  } catch (error) {
+    console.error("Resume monitor error:", error);
+    res.status(500).json({ error: "Failed to resume monitor" });
+  }
+};
+
+export const stopMonitor = async (req, res) => {
+  try {
+    const { monitorId } = req.params;
+    const monitor = await Monitor.findOneAndUpdate(
+      { _id: monitorId, userId: req.user.userId },
+      { isEnabled: false, manuallyDisabled: true, status: 'stopped' },
       { returnDocument: 'after' }
     );
     if (!monitor) return res.status(404).json({ error: "Monitor not found" });
     res.json({ success: true, monitor });
   } catch (error) {
-    console.error("Resume monitor error:", error);
-    res.status(500).json({ error: "Failed to resume monitor" });
+    console.error("Stop monitor error:", error);
+    res.status(500).json({ error: "Failed to stop monitor" });
+  }
+};
+
+export const checkProjectMonitorsNow = async (req, res) => {
+  try {
+    const { projectId } = req.params;
+    const project = await Project.findOne({ _id: projectId, userId: req.user.userId });
+    if (!project) return res.status(404).json({ error: "Project not found" });
+
+    await createDefaultMonitors(projectId, null, null, { awaitInitialCheck: true });
+    const results = await runProjectMonitors(projectId, { force: false });
+    const monitors = await Monitor.find({ projectId }).sort({ type: -1 }).lean();
+    res.json({ success: true, checkedCount: results.length, monitors });
+  } catch (error) {
+    console.error("Check project monitors error:", error);
+    res.status(500).json({ error: "Failed to run project monitor checks" });
+  }
+};
+
+export const pauseProjectMonitoring = async (req, res) => {
+  try {
+    const { projectId } = req.params;
+    const project = await Project.findOne({ _id: projectId, userId: req.user.userId });
+    if (!project) return res.status(404).json({ error: "Project not found" });
+
+    await Monitor.updateMany(
+      { projectId, userId: req.user.userId },
+      { $set: { isEnabled: false, manuallyDisabled: true, status: 'paused' } }
+    );
+    const monitors = await Monitor.find({ projectId }).sort({ type: -1 }).lean();
+    res.json({ success: true, monitors });
+  } catch (error) {
+    console.error("Pause project monitoring error:", error);
+    res.status(500).json({ error: "Failed to pause project monitoring" });
+  }
+};
+
+export const resumeProjectMonitoring = async (req, res) => {
+  try {
+    const { projectId } = req.params;
+    const project = await Project.findOne({ _id: projectId, userId: req.user.userId });
+    if (!project) return res.status(404).json({ error: "Project not found" });
+
+    const existingCount = await Monitor.countDocuments({ projectId });
+    if (existingCount === 0) {
+      await createDefaultMonitors(projectId, null, null, { awaitInitialCheck: true, forceEnable: true });
+    } else {
+      await Monitor.updateMany(
+        { projectId, userId: req.user.userId },
+        { $set: { isEnabled: true, manuallyDisabled: false, status: 'unknown' } }
+      );
+      await runProjectMonitors(projectId, { force: true });
+    }
+    const monitors = await Monitor.find({ projectId }).sort({ type: -1 }).lean();
+    res.json({ success: true, monitors });
+  } catch (error) {
+    console.error("Resume project monitoring error:", error);
+    res.status(500).json({ error: "Failed to resume project monitoring" });
+  }
+};
+
+export const stopProjectMonitoring = async (req, res) => {
+  try {
+    const { projectId } = req.params;
+    const project = await Project.findOne({ _id: projectId, userId: req.user.userId });
+    if (!project) return res.status(404).json({ error: "Project not found" });
+
+    await Monitor.updateMany(
+      { projectId, userId: req.user.userId },
+      { $set: { isEnabled: false, manuallyDisabled: true, status: 'stopped' } }
+    );
+    const monitors = await Monitor.find({ projectId }).sort({ type: -1 }).lean();
+    res.json({ success: true, monitors });
+  } catch (error) {
+    console.error("Stop project monitoring error:", error);
+    res.status(500).json({ error: "Failed to stop project monitoring" });
   }
 };
 
@@ -141,17 +286,15 @@ export const getProjectMonitorSummary = async (req, res) => {
     const project = await Project.findOne({ _id: projectId, userId: req.user.userId });
     if (!project) return res.status(404).json({ error: "Project not found" });
 
-    let monitors = await Monitor.find({ projectId }).lean();
-    
-    // Auto-create monitors if they don't exist for this project
-    if (monitors.length === 0) {
-      try {
-        await createDefaultMonitors(projectId);
-        monitors = await Monitor.find({ projectId }).lean();
-      } catch (err) {
-        console.error("Failed to auto-create monitors in summary:", err);
-      }
+    // Sync monitors for any deployed services (frontend only, backend only, or both)
+    // and ensure enabled monitors that have never been checked get probed immediately
+    try {
+      await createDefaultMonitors(projectId, null, null, { awaitInitialCheck: true });
+    } catch (err) {
+      console.error("Failed to sync monitors in summary:", err);
     }
+
+    const monitors = await Monitor.find({ projectId }).sort({ type: -1 }).lean();
 
     const monitorIds = monitors.map(m => m._id);
     const { startDate, endDate, label } = getMonitorRange(timeRange);
@@ -208,6 +351,8 @@ export const getProjectMonitorSummary = async (req, res) => {
 
     const frontend = statsForType('frontend');
     const backend = statsForType('backend');
+    const frontendMonitor = monitors.find(m => m.type === 'frontend') || null;
+    const backendMonitor = monitors.find(m => m.type === 'backend') || null;
     const summary = {
       timeRange,
       rangeLabel: label,
@@ -215,6 +360,13 @@ export const getProjectMonitorSummary = async (req, res) => {
       endDate,
       frontend,
       backend,
+      monitors,
+      services: {
+        hasFrontend: Boolean(frontendMonitor),
+        hasBackend: Boolean(backendMonitor),
+        frontendMonitor,
+        backendMonitor,
+      },
       // Kept for compatibility with existing dashboard consumers.
       frontendUptime: frontend.uptimePercentage,
       backendUptime: backend.uptimePercentage,

@@ -11,7 +11,10 @@ import { promisify } from 'util';
 
 const resolve4 = promisify(dns.resolve4);
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
-const ALERT_FROM_EMAIL = process.env.ALERT_FROM_EMAIL || 'DeployAI <alerts@deployai.test>';
+const ALERT_FROM_EMAIL =
+  process.env.ALERT_FROM_EMAIL ||
+  process.env.NOTIFICATION_FROM_EMAIL ||
+  'DeployAI <onboarding@resend.dev>';
 
 // Security: Prevent SSRF (Server-Side Request Forgery)
 // We must not allow monitors to probe internal cloud metadata, loopback, or private networks
@@ -68,10 +71,17 @@ async function validateMonitorUrl(targetUrl) {
   }
 }
 
-export const createDefaultMonitors = async (projectId, passedFrontendUrl = null, passedBackendUrl = null) => {
+export const createDefaultMonitors = async (
+  projectId,
+  passedFrontendUrl = null,
+  passedBackendUrl = null,
+  options = {}
+) => {
+  const { awaitInitialCheck = true, forceEnable = false } = options;
   const project = await Project.findById(projectId);
   if (!project) throw new Error("Project not found");
 
+  const projectLabel = project.repoName || project.name || "Service";
   const domainSetup = await DomainSetup.findOne({ projectId, status: 'active' }).sort({ createdAt: -1 });
   const latestFrontendDeploy = await Deployment.findOne({ projectId, status: { $in: ['success', 'completed'] }, type: { $in: ['frontend', 'full'] } }).sort({ createdAt: -1 });
   const latestBackendDeploy = await Deployment.findOne({ projectId, status: { $in: ['success', 'completed'] }, type: { $in: ['backend', 'full'] } }).sort({ createdAt: -1 });
@@ -80,14 +90,18 @@ export const createDefaultMonitors = async (projectId, passedFrontendUrl = null,
   let backendUrl = passedBackendUrl;
 
   if (!frontendUrl && domainSetup && domainSetup.targetService !== 'backend') {
-    frontendUrl = `https://${domainSetup.frontendDomain || domainSetup.rootDomain}`;
-  } else if (!frontendUrl && latestFrontendDeploy) {
+    const feDomainHost = domainSetup.frontendDomain || (domainSetup.targetService === 'frontend' ? domainSetup.rootDomain : null);
+    if (feDomainHost) frontendUrl = `https://${feDomainHost}`;
+  }
+  if (!frontendUrl && latestFrontendDeploy) {
     frontendUrl = latestFrontendDeploy.finalSummary?.frontendUrl || latestFrontendDeploy.deploymentUrl || latestFrontendDeploy.providerUrl || latestFrontendDeploy.frontendUrl;
   }
 
   if (!backendUrl && domainSetup && domainSetup.targetService !== 'frontend') {
-    backendUrl = `https://${domainSetup.backendDomain || domainSetup.rootDomain}`;
-  } else if (!backendUrl && latestBackendDeploy) {
+    const beDomainHost = domainSetup.backendDomain || (domainSetup.targetService === 'backend' ? domainSetup.rootDomain : null);
+    if (beDomainHost) backendUrl = `https://${beDomainHost}`;
+  }
+  if (!backendUrl && latestBackendDeploy) {
     backendUrl = latestBackendDeploy.finalSummary?.providerBackendUrl || latestBackendDeploy.finalSummary?.backendUrl || latestBackendDeploy.providerUrl || latestBackendDeploy.backendUrl;
   }
   
@@ -95,97 +109,143 @@ export const createDefaultMonitors = async (projectId, passedFrontendUrl = null,
   if (backendUrl && !backendUrl.startsWith('http')) backendUrl = `https://${backendUrl}`;
 
   if (!frontendUrl && !backendUrl) {
-    return { created: 0, message: "No URLs available to monitor" };
+    return { created: 0, frontendUrl: null, backendUrl: null, message: "No deployed URLs available to monitor" };
   }
 
   let createdCount = 0;
+  const probeIds = [];
 
-  if (frontendUrl) {
-    let feMonitor = await Monitor.findOne({ projectId, type: 'frontend' });
+  const syncMonitor = async (type, url, healthPath) => {
+    let monitor = await Monitor.findOne({ projectId, type });
     let shouldProbe = false;
-    if (!feMonitor) {
-      feMonitor = new Monitor({
+
+    if (!monitor) {
+      monitor = new Monitor({
         userId: project.userId,
         projectId,
         domainSetupId: domainSetup?._id,
-        name: `${project.name} Frontend`,
-        type: 'frontend',
-        url: frontendUrl,
-        healthPath: '/'
+        name: `${projectLabel} ${type === 'frontend' ? 'Frontend' : 'Backend'}`,
+        type,
+        url,
+        healthPath,
+        isEnabled: true,
+        manuallyDisabled: false,
+        status: 'unknown',
       });
-      await feMonitor.save();
+      await monitor.save();
       createdCount++;
       shouldProbe = true;
-    } else if (feMonitor.url !== frontendUrl) {
-      feMonitor.url = frontendUrl;
-      await feMonitor.save();
-      shouldProbe = true;
+    } else {
+      let dirty = false;
+      if (monitor.url !== url) {
+        monitor.url = url;
+        dirty = true;
+      }
+      if (monitor.name?.startsWith('undefined ')) {
+        monitor.name = `${projectLabel} ${type === 'frontend' ? 'Frontend' : 'Backend'}`;
+        dirty = true;
+      }
+      const isManuallyStoppedOrPaused = monitor.manuallyDisabled || ['paused', 'stopped'].includes(monitor.status);
+      if (forceEnable) {
+        if (!monitor.isEnabled || monitor.manuallyDisabled || ['paused', 'stopped'].includes(monitor.status)) {
+          monitor.isEnabled = true;
+          monitor.manuallyDisabled = false;
+          if (['paused', 'stopped'].includes(monitor.status)) {
+            monitor.status = 'unknown';
+          }
+          dirty = true;
+        }
+        shouldProbe = true;
+      } else if (!isManuallyStoppedOrPaused && (!monitor.lastCheckedAt || dirty)) {
+        if (!monitor.isEnabled) {
+          monitor.isEnabled = true;
+          dirty = true;
+        }
+        shouldProbe = true;
+      }
+      if (dirty) {
+        await monitor.save();
+      }
     }
-    if (shouldProbe || !feMonitor.lastCheckedAt) {
-      void runMonitorCheck(feMonitor._id).catch(() => {});
+
+    if (shouldProbe) {
+      probeIds.push(monitor._id);
     }
+  };
+
+  if (frontendUrl) {
+    await syncMonitor('frontend', frontendUrl, '/');
   }
 
   if (backendUrl) {
-    let beMonitor = await Monitor.findOne({ projectId, type: 'backend' });
-    let shouldProbe = false;
-    if (!beMonitor) {
-      beMonitor = new Monitor({
-        userId: project.userId,
-        projectId,
-        domainSetupId: domainSetup?._id,
-        name: `${project.name} Backend`,
-        type: 'backend',
-        url: backendUrl,
-        healthPath: '/health'
-      });
-      await beMonitor.save();
-      createdCount++;
-      shouldProbe = true;
-    } else if (beMonitor.url !== backendUrl) {
-      beMonitor.url = backendUrl;
-      await beMonitor.save();
-      shouldProbe = true;
-    }
-    if (shouldProbe || !beMonitor.lastCheckedAt) {
-      void runMonitorCheck(beMonitor._id).catch(() => {});
+    await syncMonitor('backend', backendUrl, '/health');
+  }
+
+  if (probeIds.length > 0) {
+    const runProbes = Promise.all(
+      probeIds.map((id) => runMonitorCheck(id).catch((err) => console.warn('[Monitor] Initial probe failed:', err?.message)))
+    );
+    if (awaitInitialCheck) {
+      await runProbes;
+    } else {
+      void runProbes;
     }
   }
 
-  return { created: createdCount, frontendUrl, backendUrl };
+  return { created: createdCount, probed: probeIds.length, frontendUrl: frontendUrl || null, backendUrl: backendUrl || null };
 };
 
+const escapeAlertHtml = (val) =>
+  String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
 const sendAlertEmail = async (monitor, user, type = 'down') => {
-  if (!resend) return;
-  
+  if (!resend) {
+    console.warn('[Monitor:email] Skipped alert email because RESEND_API_KEY is not configured.');
+    return false;
+  }
+  if (!user?.email) {
+    console.warn(`[Monitor:email] Skipped alert email for monitor ${monitor._id}: owner user has no email.`);
+    return false;
+  }
+  if (user.notificationPreferences?.emailEnabled === false) {
+    return false;
+  }
+
   const idempotencyKey = uuidv4();
-  
+  const fullTargetUrl = `${monitor.url}${monitor.healthPath && monitor.healthPath !== '/' ? monitor.healthPath : ''}`;
+
   let subject = '';
   let html = '';
-  
+
   if (type === 'down') {
     subject = `DeployAI Alert: ${monitor.name} is offline`;
     html = `
       <h3>DeployAI Monitoring Alert</h3>
-      <p><strong>Service:</strong> ${monitor.name} (${monitor.type})</p>
-      <p><strong>URL:</strong> ${monitor.url}${monitor.healthPath !== '/' ? monitor.healthPath : ''}</p>
+      <p><strong>Service:</strong> ${escapeAlertHtml(monitor.name)} (${escapeAlertHtml(monitor.type)})</p>
+      <p><strong>URL:</strong> ${escapeAlertHtml(fullTargetUrl)}</p>
       <p><strong>Failures:</strong> ${monitor.consecutiveFailures} consecutive checks</p>
-      <p><strong>Last error:</strong> ${monitor.lastErrorMessage}</p>
-      <p><strong>Last checked:</strong> ${monitor.lastCheckedAt}</p>
+      <p><strong>Last error:</strong> ${escapeAlertHtml(monitor.lastErrorMessage || (monitor.lastStatusCode ? `HTTP ${monitor.lastStatusCode}` : 'Unreachable'))}</p>
+      <p><strong>Last checked:</strong> ${escapeAlertHtml(monitor.lastCheckedAt)}</p>
       <p>Please check your application dashboard.</p>
     `;
   } else if (type === 'up') {
     subject = `DeployAI Recovery: ${monitor.name} is back online`;
     html = `
       <h3>DeployAI Monitoring Recovery</h3>
-      <p><strong>Service:</strong> ${monitor.name} (${monitor.type})</p>
-      <p><strong>URL:</strong> ${monitor.url}${monitor.healthPath !== '/' ? monitor.healthPath : ''}</p>
+      <p><strong>Service:</strong> ${escapeAlertHtml(monitor.name)} (${escapeAlertHtml(monitor.type)})</p>
+      <p><strong>URL:</strong> ${escapeAlertHtml(fullTargetUrl)}</p>
+      <p><strong>Response:</strong> ${monitor.lastStatusCode ? `HTTP ${monitor.lastStatusCode}` : 'OK'} (${monitor.lastResponseTimeMs ?? '-'}ms)</p>
       <p>Your service is now responding correctly.</p>
     `;
   }
 
   try {
-    await resend.emails.send({
+    const { data, error } = await resend.emails.send({
       from: ALERT_FROM_EMAIL,
       to: user.email,
       subject,
@@ -194,15 +254,22 @@ const sendAlertEmail = async (monitor, user, type = 'down') => {
         'Idempotency-Key': idempotencyKey
       }
     });
+    if (error) {
+      console.error(`[Monitor:email] Resend rejected ${type} email to ${user.email} from ${ALERT_FROM_EMAIL}:`, error);
+      return false;
+    }
+    console.log(`[Monitor:email] Sent ${type} email to ${user.email} (id: ${data?.id || 'ok'})`);
+    return true;
   } catch (error) {
-    console.error("Failed to send alert email:", error);
+    console.error("[Monitor:email] Failed to send alert email:", error);
+    return false;
   }
 };
 
-export const runMonitorCheck = async (monitorId) => {
+export const runMonitorCheck = async (monitorId, { force = false } = {}) => {
   // Populate userId so we can send alerts without a second DB round-trip
-  const monitor = await Monitor.findById(monitorId).populate('userId', 'email');
-  if (!monitor || !monitor.isEnabled) return null;
+  const monitor = await Monitor.findById(monitorId).populate('userId', 'email notificationPreferences');
+  if (!monitor || (!monitor.isEnabled && !force)) return null;
 
   const targetUrl = monitor.healthPath !== '/' 
     ? (monitor.url.endsWith('/') ? monitor.url.slice(0, -1) + monitor.healthPath : monitor.url + monitor.healthPath) 
@@ -292,20 +359,24 @@ export const runMonitorCheck = async (monitorId) => {
     monitor.consecutiveFailures = 0;
     
     if (monitor.alertStatus === 'sent') {
-      await sendAlertEmail(monitor, monitor.userId, 'up');
-      monitor.alertStatus = 'recovered';
+      const sentUp = await sendAlertEmail(monitor, monitor.userId, 'up');
+      if (sentUp) {
+        monitor.alertStatus = 'recovered';
+      }
     }
   } else {
     monitor.failedChecks += 1;
     monitor.consecutiveFailures += 1;
     
-    if (monitor.consecutiveFailures >= 3) {
-      const thirtyMinsAgo = new Date(Date.now() - 30 * 60000);
-      if (!monitor.lastAlertSentAt || monitor.lastAlertSentAt < thirtyMinsAgo) {
-        await sendAlertEmail(monitor, monitor.userId, 'down');
-        monitor.lastAlertSentAt = new Date();
-        monitor.alertCount += 1;
-        monitor.alertStatus = 'sent';
+    if (monitor.consecutiveFailures >= 2) {
+      const cooldownAgo = new Date(Date.now() - 25 * 60000);
+      if (!monitor.lastAlertSentAt || monitor.lastAlertSentAt < cooldownAgo) {
+        const sentDown = await sendAlertEmail(monitor, monitor.userId, 'down');
+        if (sentDown) {
+          monitor.lastAlertSentAt = new Date();
+          monitor.alertCount += 1;
+          monitor.alertStatus = 'sent';
+        }
       }
     }
   }
@@ -317,14 +388,52 @@ export const runMonitorCheck = async (monitorId) => {
   return monitor;
 };
 
-export const runProjectMonitors = async (projectId) => {
-  const monitors = await Monitor.find({ projectId, isEnabled: true });
-  const results = [];
-  for (const m of monitors) {
-    const res = await runMonitorCheck(m._id);
-    results.push(res);
+export const runProjectMonitors = async (projectId, { force = false } = {}) => {
+  const query = force ? { projectId } : { projectId, isEnabled: true };
+  const monitors = await Monitor.find(query);
+  const results = await Promise.all(
+    monitors.map((m) => runMonitorCheck(m._id, { force }).catch((err) => {
+      console.error(`[Monitor] Check failed for ${m._id}:`, err?.message);
+      return null;
+    }))
+  );
+  return results.filter(Boolean);
+};
+
+export const ensureMonitorsForAllDeployedProjects = async ({ userId = null, runUnchecked = true, forceEnable = false } = {}) => {
+  const filter = userId ? { userId, status: { $in: ['success', 'completed'] } } : { status: { $in: ['success', 'completed'] } };
+  const domainFilter = userId ? { userId, status: 'active' } : { status: 'active' };
+
+  const [depProjectIds, domProjectIds] = await Promise.all([
+    Deployment.distinct('projectId', filter),
+    DomainSetup.distinct('projectId', domainFilter),
+  ]);
+
+  const uniqueIds = Array.from(
+    new Set([...depProjectIds, ...domProjectIds].map((id) => id?.toString()).filter(Boolean))
+  );
+
+  let synced = 0;
+  let created = 0;
+  const BATCH_SIZE = 5;
+  for (let i = 0; i < uniqueIds.length; i += BATCH_SIZE) {
+    const batch = uniqueIds.slice(i, i + BATCH_SIZE);
+    const results = await Promise.all(
+      batch.map((pid) =>
+        createDefaultMonitors(pid, null, null, { awaitInitialCheck: runUnchecked, forceEnable }).catch((err) => {
+          console.warn(`[Monitor:sync] Skipped project ${pid}:`, err?.message);
+          return null;
+        })
+      )
+    );
+    for (const r of results) {
+      if (r) {
+        synced++;
+        created += r.created || 0;
+      }
+    }
   }
-  return results;
+  return { projectsScanned: uniqueIds.length, synced, created };
 };
 
 export const runAllMonitors = async () => {

@@ -313,10 +313,10 @@ export default defineWorkflow("project-deployment-pipeline", 1, async ({ payload
     }
   }
 
-  // Auto-create monitors when everything completes successfully
+  // Auto-create and probe monitors by default when deployment completes successfully
   await step.run("auto_create_monitors_v1", async () => {
      try {
-       await createDefaultMonitors(projectId);
+       await createDefaultMonitors(projectId, frontendUrl, backendUrl, { awaitInitialCheck: true });
      } catch (err) {
        console.error("Monitor auto-creation failed:", err);
      }

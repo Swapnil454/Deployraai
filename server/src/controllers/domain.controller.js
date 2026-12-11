@@ -1614,7 +1614,7 @@ export const checkDomainHealth = async (req, res) => {
             healthObj.status === 'warning' ? 'degraded' :
             'offline';
           await Monitor.findOneAndUpdate(
-            { projectId, type },
+            { projectId, type, isEnabled: true },
             {
               status: monitorStatus,
               lastCheckedAt: healthObj.checkedAt,

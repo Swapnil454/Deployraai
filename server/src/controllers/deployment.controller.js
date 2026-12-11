@@ -1100,6 +1100,8 @@ export const rollbackDeployment = async (req, res) => {
             }]
           });
 
+          await createDefaultMonitors(oldDeployment.projectId._id).catch(() => {});
+
           return res.json({ success: true, deploymentId: newDeployment._id });
         } else {
            return res.status(400).json({ error: "Vercel configuration missing" });
