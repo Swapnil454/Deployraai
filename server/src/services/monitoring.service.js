@@ -5,6 +5,7 @@ import Project from '../models/Project.js';
 import DomainSetup from '../models/DomainSetup.js';
 import Deployment from '../models/Deployment.js';
 import User from '../models/User.js';
+import { uptimeDb } from '../uptime-cron/db.js';
 import { v4 as uuidv4 } from 'uuid';
 import dns from 'dns';
 import { promisify } from 'util';
@@ -71,25 +72,134 @@ async function validateMonitorUrl(targetUrl) {
   }
 }
 
-export const createDefaultMonitors = async (
-  projectId,
-  passedFrontendUrl = null,
-  passedBackendUrl = null,
-  options = {}
-) => {
-  const { awaitInitialCheck = true, forceEnable = false } = options;
-  const project = await Project.findById(projectId);
-  if (!project) throw new Error("Project not found");
+const buildFullMonitorUrl = (monitor) =>
+  monitor.healthPath && monitor.healthPath !== '/'
+    ? (monitor.url.endsWith('/') ? monitor.url.slice(0, -1) + monitor.healthPath : monitor.url + monitor.healthPath)
+    : monitor.url;
 
-  const projectLabel = project.repoName || project.name || "Service";
-  const domainSetup = await DomainSetup.findOne({ projectId, status: 'active' }).sort({ createdAt: -1 });
-  const latestFrontendDeploy = await Deployment.findOne({ projectId, status: { $in: ['success', 'completed'] }, type: { $in: ['frontend', 'full'] } }).sort({ createdAt: -1 });
-  const latestBackendDeploy = await Deployment.findOne({ projectId, status: { $in: ['success', 'completed'] }, type: { $in: ['backend', 'full'] } }).sort({ createdAt: -1 });
+/**
+ * Syncs a Project Deployment Monitor into Postgres `uptime_monitors` (UPTIMER_DB)
+ * so both the Go Uptime Engine (LISTEN monitor_updates) and Node BG Checker monitor it.
+ */
+export const syncMonitorToUptimeCron = async (monitor, projectLabel = 'Deployment') => {
+  if (!monitor) return null;
+  const userIdStr = String(monitor.userId?._id || monitor.userId || '');
+  if (!userIdStr) return null;
 
-  let frontendUrl = passedFrontendUrl;
-  let backendUrl = passedBackendUrl;
+  const targetUrl = buildFullMonitorUrl(monitor);
+  const paused = !monitor.isEnabled || ['paused', 'stopped'].includes(monitor.status);
+  const nextStatus = paused ? 'paused' : 'pending';
+  const tags = ['deployra', monitor.type, projectLabel].filter(Boolean);
 
-  if (!frontendUrl && domainSetup && domainSetup.targetService !== 'backend') {
+  try {
+    // 1. Update if already linked by uptimeMonitorId
+    if (monitor.uptimeMonitorId) {
+      const upd = await uptimeDb.query(
+        `UPDATE uptime_monitors
+         SET url = $1,
+             interval_seconds = 1800,
+             http_method = 'GET',
+             is_paused = $2,
+             status = CASE WHEN $2 THEN 'paused' WHEN status = 'paused' THEN 'pending' ELSE status END,
+             managed_by = 'engine',
+             tags = $3,
+             updated_at = NOW()
+         WHERE id = $4 AND user_id = $5
+         RETURNING id`,
+        [targetUrl, paused, tags, monitor.uptimeMonitorId, userIdStr]
+      );
+      if (upd.rowCount > 0) {
+        return upd.rows[0].id;
+      }
+    }
+
+    // 2. Avoid duplicates: check if same user+url (or base monitor.url) already exists in uptime_monitors
+    const existing = await uptimeDb.query(
+      `SELECT id FROM uptime_monitors
+       WHERE user_id = $1 AND (url = $2 OR url = $3)
+       ORDER BY created_at DESC LIMIT 1`,
+      [userIdStr, targetUrl, monitor.url]
+    );
+    if (existing.rowCount > 0) {
+      const existingId = existing.rows[0].id;
+      await uptimeDb.query(
+        `UPDATE uptime_monitors
+         SET url = $1,
+             interval_seconds = 1800,
+             http_method = 'GET',
+             is_paused = $2,
+             status = CASE WHEN $2 THEN 'paused' WHEN status = 'paused' THEN 'pending' ELSE status END,
+             managed_by = 'engine',
+             tags = $3,
+             updated_at = NOW()
+         WHERE id = $4`,
+        [targetUrl, paused, tags, existingId]
+      );
+      if (monitor.uptimeMonitorId !== existingId) {
+        monitor.uptimeMonitorId = existingId;
+        await monitor.save().catch(() => {});
+      }
+      return existingId;
+    }
+
+    // 3. Ensure default group & insert into uptime_monitors (Postgres trigger fires pg_notify 'monitor_updates')
+    const groupRes = await uptimeDb.query(
+      `INSERT INTO uptime_groups (user_id, name)
+       VALUES ($1, 'Monitors (default)')
+       ON CONFLICT (user_id, name) DO UPDATE SET name = EXCLUDED.name
+       RETURNING id`,
+      [userIdStr]
+    );
+    const groupId = groupRes.rows[0]?.id || null;
+
+    const ins = await uptimeDb.query(
+      `INSERT INTO uptime_monitors (
+         user_id, url, group_id, tags,
+         interval_seconds, timeout_seconds, http_method, monitor_type,
+         follow_redirects, up_status_codes, status, is_paused, managed_by
+       ) VALUES (
+         $1, $2, $3, $4,
+         1800, 30, 'GET', 'http',
+         TRUE, ARRAY['2xx', '3xx'], $5, $6, 'engine'
+       ) RETURNING id`,
+      [userIdStr, targetUrl, groupId, tags, nextStatus, paused]
+    );
+    const newId = ins.rows[0]?.id || null;
+    if (newId) {
+      monitor.uptimeMonitorId = newId;
+      await monitor.save().catch(() => {});
+    }
+    return newId;
+  } catch (err) {
+    console.warn(`[Monitor:uptimeSync] Failed to sync ${targetUrl} to uptime_monitors:`, err?.message);
+    return null;
+  }
+};
+
+export const removeMonitorFromUptimeCron = async (monitor) => {
+  if (!monitor?.uptimeMonitorId) return;
+  const userIdStr = String(monitor.userId?._id || monitor.userId || '');
+  try {
+    await uptimeDb.query(
+      `DELETE FROM uptime_monitors WHERE id = $1 AND user_id = $2`,
+      [monitor.uptimeMonitorId, userIdStr]
+    );
+  } catch (err) {
+    console.warn(`[Monitor:uptimeSync] Failed to remove ${monitor.uptimeMonitorId}:`, err?.message);
+  }
+  monitor.uptimeMonitorId = null;
+  await monitor.save().catch(() => {});
+};
+
+export const resolveProjectDeployUrls = async (projectId) => {
+  const domainSetup = await DomainSetup.findOne({ projectId, status: 'active' }).sort({ createdAt: -1 }).lean();
+  const latestFrontendDeploy = await Deployment.findOne({ projectId, status: { $in: ['success', 'completed'] }, type: { $in: ['frontend', 'full'] } }).sort({ createdAt: -1 }).lean();
+  const latestBackendDeploy = await Deployment.findOne({ projectId, status: { $in: ['success', 'completed'] }, type: { $in: ['backend', 'full'] } }).sort({ createdAt: -1 }).lean();
+
+  let frontendUrl = null;
+  let backendUrl = null;
+
+  if (domainSetup && domainSetup.targetService !== 'backend') {
     const feDomainHost = domainSetup.frontendDomain || (domainSetup.targetService === 'frontend' ? domainSetup.rootDomain : null);
     if (feDomainHost) frontendUrl = `https://${feDomainHost}`;
   }
@@ -97,14 +207,34 @@ export const createDefaultMonitors = async (
     frontendUrl = latestFrontendDeploy.finalSummary?.frontendUrl || latestFrontendDeploy.deploymentUrl || latestFrontendDeploy.providerUrl || latestFrontendDeploy.frontendUrl;
   }
 
-  if (!backendUrl && domainSetup && domainSetup.targetService !== 'frontend') {
+  if (domainSetup && domainSetup.targetService !== 'frontend') {
     const beDomainHost = domainSetup.backendDomain || (domainSetup.targetService === 'backend' ? domainSetup.rootDomain : null);
     if (beDomainHost) backendUrl = `https://${beDomainHost}`;
   }
   if (!backendUrl && latestBackendDeploy) {
     backendUrl = latestBackendDeploy.finalSummary?.providerBackendUrl || latestBackendDeploy.finalSummary?.backendUrl || latestBackendDeploy.providerUrl || latestBackendDeploy.backendUrl;
   }
-  
+
+  if (frontendUrl && !frontendUrl.startsWith('http')) frontendUrl = `https://${frontendUrl}`;
+  if (backendUrl && !backendUrl.startsWith('http')) backendUrl = `https://${backendUrl}`;
+  return { frontendUrl: frontendUrl || null, backendUrl: backendUrl || null, domainSetup };
+};
+
+export const createDefaultMonitors = async (
+  projectId,
+  passedFrontendUrl = null,
+  passedBackendUrl = null,
+  options = {}
+) => {
+  const { awaitInitialCheck = true, forceEnable = false, syncToUptime = true } = options;
+  const project = await Project.findById(projectId);
+  if (!project) throw new Error("Project not found");
+
+  const projectLabel = project.repoName || project.name || "Service";
+  const resolved = await resolveProjectDeployUrls(projectId);
+  let frontendUrl = passedFrontendUrl || resolved.frontendUrl;
+  let backendUrl = passedBackendUrl || resolved.backendUrl;
+
   if (frontendUrl && !frontendUrl.startsWith('http')) frontendUrl = `https://${frontendUrl}`;
   if (backendUrl && !backendUrl.startsWith('http')) backendUrl = `https://${backendUrl}`;
 
@@ -114,6 +244,7 @@ export const createDefaultMonitors = async (
 
   let createdCount = 0;
   const probeIds = [];
+  const monitorsToSync = [];
 
   const syncMonitor = async (type, url, healthPath) => {
     let monitor = await Monitor.findOne({ projectId, type });
@@ -123,7 +254,7 @@ export const createDefaultMonitors = async (
       monitor = new Monitor({
         userId: project.userId,
         projectId,
-        domainSetupId: domainSetup?._id,
+        domainSetupId: resolved.domainSetup?._id,
         name: `${projectLabel} ${type === 'frontend' ? 'Frontend' : 'Backend'}`,
         type,
         url,
@@ -156,7 +287,7 @@ export const createDefaultMonitors = async (
           dirty = true;
         }
         shouldProbe = true;
-      } else if (!isManuallyStoppedOrPaused && (!monitor.lastCheckedAt || dirty)) {
+      } else if (!isManuallyStoppedOrPaused && (!monitor.lastCheckedAt || (monitor.totalChecks || 0) === 0 || dirty)) {
         if (!monitor.isEnabled) {
           monitor.isEnabled = true;
           dirty = true;
@@ -170,6 +301,8 @@ export const createDefaultMonitors = async (
 
     if (shouldProbe) {
       probeIds.push(monitor._id);
+    } else if (syncToUptime && monitor.isEnabled && !monitor.uptimeMonitorId) {
+      monitorsToSync.push(monitor);
     }
   };
 
@@ -183,13 +316,21 @@ export const createDefaultMonitors = async (
 
   if (probeIds.length > 0) {
     const runProbes = Promise.all(
-      probeIds.map((id) => runMonitorCheck(id).catch((err) => console.warn('[Monitor] Initial probe failed:', err?.message)))
+      probeIds.map((id) =>
+        runMonitorCheck(id, { syncUptime: syncToUptime, projectLabel }).catch((err) =>
+          console.warn('[Monitor] Initial probe failed:', err?.message)
+        )
+      )
     );
     if (awaitInitialCheck) {
       await runProbes;
     } else {
       void runProbes;
     }
+  }
+
+  if (syncToUptime && monitorsToSync.length > 0) {
+    await Promise.all(monitorsToSync.map((m) => syncMonitorToUptimeCron(m, projectLabel)));
   }
 
   return { created: createdCount, probed: probeIds.length, frontendUrl: frontendUrl || null, backendUrl: backendUrl || null };
@@ -266,14 +407,12 @@ const sendAlertEmail = async (monitor, user, type = 'down') => {
   }
 };
 
-export const runMonitorCheck = async (monitorId, { force = false } = {}) => {
+export const runMonitorCheck = async (monitorId, { force = false, syncUptime = false, projectLabel = null } = {}) => {
   // Populate userId so we can send alerts without a second DB round-trip
   const monitor = await Monitor.findById(monitorId).populate('userId', 'email notificationPreferences');
   if (!monitor || (!monitor.isEnabled && !force)) return null;
 
-  const targetUrl = monitor.healthPath !== '/' 
-    ? (monitor.url.endsWith('/') ? monitor.url.slice(0, -1) + monitor.healthPath : monitor.url + monitor.healthPath) 
-    : monitor.url;
+  let targetUrl = buildFullMonitorUrl(monitor);
 
   const startTime = Date.now();
   let statusCode = null;
@@ -303,7 +442,10 @@ export const runMonitorCheck = async (monitorId, { force = false } = {}) => {
          signal: controller.signal,
          redirect: 'follow'
        });
-       if (res.status === 404) {
+       if (res.status !== 404) {
+         monitor.healthPath = '/api/health';
+         targetUrl = apiHealthUrl;
+       } else {
          // Fallback to /
          await validateMonitorUrl(monitor.url); // Validate fallback
          res = await fetch(monitor.url, { 
@@ -311,6 +453,10 @@ export const runMonitorCheck = async (monitorId, { force = false } = {}) => {
            signal: controller.signal,
            redirect: 'follow'
          });
+         if (res.status !== 404) {
+           monitor.healthPath = '/';
+           targetUrl = monitor.url;
+         }
        }
     }
 
@@ -385,14 +531,24 @@ export const runMonitorCheck = async (monitorId, { force = false } = {}) => {
   monitor.uptimePercentage = (monitor.successfulChecks / monitor.totalChecks) * 100;
   
   await monitor.save();
+
+  if (syncUptime || force) {
+    let label = projectLabel;
+    if (!label) {
+      const p = await Project.findById(monitor.projectId).select('repoName name').lean().catch(() => null);
+      label = p?.repoName || p?.name || 'Deployment';
+    }
+    await syncMonitorToUptimeCron(monitor, label);
+  }
+
   return monitor;
 };
 
-export const runProjectMonitors = async (projectId, { force = false } = {}) => {
+export const runProjectMonitors = async (projectId, { force = false, syncUptime = false } = {}) => {
   const query = force ? { projectId } : { projectId, isEnabled: true };
   const monitors = await Monitor.find(query);
   const results = await Promise.all(
-    monitors.map((m) => runMonitorCheck(m._id, { force }).catch((err) => {
+    monitors.map((m) => runMonitorCheck(m._id, { force, syncUptime }).catch((err) => {
       console.error(`[Monitor] Check failed for ${m._id}:`, err?.message);
       return null;
     }))

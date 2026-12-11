@@ -1,6 +1,6 @@
 import cron from 'node-cron';
 import pg from 'pg';
-import { runAllMonitors, ensureMonitorsForAllDeployedProjects } from './services/monitoring.service.js';
+import { runAllMonitors } from './services/monitoring.service.js';
 import DomainSetup from './models/DomainSetup.js';
 import { verifyDomainLogic } from './controllers/domain.controller.js';
 
@@ -91,8 +91,7 @@ export const initCron = () => {
         if (!rows[0].locked) return;
         lockAcquired = true;
 
-        console.log('[Cron:monitors] Syncing monitors for all deployed projects & running 30-minute checks...');
-        await ensureMonitorsForAllDeployedProjects({ runUnchecked: true });
+        console.log('[Cron:monitors] Running 30-minute deployment monitor checks...');
         await runAllMonitors();
         console.log('[Cron:monitors] Finished deployment monitor checks.');
       } catch (error) {

@@ -4,7 +4,10 @@ import { uptimeDb } from "./db.js";
 import User from "../models/User.js";
 
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
-const FROM_EMAIL = process.env.NOTIFICATION_FROM_EMAIL || "Deployra <notifications@tracepilot.com>";
+const FROM_EMAIL =
+  process.env.NOTIFICATION_FROM_EMAIL ||
+  process.env.ALERT_FROM_EMAIL ||
+  "Deployra <onboarding@resend.dev>";
 const FRONTEND_URL = (process.env.FRONTEND_URL || process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000").replace(/\/+$/, "");
 
 const VALID_SEAT_TYPES = new Set(["full", "notify_only"]);
@@ -85,6 +88,14 @@ export async function ensureTeamSchema() {
 
         CREATE INDEX IF NOT EXISTS idx_uptime_incident_notifications_lookup
           ON uptime_incident_notifications (incident_id, member_id, sent_at DESC);
+
+        CREATE TABLE IF NOT EXISTS uptime_owner_incident_emails (
+          incident_id UUID NOT NULL REFERENCES uptime_incidents(id) ON DELETE CASCADE,
+          event_type TEXT NOT NULL,
+          recipient_email TEXT NOT NULL,
+          sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          PRIMARY KEY (incident_id, event_type)
+        );
       `)
       .catch((err) => {
         teamSchemaPromise = null;
@@ -169,7 +180,7 @@ async function sendInviteEmail({ toEmail, inviterName, teamName, role, inviteUrl
   }
   const teamLabel = teamName ? ` (${teamName})` : "";
   try {
-    await resend.emails.send({
+    const { error } = await resend.emails.send({
       from: FROM_EMAIL,
       to: toEmail,
       subject: `${inviterName} invited you to Deployra Uptime Monitoring${teamLabel}`,
@@ -190,6 +201,10 @@ async function sendInviteEmail({ toEmail, inviterName, teamName, role, inviteUrl
         </div>
       `,
     });
+    if (error) {
+      console.error("[TeamInvite] Resend rejected invite email:", error);
+      return false;
+    }
     return true;
   } catch (err) {
     console.error("[TeamInvite] Failed to send invite email:", err.message);
@@ -786,6 +801,77 @@ export async function acceptTeamInvite(req, res) {
   }
 }
 
+async function dispatchOwnerIncidentEmail({ monitor, incident, eventType, result, alreadyEmailedAddresses = new Set() }) {
+  if (!resend) return false;
+  const normalizedEvent = eventType === "resolved" ? "resolved" : "down";
+  try {
+    let ownerUserId = monitor.user_id;
+    if (!ownerUserId) {
+      const { rows } = await uptimeDb.query(`SELECT user_id FROM uptime_monitors WHERE id = $1`, [monitor.id]);
+      ownerUserId = rows[0]?.user_id;
+    }
+    if (!ownerUserId) return false;
+
+    const ownerUser = await User.findById(ownerUserId).select("email notificationPreferences").lean();
+    const ownerEmail = ownerUser?.email ? String(ownerUser.email).trim() : "";
+    if (!ownerEmail || ownerUser?.notificationPreferences?.emailEnabled === false) {
+      return false;
+    }
+    if (alreadyEmailedAddresses.has(ownerEmail.toLowerCase())) {
+      return false;
+    }
+
+    if (normalizedEvent === "resolved") {
+      const { rows: downRow } = await uptimeDb.query(
+        `SELECT 1 FROM uptime_owner_incident_emails WHERE incident_id = $1 AND event_type = 'down' LIMIT 1`,
+        [incident.id]
+      );
+      if (downRow.length === 0) return false;
+    }
+
+    const { rows: alreadySent } = await uptimeDb.query(
+      `SELECT 1 FROM uptime_owner_incident_emails WHERE incident_id = $1 AND event_type = $2 LIMIT 1`,
+      [incident.id, normalizedEvent]
+    );
+    if (alreadySent.length > 0) return false;
+
+    const targetName = monitor.url || monitor.target_host || monitor.dns_hostname || monitor.id;
+    const subject =
+      normalizedEvent === "resolved"
+        ? `Resolved: ${targetName} is back UP`
+        : `Alert (DOWN): ${targetName} is DOWN`;
+
+    const { error } = await resend.emails.send({
+      from: FROM_EMAIL,
+      to: ownerEmail,
+      subject,
+      html: `
+        <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:24px;background:#0c0d11;color:#f4f4f5;border-radius:12px;">
+          <h2 style="margin:0 0 10px;">${escapeHtml(subject)}</h2>
+          <p style="color:#a1a1aa;font-size:14px;">Monitor: <strong>${escapeHtml(targetName)}</strong></p>
+          <p style="color:#a1a1aa;font-size:14px;">Details: ${escapeHtml(result?.errorMessage || incident.first_error_message || incident.cause || normalizedEvent)}</p>
+          <p style="color:#71717a;font-size:12px;margin-top:16px;">Account Owner Alert • Deployra Uptime Monitoring</p>
+        </div>
+      `,
+    });
+
+    if (error) {
+      console.error(`[OwnerAlert] Resend rejected ${normalizedEvent} email to ${ownerEmail} from ${FROM_EMAIL}:`, error);
+      return false;
+    }
+
+    await uptimeDb.query(
+      `INSERT INTO uptime_owner_incident_emails (incident_id, event_type, recipient_email)
+       VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+      [incident.id, normalizedEvent, ownerEmail]
+    );
+    return true;
+  } catch (err) {
+    console.error("[OwnerAlert] Email dispatch error:", err.message);
+    return false;
+  }
+}
+
 /**
  * Dispatches per-person alert notifications (honoring channel toggles, delay_seconds, and repeat_interval_seconds)
  * whenever a monitor opens/continues/resolves an incident. Best-effort, never breaks check persistence.
@@ -811,10 +897,10 @@ export async function dispatchIncidentTeamAlerts({ monitor, incidentId, eventTyp
        WHERE mn.monitor_id = $1 AND tm.status = 'active'`,
       [monitor.id]
     );
-    if (members.length === 0) return;
 
     const elapsedSeconds = Math.floor((Date.now() - new Date(incident.started_at).getTime()) / 1000);
     const targetName = monitor.url || monitor.target_host || monitor.dns_hostname || monitor.id;
+    const emailedAddresses = new Set();
 
     for (const member of members) {
       // Honor escalation delay on downtime events
@@ -862,8 +948,8 @@ export async function dispatchIncidentTeamAlerts({ monitor, incidentId, eventTyp
             eventType === "resolved"
               ? `Resolved: ${targetName} is back UP`
               : `Alert (${eventType.toUpperCase()}): ${targetName} is DOWN`;
-          await resend.emails
-            .send({
+          try {
+            const { error } = await resend.emails.send({
               from: FROM_EMAIL,
               to: member.email,
               subject,
@@ -875,10 +961,17 @@ export async function dispatchIncidentTeamAlerts({ monitor, incidentId, eventTyp
                   <p style="color:#71717a;font-size:12px;margin-top:16px;">Delay: ${member.delay_seconds}s | Repeat: ${member.repeat_interval_seconds}s</p>
                 </div>
               `,
-            })
-            .catch((e) => console.error("[TeamAlert] Email send failed:", e.message));
+            });
+            if (error) {
+              console.error(`[TeamAlert] Resend rejected email to ${member.email} from ${FROM_EMAIL}:`, error);
+            } else {
+              channelsDispatched.push("email");
+              emailedAddresses.add(String(member.email).trim().toLowerCase());
+            }
+          } catch (e) {
+            console.error("[TeamAlert] Email send failed:", e.message);
+          }
         }
-        channelsDispatched.push("email");
       }
 
       if (member.push_enabled && member.push_webhook_url) {
@@ -918,6 +1011,15 @@ export async function dispatchIncidentTeamAlerts({ monitor, incidentId, eventTyp
         );
       }
     }
+
+    // Also notify the monitor account owner by email even if no team members were manually attached
+    await dispatchOwnerIncidentEmail({
+      monitor,
+      incident,
+      eventType,
+      result,
+      alreadyEmailedAddresses: emailedAddresses,
+    });
   } catch (err) {
     console.error("[TeamAlert] Dispatch error:", err.message);
   }
@@ -926,15 +1028,14 @@ export async function dispatchIncidentTeamAlerts({ monitor, incidentId, eventTyp
 let alertSweepRunning = false;
 /**
  * Periodic sweep so incidents opened/resolved by external Go probing engine
- * also trigger per-member email / push alerts and escalation delays.
+ * also trigger owner & per-member email / push alerts and escalation delays.
  */
 export async function dispatchPendingIncidentAlerts() {
   if (alertSweepRunning) return;
   alertSweepRunning = true;
   try {
     await ensureTeamSchema();
-    // Single SQL pass: returns ONLY incidents with at least one active member due right now
-    // (honoring escalation delay_seconds, repeat_interval_seconds, or recovery within 10m).
+    // Single SQL pass: returns incidents needing team-member OR account-owner alert/recovery email
     const { rows } = await uptimeDb.query(`
       SELECT DISTINCT ON (i.id)
         i.id AS incident_id,
@@ -942,13 +1043,14 @@ export async function dispatchPendingIncidentAlerts() {
         i.first_error_message,
         i.cause,
         m.id AS monitor_id,
+        m.user_id,
         m.url,
         m.target_host,
         m.dns_hostname
       FROM uptime_incidents i
       JOIN uptime_monitors m ON m.id = i.monitor_id
-      JOIN uptime_monitor_notifications mn ON mn.monitor_id = m.id
-      JOIN uptime_team_members tm ON tm.id = mn.member_id AND tm.status = 'active'
+      LEFT JOIN uptime_monitor_notifications mn ON mn.monitor_id = m.id
+      LEFT JOIN uptime_team_members tm ON tm.id = mn.member_id AND tm.status = 'active'
       LEFT JOIN LATERAL (
         SELECT n.id, n.event_type, n.sent_at
         FROM uptime_incident_notifications n
@@ -956,18 +1058,29 @@ export async function dispatchPendingIncidentAlerts() {
         ORDER BY n.sent_at DESC
         LIMIT 1
       ) last_notif ON TRUE
+      LEFT JOIN uptime_owner_incident_emails oe_down
+        ON oe_down.incident_id = i.id AND oe_down.event_type = 'down'
+      LEFT JOIN uptime_owner_incident_emails oe_res
+        ON oe_res.incident_id = i.id AND oe_res.event_type = 'resolved'
       WHERE (
-        i.resolved_at IS NULL
-        AND (tm.delay_seconds <= 0 OR EXTRACT(EPOCH FROM (NOW() - i.started_at)) >= tm.delay_seconds)
-        AND (
-          last_notif.id IS NULL
-          OR (tm.repeat_interval_seconds > 0 AND EXTRACT(EPOCH FROM (NOW() - last_notif.sent_at)) >= tm.repeat_interval_seconds)
+        tm.id IS NOT NULL AND (
+          (
+            i.resolved_at IS NULL
+            AND (tm.delay_seconds <= 0 OR EXTRACT(EPOCH FROM (NOW() - i.started_at)) >= tm.delay_seconds)
+            AND (
+              last_notif.id IS NULL
+              OR (tm.repeat_interval_seconds > 0 AND EXTRACT(EPOCH FROM (NOW() - last_notif.sent_at)) >= tm.repeat_interval_seconds)
+            )
+          ) OR (
+            i.resolved_at IS NOT NULL
+            AND i.resolved_at >= NOW() - INTERVAL '10 minutes'
+            AND last_notif.id IS NOT NULL
+            AND last_notif.event_type <> 'resolved'
+          )
         )
       ) OR (
-        i.resolved_at IS NOT NULL
-        AND i.resolved_at >= NOW() - INTERVAL '10 minutes'
-        AND last_notif.id IS NOT NULL
-        AND last_notif.event_type <> 'resolved'
+        (i.resolved_at IS NULL AND oe_down.incident_id IS NULL)
+        OR (i.resolved_at IS NOT NULL AND i.resolved_at >= NOW() - INTERVAL '10 minutes' AND oe_down.incident_id IS NOT NULL AND oe_res.incident_id IS NULL)
       )
       ORDER BY i.id, i.started_at DESC
       LIMIT 50
@@ -977,6 +1090,7 @@ export async function dispatchPendingIncidentAlerts() {
       await dispatchIncidentTeamAlerts({
         monitor: {
           id: row.monitor_id,
+          user_id: row.user_id,
           url: row.url,
           target_host: row.target_host,
           dns_hostname: row.dns_hostname,

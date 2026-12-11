@@ -256,6 +256,40 @@ export default function DeployPage() {
     }
   };
 
+  const handleMonitorStateAction = async (monitorId: string, action: 'pause' | 'resume' | 'stop') => {
+    try {
+      setCheckingMonitorId(monitorId);
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/monitors/${monitorId}/${action}`, {
+        method: "PATCH",
+        credentials: "include"
+      });
+      if (res.ok) {
+        fetchMonitors();
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setCheckingMonitorId(null);
+    }
+  };
+
+  const handleStartProjectMonitoring = async () => {
+    try {
+      setCheckingMonitorId('start-all');
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/projects/${projectId}/monitors/start`, {
+        method: "POST",
+        credentials: "include"
+      });
+      if (res.ok) {
+        fetchMonitors();
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setCheckingMonitorId(null);
+    }
+  };
+
   if (loading) {
     return <div className="flex min-h-screen items-center justify-center bg-black"><Loader2 className="h-8 w-8 animate-spin text-indigo-500" /></div>;
   }
@@ -508,7 +542,9 @@ export default function DeployPage() {
               {monitors && monitors.length > 0 ? (
                 <div className="space-y-5">
                 {monitors.map((monitor: any, index: number) => {
-                  const uptimePct = 100; // Mock or calculate if we have history. 
+                  const uptimePct = (monitor.totalChecks || 0) > 0
+                    ? Math.round((monitor.uptimePercentage ?? 0) * 10) / 10
+                    : 0; 
                   const isBackendMonitor = monitor.type?.toLowerCase() === 'backend';
                   const hasUsableScreenshot = (dep: any) =>
                     (dep.status === 'success' || dep.status === 'completed') &&
@@ -597,8 +633,8 @@ export default function DeployPage() {
                     <div className="flex-1 flex flex-col justify-center">
                        <div className="flex items-start justify-between mb-1">
                          <h4 className="text-[17px] font-bold text-white capitalize">{monitor.type}</h4>
-                         <span className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider border ${monitor.status === 'online' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20 shadow-[0_0_8px_rgba(16,185,129,0.2)]' : monitor.status === 'degraded' ? 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20' : monitor.status === 'offline' ? 'bg-red-500/10 text-red-400 border-red-500/20 shadow-[0_0_8px_rgba(239,68,68,0.2)]' : 'bg-zinc-800 text-zinc-400 border-zinc-700'}`}>
-                           <span className={`h-1.5 w-1.5 rounded-full ${monitor.status === 'online' ? 'bg-emerald-400' : monitor.status === 'degraded' ? 'bg-yellow-400' : monitor.status === 'offline' ? 'bg-red-400' : 'bg-zinc-500'}`}></span>
+                         <span className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider border ${monitor.status === 'online' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20 shadow-[0_0_8px_rgba(16,185,129,0.2)]' : monitor.status === 'degraded' || monitor.status === 'paused' ? 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20' : monitor.status === 'offline' || monitor.status === 'stopped' ? 'bg-red-500/10 text-red-400 border-red-500/20 shadow-[0_0_8px_rgba(239,68,68,0.2)]' : 'bg-zinc-800 text-zinc-400 border-zinc-700'}`}>
+                           <span className={`h-1.5 w-1.5 rounded-full ${monitor.status === 'online' ? 'bg-emerald-400' : monitor.status === 'degraded' || monitor.status === 'paused' ? 'bg-yellow-400' : monitor.status === 'offline' || monitor.status === 'stopped' ? 'bg-red-400' : 'bg-zinc-500'}`}></span>
                            {monitor.status === 'unknown' ? 'Not checked' : monitor.status}
                          </span>
                        </div>
@@ -647,16 +683,44 @@ export default function DeployPage() {
                            </div>
                          </div>
                          
-                         <button
-                           onClick={() => handleCheckMonitor(monitor._id)}
-                           disabled={checkingMonitorId === monitor._id}
-                           className="flex items-center gap-1.5 rounded-md bg-white px-3.5 py-1.5 text-[11px] font-semibold text-black hover:bg-zinc-200 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed transition-all ml-auto shrink-0 shadow-[0_0_10px_rgba(255,255,255,0.05)]"
-                         >
-                           {checkingMonitorId === monitor._id ? (
-                             <Loader2 className="h-3 w-3 animate-spin text-black" />
-                           ) : <RefreshCw className="h-3 w-3 text-black" />}
-                           Check Now
-                         </button>
+                         <div className="flex items-center gap-2 ml-auto shrink-0">
+                           <button
+                             onClick={() => handleCheckMonitor(monitor._id)}
+                             disabled={checkingMonitorId === monitor._id}
+                             className="flex items-center gap-1.5 rounded-md bg-white px-3.5 py-1.5 text-[11px] font-semibold text-black hover:bg-zinc-200 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-[0_0_10px_rgba(255,255,255,0.05)]"
+                           >
+                             {checkingMonitorId === monitor._id ? (
+                               <Loader2 className="h-3 w-3 animate-spin text-black" />
+                             ) : <RefreshCw className="h-3 w-3 text-black" />}
+                             Check Now
+                           </button>
+                           {monitor.isEnabled ? (
+                             <button
+                               onClick={() => handleMonitorStateAction(monitor._id, 'pause')}
+                               disabled={checkingMonitorId === monitor._id}
+                               className="rounded-md bg-amber-500/10 border border-amber-500/30 px-2.5 py-1.5 text-[11px] font-semibold text-amber-300 hover:bg-amber-500/20 disabled:opacity-50 transition-all"
+                             >
+                               Pause
+                             </button>
+                           ) : (
+                             <button
+                               onClick={() => handleMonitorStateAction(monitor._id, 'resume')}
+                               disabled={checkingMonitorId === monitor._id}
+                               className="rounded-md bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-50 transition-all"
+                             >
+                               Resume
+                             </button>
+                           )}
+                           {monitor.status !== 'stopped' && (
+                             <button
+                               onClick={() => handleMonitorStateAction(monitor._id, 'stop')}
+                               disabled={checkingMonitorId === monitor._id}
+                               className="rounded-md bg-red-500/10 border border-red-500/30 px-2.5 py-1.5 text-[11px] font-semibold text-red-300 hover:bg-red-500/20 disabled:opacity-50 transition-all"
+                             >
+                               Stop
+                             </button>
+                           )}
+                         </div>
                        </div>
                        
                        {monitor.status === 'offline' && monitor.lastErrorMessage && (
@@ -670,8 +734,16 @@ export default function DeployPage() {
                 )})}
                 </div>
               ) : (
-                <div className="text-center py-8 text-[13px] text-zinc-500 border border-dashed border-[#1e2329] rounded-lg bg-[#0c1015]">
-                  No active services deployed yet. Deploy your project to start monitoring uptime.
+                <div className="text-center py-8 text-[13px] text-zinc-500 border border-dashed border-[#1e2329] rounded-lg bg-[#0c1015] space-y-3">
+                  <p>No active monitors running yet. Deploy your project (starts by default) or click Check Now to start monitoring existing URLs.</p>
+                  <button
+                    onClick={handleStartProjectMonitoring}
+                    disabled={checkingMonitorId === 'start-all'}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-white px-4 py-1.5 text-[12px] font-semibold text-black hover:bg-zinc-200 disabled:opacity-50 transition-all"
+                  >
+                    {checkingMonitorId === 'start-all' ? <Loader2 className="h-3.5 w-3.5 animate-spin text-black" /> : <RefreshCw className="h-3.5 w-3.5 text-black" />}
+                    Check Now &amp; Start Monitoring
+                  </button>
                 </div>
               )}
             </div>

@@ -85,6 +85,10 @@ interface MonitorSummary {
   backend?: ServiceSummary;
   frontendUptime?: number;
   backendUptime?: number;
+  deployedUrls?: {
+    frontendUrl?: string | null;
+    backendUrl?: string | null;
+  };
   monitors?: MonitorDoc[];
   recentChecks?: MonitorCheckItem[];
   pagination?: {
@@ -637,16 +641,30 @@ export default function MonitoringPage() {
           <div className="rounded-xl border border-zinc-800/70 bg-zinc-900/40 p-10 text-center mb-8">
             <Activity className="h-10 w-10 text-zinc-600 mx-auto mb-3" />
             <h3 className="text-lg font-semibold text-white mb-1">No Deployed Services Monitored Yet</h3>
-            <p className="text-sm text-zinc-400 max-w-lg mx-auto mb-5">
-              Monitoring starts automatically after a successful Frontend or Backend deployment. If this project already has a live deployment, click Start Monitoring to discover its URL(s) and run an immediate check.
+            <p className="text-sm text-zinc-400 max-w-lg mx-auto mb-4">
+              New deployments start monitoring by default. For previously deployed projects, click Check Now &amp; Start Monitoring to run the first check and register the deployed URL(s) with the Go Engine / Node checker (every 30m).
             </p>
+            {(summary?.deployedUrls?.frontendUrl || summary?.deployedUrls?.backendUrl) && (
+              <div className="mb-5 flex flex-wrap justify-center gap-2 text-xs text-zinc-300">
+                {summary.deployedUrls.frontendUrl && (
+                  <span className="px-2.5 py-1 rounded-md bg-zinc-900 border border-zinc-800">
+                    Frontend: {summary.deployedUrls.frontendUrl}
+                  </span>
+                )}
+                {summary.deployedUrls.backendUrl && (
+                  <span className="px-2.5 py-1 rounded-md bg-zinc-900 border border-zinc-800">
+                    Backend: {summary.deployedUrls.backendUrl}
+                  </span>
+                )}
+              </div>
+            )}
             <button
               onClick={() =>
                 void runProjectAction(
                   "empty-start",
-                  `/api/projects/${projectId}/monitors/start`,
+                  `/api/projects/${projectId}/monitors/check-now`,
                   "POST",
-                  "Monitoring started."
+                  "Monitoring started, initial check completed, and URL synced to Uptime Engine."
                 )
               }
               disabled={actionBusy !== null}
@@ -655,9 +673,9 @@ export default function MonitoringPage() {
               {actionBusy === "empty-start" ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
-                <Play className="h-4 w-4" />
+                <RefreshCw className="h-4 w-4" />
               )}
-              Start Monitoring
+              Check Now &amp; Start Monitoring
             </button>
           </div>
         ) : (

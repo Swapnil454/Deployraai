@@ -4,6 +4,7 @@ const monitorSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   projectId: { type: mongoose.Schema.Types.ObjectId, ref: 'Project', required: true },
   domainSetupId: { type: mongoose.Schema.Types.ObjectId, ref: 'DomainSetup' },
+  uptimeMonitorId: { type: String, default: null },
   name: { type: String, required: true },
   type: { type: String, enum: ['frontend', 'backend'], required: true },
   url: { type: String, required: true },
