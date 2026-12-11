@@ -1,5 +1,9 @@
 import Fastify from 'fastify';
 import { createGunzip } from 'node:zlib';
+
+try {
+  (process as any).loadEnvFile?.();
+} catch {}
 import rateLimit from '@fastify/rate-limit';
 import cors from '@fastify/cors';
 // import { redis } from './redis.js';
@@ -71,10 +75,25 @@ app.register(metricsRouter, { prefix: '/v1/metrics' });
 import { sourcemapsRouter } from './routes/sourcemaps.js';
 app.register(sourcemapsRouter, { prefix: '/v1/sourcemaps' });
 
+import { clickhouse as ingestorClickhouse } from './clickhouse.js';
+
 // Health check — used by load balancer
 app.get('/health', { config: { rateLimit: false } }, async () => ({ status: 'ok', service: 'ingestor', uptime: process.uptime(), ts: Date.now() }));
 app.get('/health-1', { config: { rateLimit: false } }, async () => ({ status: 'ok', service: 'ingestor', endpoint: 'health-1', uptime: process.uptime(), ts: Date.now() }));
-app.get('/health-2', { config: { rateLimit: false } }, async () => ({ status: 'ok', service: 'ingestor', endpoint: 'health-2', uptime: process.uptime(), ts: Date.now() }));
+app.get('/health-2', { config: { rateLimit: false } }, async (_req, reply) => {
+  reply.header('Cache-Control', 'no-store');
+  const started = Date.now();
+  let host: string | null = null;
+  try { if (process.env.CLICKHOUSE_URL) host = new URL(process.env.CLICKHOUSE_URL).origin; } catch {}
+  let chStatus: { ok: boolean; latencyMs: number; host: string | null; database: string; error?: string };
+  try {
+    await ingestorClickhouse.query({ query: 'SELECT 1', format: 'JSONEachRow' });
+    chStatus = { ok: true, latencyMs: Date.now() - started, host, database: process.env.CLICKHOUSE_DB || 'default' };
+  } catch (err: any) {
+    chStatus = { ok: false, latencyMs: Date.now() - started, host, database: process.env.CLICKHOUSE_DB || 'default', error: err?.message || 'ClickHouse unreachable' };
+  }
+  return { status: 'ok', service: 'ingestor', endpoint: 'health-2', uptime: process.uptime(), ts: Date.now(), clickhouse: chStatus };
+});
 app.get('/health-3', { config: { rateLimit: false } }, async () => ({ status: 'ok', ts: Date.now() }));
 
 // Expose internal telemetry metrics (connection pools, queue depth)

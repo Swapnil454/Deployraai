@@ -60,9 +60,24 @@ app.register(issuesRouter, { prefix: '/issues' });
 app.register(infrastructureRouter, { prefix: '/infrastructure' });
 app.register(sdkUsageRouter, { prefix: '/sdk-usage' });
 
+import { clickhouse as analyticsClickhouse } from './clickhouse.js';
+
 app.get('/health', { config: { rateLimit: false } }, async () => ({ status: 'ok', service: 'analytics-api', uptime: process.uptime(), ts: Date.now() }));
 app.get('/health-1', { config: { rateLimit: false } }, async () => ({ status: 'ok', service: 'analytics-api', endpoint: 'health-1', uptime: process.uptime(), ts: Date.now() }));
-app.get('/health-2', { config: { rateLimit: false } }, async () => ({ status: 'ok', service: 'analytics-api', endpoint: 'health-2', uptime: process.uptime(), ts: Date.now() }));
+app.get('/health-2', { config: { rateLimit: false } }, async (_req, reply) => {
+  reply.header('Cache-Control', 'no-store');
+  const started = Date.now();
+  let host: string | null = null;
+  try { if (process.env.CLICKHOUSE_URL) host = new URL(process.env.CLICKHOUSE_URL).origin; } catch {}
+  let chStatus: { ok: boolean; latencyMs: number; host: string | null; database: string; error?: string };
+  try {
+    await analyticsClickhouse.query({ query: 'SELECT 1', format: 'JSONEachRow' });
+    chStatus = { ok: true, latencyMs: Date.now() - started, host, database: process.env.CLICKHOUSE_DB || 'default' };
+  } catch (err: any) {
+    chStatus = { ok: false, latencyMs: Date.now() - started, host, database: process.env.CLICKHOUSE_DB || 'default', error: err?.message || 'ClickHouse unreachable' };
+  }
+  return { status: 'ok', service: 'analytics-api', endpoint: 'health-2', uptime: process.uptime(), ts: Date.now(), clickhouse: chStatus };
+});
 app.get('/health-3', { config: { rateLimit: false } }, async () => ({ status: 'ok', ts: Date.now() }));
 
 const start = async () => {

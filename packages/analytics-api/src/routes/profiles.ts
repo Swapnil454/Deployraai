@@ -134,8 +134,8 @@ export const profilesRouter: FastifyPluginAsync = async (app) => {
           WHERE project_id = {projectId: String}
             AND service_name = {serviceName: String}
             AND profile_type = {profileType: String}
-            AND timestamp >= {startTime: DateTime64}
-            AND timestamp <= {endTime: DateTime64}
+            AND timestamp >= fromUnixTimestamp64Milli({startTimeMs: Int64})
+            AND timestamp <= fromUnixTimestamp64Milli({endTimeMs: Int64})
           GROUP BY stack_trace
           ORDER BY total_value DESC
           LIMIT 5000
@@ -144,8 +144,8 @@ export const profilesRouter: FastifyPluginAsync = async (app) => {
           projectId,
           serviceName,
           profileType,
-          startTime: Math.floor(start.getTime()),
-          endTime: Math.floor(end.getTime())
+          startTimeMs: Math.floor(start.getTime()),
+          endTimeMs: Math.floor(end.getTime())
         };
       }
 

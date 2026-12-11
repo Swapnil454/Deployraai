@@ -33,16 +33,16 @@ export const sdkUsageRouter: FastifyPluginAsync = async (app) => {
       return reply.code(400).send({ error: 'projectId is required' });
     }
 
-    // Build time range
+    // Build time range in UTC to match ClickHouse toStartOfDay() buckets
     const now = new Date();
-    let startDate = new Date();
+    let startDate: Date;
     if (range === '7d') {
-      startDate.setDate(now.getDate() - 7);
+      startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
     } else if (range === '30d') {
-      startDate.setDate(now.getDate() - 30);
+      startDate = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
     } else {
-      // current billing cycle — approximate start of current month
-      startDate = new Date(now.getFullYear(), now.getMonth(), 1);
+      // current billing cycle — UTC start of current month
+      startDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
     }
 
     const startMs = startDate.getTime();
@@ -98,15 +98,23 @@ export const sdkUsageRouter: FastifyPluginAsync = async (app) => {
 
       // Convert CPU utilization (0.0-1.0) to a Core-hours approximation per day
       // CPU cores from os.cpus() is baked into the host-metrics collector.
+      const toUtcIso = (dayVal: unknown) => {
+        const raw = String(dayVal || '').trim();
+        if (!raw) return new Date().toISOString();
+        if (raw.includes('T')) return raw.endsWith('Z') ? raw : `${raw}Z`;
+        if (raw.includes(' ')) return new Date(`${raw.replace(' ', 'T')}Z`).toISOString();
+        return new Date(`${raw}T00:00:00.000Z`).toISOString();
+      };
+
       // A simpler approach: avg_utilization * 24h = Core-hrs (normalized to 1 core)
       const cpuFormatted = cpuRows.map(row => ({
-        date: new Date(row.day).toISOString(),
+        date: toUtcIso(row.day),
         value: Number(row.avg_cpu_utilization) * 24  // utilization * hours = core-hrs
       }));
 
       // Requests are a simple count per day
       const requestsFormatted = requestRows.map(row => ({
-        date: new Date(row.day).toISOString(),
+        date: toUtcIso(row.day),
         value: Number(row.request_count)
       }));
 

@@ -1,4 +1,5 @@
 import { clickhouse } from "../config/clickhouse.js";
+import { chWrite } from "../utils/clickhouse.js";
 import { uptimeDb } from "../uptime-cron/db.js";
 import { getTelemetryTableColumnsDDL, getHourlyRollupsMVDDL } from "../uptime-cron/clickhouseSchema.js";
 
@@ -27,8 +28,8 @@ async function runMigration() {
   const targetVersion = process.argv[2] || "v2";
   console.log(`[ClickHouse Migration] Target schema version: ${targetVersion}`);
 
-  // Configured ClickHouse cluster replica endpoints (default to primary client)
-  const replicas = [clickhouse];
+  // Configured ClickHouse cluster replica endpoints (default to Uptime ClickHouse client)
+  const replicas = [process.env.UPTIMER_CLICKHOUSE_HTTP_URL ? chWrite : clickhouse];
 
   let pgClient;
   let lockAcquired = false;

@@ -679,14 +679,17 @@ export const trackAnalytics = async (req, res) => {
     if (!project) return res.status(404).json({ error: "Project not found" });
     
     const userAgentStr = req.headers["user-agent"] || "";
-    const ipAddress = req.headers["x-forwarded-for"] || req.socket.remoteAddress;
+    const rawForwarded = req.headers["x-forwarded-for"];
+    const ipAddress = (Array.isArray(rawForwarded) ? rawForwarded[0] : String(rawForwarded || req.socket?.remoteAddress || ""))
+      .split(",")[0]
+      .trim();
     
     const parser = new UAParser(userAgentStr);
     const browser = parser.getBrowser().name || "unknown";
     const os = parser.getOS().name || "unknown";
     const device = parser.getDevice().type || "desktop";
     
-    const visitorHash = crypto.createHash("sha256").update((ipAddress || "") + userAgentStr).digest("hex");
+    const visitorHash = crypto.createHash("sha256").update(ipAddress + userAgentStr).digest("hex");
     
     const event = new AnalyticsEvent({
       projectId: project._id,
@@ -706,6 +709,20 @@ export const trackAnalytics = async (req, res) => {
     });
     
     await event.save();
+
+    if (!project.analytics?.verified || !project.analytics?.enabled) {
+      await Project.updateOne(
+        { _id: project._id },
+        {
+          $set: {
+            "analytics.verified": true,
+            "analytics.enabled": true,
+            ...(!project.analytics?.enabledAt ? { "analytics.enabledAt": new Date() } : {}),
+          },
+        }
+      ).catch(() => {});
+    }
+
     return res.status(200).json({ success: true });
   } catch (error) {
     return res.status(500).json({ error: "Internal server error" });

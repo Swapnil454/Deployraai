@@ -117,34 +117,61 @@ router.post(['/rum/v1/rum', '/traces/v1/rum'], async (req, res) => {
   }
 });
 // Unauthenticated Profiles Ingestion Endpoint (supports binary pprof AND browser/Python JSON samples)
-router.post('/profiles/v1/profiles', express.raw({ type: 'application/octet-stream', limit: '20mb' }), async (req, res) => {
+router.post('/profiles/v1/profiles', express.raw({ type: ['application/octet-stream', 'application/x-protobuf'], limit: '20mb' }), async (req, res) => {
   try {
     let authHeader = req.headers.authorization || '';
     const rawProjectId = req.headers['x-project-id'] || req.headers['x-tracepilot-project-id'];
+    let projectDoc = null;
 
-    if (!authHeader && rawProjectId) {
-      const project = await Project.findById(rawProjectId).catch(() => null);
-      if (project?.analytics?.trackingId) {
-        authHeader = `Bearer ${project.analytics.trackingId}`;
+    if (rawProjectId) {
+      projectDoc = await Project.findById(rawProjectId).catch(() => null);
+      if (!authHeader && projectDoc?.analytics?.trackingId) {
+        authHeader = `Bearer ${projectDoc.analytics.trackingId}`;
       }
     }
 
     const contentType = req.headers['content-type'] || 'application/octet-stream';
+    const forwardedContentType = contentType.includes('json')
+      ? 'application/json'
+      : contentType.includes('x-protobuf')
+        ? 'application/x-protobuf'
+        : 'application/octet-stream';
     const targetUrl = `${INGESTOR_URL}/v1/profiles`;
-    const response = await axios({
-      method: req.method,
-      url: targetUrl,
-      data: req.body,
-      headers: {
-        ...(authHeader ? { Authorization: authHeader } : {}),
-        ...(rawProjectId ? { 'x-tracepilot-project-id': String(rawProjectId) } : {}),
-        'x-service-name': req.headers['x-service-name'] || req.body?.serviceName || '',
-        'x-profile-type': req.headers['x-profile-type'] || req.body?.profileType || 'cpu',
-        'Content-Type': contentType.includes('json') ? 'application/json' : 'application/octet-stream',
-      },
-      timeout: 15000,
-      responseType: 'arraybuffer'
-    });
+
+    const forwardHeaders = {
+      ...(authHeader ? { Authorization: authHeader } : {}),
+      ...(rawProjectId ? { 'x-tracepilot-project-id': String(rawProjectId) } : {}),
+      'x-service-name': req.headers['x-service-name'] || req.body?.serviceName || '',
+      'x-profile-type': req.headers['x-profile-type'] || req.body?.profileType || 'cpu',
+      'Content-Type': forwardedContentType,
+    };
+
+    let response;
+    try {
+      response = await axios({
+        method: req.method,
+        url: targetUrl,
+        data: req.body,
+        headers: forwardHeaders,
+        timeout: 15000,
+        responseType: 'arraybuffer'
+      });
+    } catch (firstErr) {
+      if (firstErr?.response?.status === 401 && projectDoc) {
+        const { syncProjectToPostgres } = await import('../utils/postgresSync.js');
+        await syncProjectToPostgres(projectDoc);
+        response = await axios({
+          method: req.method,
+          url: targetUrl,
+          data: req.body,
+          headers: forwardHeaders,
+          timeout: 15000,
+          responseType: 'arraybuffer'
+        });
+      } else {
+        throw firstErr;
+      }
+    }
     res.status(response.status).send(response.data);
   } catch (error) {
     console.error('[Proxy] Profiles Ingestion API Error:', error.message);

@@ -88,17 +88,24 @@ export async function parsePprof(buffer: Uint8Array | Buffer): Promise<ParsedSam
 
       // Reverse to make it root to leaf
       stackTrace.reverse();
+      if (stackTrace.length === 0) {
+        stackTrace.push('(root)');
+      }
 
       // Usually sample.value is an array where the last element is the primary metric (e.g. cpu nanoseconds)
-      // or we can just sum them up or take the first one. For CPU profiles, value[0] is often samples, value[1] is cpu nanoseconds.
-      // We will take the last value as the default heuristic for now.
-      const values: number[] = sample.value || [0];
-      const val = Number(values[values.length - 1]);
+      // or we can take the first positive element if trailing value is 0.
+      const values: number[] = (sample.value || [0]).map((v: any) => Number(v) || 0);
+      let val = Number(values[values.length - 1]) || 0;
+      if (val <= 0) {
+        val = values.find((v) => v > 0) || 0;
+      }
 
-      result.push({
-        stackTrace,
-        value: val
-      });
+      if (val > 0) {
+        result.push({
+          stackTrace,
+          value: val
+        });
+      }
     }
   }
 

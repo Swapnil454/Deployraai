@@ -159,9 +159,38 @@ app.get("/health-1", (req, res) => {
     res.set("Cache-Control", "no-store");
     res.json({ status: "healthy", service: "server", endpoint: "health-1", uptime: process.uptime(), timestamp: new Date().toISOString() });
 });
-app.get("/health-2", (req, res) => {
+app.get("/health-2", async (req, res) => {
     res.set("Cache-Control", "no-store");
-    res.json({ status: "healthy", service: "server", endpoint: "health-2", uptime: process.uptime(), timestamp: new Date().toISOString() });
+    const pingCh = async (loader, rawUrl) => {
+        const started = Date.now();
+        let host = null;
+        try { if (rawUrl) host = new URL(rawUrl).origin; } catch {}
+        try {
+            const client = await loader();
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 4000);
+            try {
+                await client.query({ query: "SELECT 1", format: "JSONEachRow", abort_signal: controller.signal });
+                return { ok: true, latencyMs: Date.now() - started, host };
+            } finally {
+                clearTimeout(timer);
+            }
+        } catch (err) {
+            return { ok: false, latencyMs: Date.now() - started, host, error: err?.message || "ClickHouse unreachable" };
+        }
+    };
+    const [observability, uptime] = await Promise.all([
+        pingCh(async () => (await import("./config/clickhouse.js")).clickhouse, process.env.CLICKHOUSE_URL),
+        pingCh(async () => (await import("./utils/clickhouse.js")).ch, process.env.UPTIMER_CLICKHOUSE_HTTP_URL),
+    ]);
+    res.json({
+        status: "healthy",
+        service: "server",
+        endpoint: "health-2",
+        uptime: process.uptime(),
+        timestamp: new Date().toISOString(),
+        clickhouse: { observability, uptime },
+    });
 });
 app.get("/health-3", (req, res) => { res.json({ status: "healthy" }); });
 

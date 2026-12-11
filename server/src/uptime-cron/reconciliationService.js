@@ -1,4 +1,6 @@
 import { clickhouse } from "../config/clickhouse.js";
+import { chWrite } from "../utils/clickhouse.js";
+const defaultUptimeClickhouse = process.env.UPTIMER_CLICKHOUSE_HTTP_URL ? chWrite : clickhouse;
 import {
   CLICKHOUSE_TELEMETRY_TABLE,
   CLICKHOUSE_HOURLY_ROLLUPS_TABLE,
@@ -23,7 +25,7 @@ import { uptimeDb } from "./db.js";
  * Checks for discrepancies between raw telemetry and hourly rollups for completed hours.
  * Repartition-rebuilds any mismatched date partitions atomically.
  */
-export async function runHourlyReconciliation(client = clickhouse) {
+export async function runHourlyReconciliation(client = defaultUptimeClickhouse) {
   let pgClient;
   let lockAcquired = false;
 
@@ -155,7 +157,7 @@ export async function runHourlyReconciliation(client = clickhouse) {
  * Runs nightly sliding daily rollups rebuild for days D-3 through D-1.
  * Ensures idempotency and captures any late-arriving checks or repaired hourly rollups.
  */
-export async function runDailySlidingRebuild(client = clickhouse) {
+export async function runDailySlidingRebuild(client = defaultUptimeClickhouse) {
   let pgClient;
   let lockAcquired = false;
 

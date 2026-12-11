@@ -311,8 +311,7 @@ Return ONLY the raw modified file content (no markdown fences).`;
       const pkgJson = svc.manifests?.pkgJson ? structuredClone(svc.manifests.pkgJson) : null;
       if (pkgJson && svc.manifests?.pkgFile) {
         if (!pkgJson.dependencies) pkgJson.dependencies = {};
-        pkgJson.dependencies["@datadog/pprof"] = "^3.7.0";
-        pkgJson.dependencies["axios"] = "^1.7.2";
+        pkgJson.dependencies["@datadog/pprof"] = "^5.14.4";
         await addBlob(getPath("package.json"), JSON.stringify(pkgJson, null, 2));
       }
 
@@ -323,17 +322,102 @@ Return ONLY the raw modified file content (no markdown fences).`;
             : getPath(svc.hasSrcDir ? "src/instrumentation.ts" : "instrumentation.ts")
           : svc.entryFile;
 
+      const isTs = Boolean(targetEntry?.endsWith(".ts") || targetEntry?.endsWith(".tsx"));
+      const isEsm = Boolean(
+        svc.isESM ||
+        isTs ||
+        pkgJson?.type === "module"
+      );
+      const hasSrc = Boolean(svc.hasSrcDir || (targetEntry && stripRoot(svc.targetRoot, targetEntry).startsWith("src/")));
+      const helperRel = `${hasSrc ? "src/" : ""}tracepilot-node-profiler.${isTs ? "ts" : "js"}`;
+      const helperPath = getPath(helperRel);
+
+      const nodeHelperCode = `${
+        isEsm
+          ? "import * as pprof from '@datadog/pprof';"
+          : "const pprof = require('@datadog/pprof');"
+      }
+
+const PROFILE_ENDPOINT = process.env.TRACEPILOT_PROFILE_URL || '${profileEndpoint}';
+const PROJECT_ID = process.env.TRACEPILOT_PROJECT_ID || '${projectId}';
+const SERVICE_NAME = process.env.TRACEPILOT_SERVICE_NAME || '${serviceName}';
+
+let profilerStarted = false;
+
+async function postProfile(buf, profileType) {
+  if (!buf || !buf.length) return;
+  try {
+    const res = await fetch(PROFILE_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'x-project-id': PROJECT_ID,
+        'x-service-name': SERVICE_NAME,
+        'x-profile-type': profileType,
+      },
+      body: buf,
+    });
+    if (!res.ok) {
+      console.warn('[TracePilot Profiler] Upload returned HTTP ' + res.status);
+    }
+  } catch (err) {
+    console.warn('[TracePilot Profiler] Upload skipped:', err?.message || err);
+  }
+}
+
+${isEsm ? "export " : ""}function startNodeProfiling() {
+  if (profilerStarted) return;
+  if (${fw === "next" ? "process.env.NEXT_RUNTIME && process.env.NEXT_RUNTIME !== 'nodejs'" : "false"}) return;
+  profilerStarted = true;
+
+  try {
+    pprof.heap.start(128 * 1024, 64);
+  } catch (err) {
+    console.warn('[TracePilot Profiler] Heap profiler init failed:', err?.message || err);
+  }
+
+  let running = false;
+  const captureAndFlush = async () => {
+    if (running) return;
+    running = true;
+    try {
+      const cpuProf = await pprof.time.profile({ durationMillis: 5000 });
+      const cpuBuf = await pprof.encode(cpuProf);
+      await postProfile(cpuBuf, 'cpu');
+
+      const heapProf = pprof.heap.profile();
+      const heapBuf = await pprof.encode(heapProf);
+      await postProfile(heapBuf, 'memory');
+    } catch (err) {
+      console.warn('[TracePilot Profiler] Sample error:', err?.message || err);
+    } finally {
+      running = false;
+    }
+  };
+
+  setTimeout(() => { void captureAndFlush(); }, 3000).unref?.();
+  setInterval(() => { void captureAndFlush(); }, 30000).unref?.();
+}
+${isEsm ? "" : "\nmodule.exports = { startNodeProfiling };\n"}`;
+      await addBlob(helperPath, nodeHelperCode);
+
       if (targetEntry) {
         const existing = await github.getFileContent(repoOwner, repoName, targetEntry, newBranchName).catch(() => null);
         if (existing) {
-          const isEsm = svc.isESM || /^\s*import\s+/m.test(existing.content) || targetEntry.endsWith(".ts");
-          const prompt = `Add Continuous Profiling using \`@datadog/pprof\` and \`axios\` in ${targetEntry}.
-Endpoint: '${profileEndpoint}'
-Headers: 'x-project-id': '${projectId}', 'x-service-name': '${serviceName}', 'x-profile-type': '<cpu|memory>', 'Content-Type': 'application/octet-stream'.
+          const entryRelFromRoot = stripRoot(svc.targetRoot, targetEntry);
+          const helperRelFromRoot = stripRoot(svc.targetRoot, helperPath).replace(/\.(ts|js)$/, "");
+          const entryDirParts = entryRelFromRoot.split("/").slice(0, -1);
+          const helperParts = helperRelFromRoot.split("/");
+          while (entryDirParts.length > 0 && helperParts.length > 1 && entryDirParts[0] === helperParts[0]) {
+            entryDirParts.shift();
+            helperParts.shift();
+          }
+          const relImport = `${entryDirParts.length === 0 ? "./" : "../".repeat(entryDirParts.length)}${helperParts.join("/")}`;
+
+          const prompt = `Import \`startNodeProfiling\` from '${relImport}' and call \`startNodeProfiling();\` cleanly once on startup in ${targetEntry}.
 Module style: ${isEsm ? "ES Module import" : "CommonJS require"}.
 ${fw === "next" ? "CRITICAL: Guard profiling with \`if (process.env.NEXT_RUNTIME === 'nodejs')\` inside \`register()\`." : ""}
-Call \`pprof.heap.start(512 * 1024, 64)\` once, and sample CPU (10s) + Heap every 60s without blocking server startup.
-If profiling is already present, update endpoint/headers cleanly in-place without duplicating.
+If inline @datadog/pprof profiling code already exists in this file, remove the inline @datadog/pprof loop and replace it cleanly with \`startNodeProfiling();\` from '${relImport}'.
 Original:
 \`\`\`
 ${existing.content}
@@ -469,6 +553,7 @@ export async function verifyProfilingDeep({ project, user, req }) {
   let cpuSamples = 0;
   let memorySamples = 0;
   let lastEventAt = null;
+  let clickhouseError = null;
 
   // 1. Direct ClickHouse profiles audit
   try {
@@ -493,7 +578,10 @@ export async function verifyProfilingDeep({ project, user, req }) {
       }
     }
     services = [...svcSet];
-  } catch {}
+  } catch (chErr) {
+    clickhouseError = chErr?.message || "ClickHouse query failed";
+    console.warn("[VerifyProfiling] ClickHouse profiles check failed:", clickhouseError);
+  }
 
   // 2. Fallback Analytics API /profiles/services check
   if (services.length === 0) {
@@ -528,11 +616,15 @@ export async function verifyProfilingDeep({ project, user, req }) {
         const profilerMatches = tree.filter(
           (p) =>
             p.includes("tracepilot-browser-profiler") ||
+            p.includes("tracepilot-node-profiler") ||
             p.endsWith("instrumentation.ts") ||
             p.endsWith("instrumentation.js")
         );
-        const pkgFile = await github.getFileContent(repoOwner, repoName, "package.json", branch).catch(() => null);
-        if (pkgFile?.content?.includes("@datadog/pprof")) profilerMatches.push("package.json");
+        const pkgPaths = tree.filter((p) => p === "package.json" || (p.endsWith("/package.json") && !p.includes("node_modules"))).slice(0, 4);
+        for (const pp of pkgPaths) {
+          const pkgFile = await github.getFileContent(repoOwner, repoName, pp, branch).catch(() => null);
+          if (pkgFile?.content?.includes("@datadog/pprof")) profilerMatches.push(pp);
+        }
 
         try {
           const pulls = await github.api.get(`/repos/${repoOwner}/${repoName}/pulls`, {
@@ -586,7 +678,9 @@ export async function verifyProfilingDeep({ project, user, req }) {
     : "No profiling data received yet.";
 
   if (!verified) {
-    if (repoCheck.openPrNumber && !repoCheck.profilerFound) {
+    if (clickhouseError) {
+      message = `ClickHouse error while querying profiles: ${clickhouseError}`;
+    } else if (repoCheck.openPrNumber && !repoCheck.profilerFound) {
       message = `Profiling PR #${repoCheck.openPrNumber} is still open on GitHub. Merge it and redeploy before verifying.`;
     } else if (repoCheck.checked && !repoCheck.profilerFound) {
       message = "No profiler instrumentation detected on your default branch. Run Deep Analyze & Raise PR first.";
@@ -603,6 +697,7 @@ export async function verifyProfilingDeep({ project, user, req }) {
     lastEventAt: lastEventAt ? lastEventAt.toISOString() : null,
     repoCheck,
     liveProbe,
+    clickhouseError,
     message,
   };
 }

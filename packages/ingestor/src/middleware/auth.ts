@@ -132,9 +132,19 @@ export async function validateProjectToken(req: FastifyRequest, reply: FastifyRe
       } else {
         const validationPromise = (async () => {
           try {
-            const res = await db.query('SELECT token_hash FROM projects WHERE id = $1', [payload.projectId]);
+            const res = await db.query('SELECT id, token_hash, rum_write_key FROM projects WHERE id = $1', [payload.projectId]);
             if (res.rows.length === 0) return false;
-            return await bcrypt.compare(token, res.rows[0].token_hash);
+            const row = res.rows[0];
+            if (row.token_hash && row.token_hash !== 'disabled' && (await bcrypt.compare(token, row.token_hash))) {
+              return true;
+            }
+            if (publicToken && typeof publicToken === 'string') {
+              const cleanPub = publicToken.trim();
+              if (cleanPub === String(row.id) || (row.rum_write_key && cleanPub === row.rum_write_key)) {
+                return true;
+              }
+            }
+            return false;
           } finally {
             pendingValidations.delete(memoKey);
           }

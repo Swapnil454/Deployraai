@@ -414,25 +414,27 @@ export function startBrowserProfiling() {
     }
     if (activeSetupTab === 'node') {
       return `# Install native backend profiler (Node.js server only — never install in browser SPAs)
-npm install @datadog/pprof axios
+npm install @datadog/pprof
 
 // In your backend startup file (e.g., server.js / index.ts):
-const pprof = require('@datadog/pprof');
-const axios = require('axios');
-pprof.heap.start(512 * 1024, 64);
+import * as pprof from '@datadog/pprof';
+pprof.heap.start(128 * 1024, 64);
 
 async function sendProfile(buf, profileType) {
-  await axios.post('${endpoint}', buf, {
+  await fetch('${endpoint}', {
+    method: 'POST',
     headers: { 'x-project-id': '${projectId}', 'x-service-name': 'my-node-service', 'x-profile-type': profileType, 'Content-Type': 'application/octet-stream' },
+    body: buf,
   });
 }
 async function captureAndSend() {
-  const cpuBuf = await pprof.encode(await pprof.time.profile({ durationMillis: 10000 }));
+  const cpuBuf = await pprof.encode(await pprof.time.profile({ durationMillis: 5000 }));
   await sendProfile(cpuBuf, 'cpu');
-  const heapBuf = await pprof.encode(await pprof.heap.profile());
+  const heapBuf = await pprof.encode(pprof.heap.profile());
   await sendProfile(heapBuf, 'memory');
 }
-setInterval(() => captureAndSend().catch(() => {}), 60000);`;
+setTimeout(() => captureAndSend().catch(() => {}), 3000);
+setInterval(() => captureAndSend().catch(() => {}), 30000);`;
     }
     if (activeSetupTab === 'go') {
       return `package main

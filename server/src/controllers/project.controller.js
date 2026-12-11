@@ -628,12 +628,21 @@ export const getAnalyticsSummary = async (req, res) => {
       });
     }
 
-    const fromDate = getFromDate(range);
     const rangeConfig = getRangeConfig(range);
+    const bucketMs = rangeConfig.bucketHours * 60 * 60 * 1000;
+    const bucketCount = rangeConfig.hours / rangeConfig.bucketHours;
+    const currentBucket = new Date();
+    currentBucket.setUTCMinutes(0, 0, 0);
+    currentBucket.setUTCHours(Math.floor(currentBucket.getUTCHours() / rangeConfig.bucketHours) * rangeConfig.bucketHours);
+    const alignedFromDate = new Date(currentBucket.getTime() - (bucketCount - 1) * bucketMs);
+
+    const ownershipFilter = project.analytics?.trackingId
+      ? { $or: [{ projectId: project._id }, { trackingId: project.analytics.trackingId }] }
+      : { projectId: project._id };
 
     const match = {
-      projectId: project._id,
-      timestamp: { $gte: fromDate },
+      ...ownershipFilter,
+      timestamp: { $gte: alignedFromDate },
     };
 
     if (environment !== "all") {
@@ -758,16 +767,20 @@ export const getAnalyticsSummary = async (req, res) => {
     
     const { topPages, topReferrers, topHostnames, topCountries, topDevices, topBrowsers, topOS } = topListsResult[0] || {};
     const timeseriesByDate = new Map(timeseries.map((point) => [point.date, point]));
-    const bucketCount = rangeConfig.hours / rangeConfig.bucketHours;
-    const currentBucket = new Date();
-    currentBucket.setUTCMinutes(0, 0, 0);
-    currentBucket.setUTCHours(Math.floor(currentBucket.getUTCHours() / rangeConfig.bucketHours) * rangeConfig.bucketHours);
     const completeTimeseries = Array.from({ length: bucketCount }, (_, index) => {
-      const date = new Date();
-      date.setTime(currentBucket.getTime() - (bucketCount - 1 - index) * rangeConfig.bucketHours * 60 * 60 * 1000);
+      const date = new Date(currentBucket.getTime() - (bucketCount - 1 - index) * bucketMs);
       const dateKey = date.toISOString().replace(/\.\d{3}Z$/, ".000Z");
       return timeseriesByDate.get(dateKey) || { date: dateKey, visitors: 0, pageViews: 0, bounceRate: 0 };
     });
+
+    let liveUrl = null;
+    try {
+      const latestDep = await Deployment.findOne({
+        projectId: project._id,
+        status: { $in: ["success", "completed"] },
+      }).sort({ createdAt: -1 }).lean();
+      liveUrl = latestDep?.finalSummary?.frontendUrl || latestDep?.deploymentUrl || latestDep?.providerUrl || null;
+    } catch {}
 
     res.json({
       success: true,
@@ -775,6 +788,10 @@ export const getAnalyticsSummary = async (req, res) => {
         pageViews,
         visitors,
         bounceRate,
+        analyticsEnabled: Boolean(project.analytics?.enabled),
+        analyticsVerified: Boolean(project.analytics?.verified) || pageViews > 0,
+        hasTrackingId: Boolean(project.analytics?.trackingId),
+        liveUrl,
         timeseries: completeTimeseries,
         topPages,
         topReferrers,
@@ -796,20 +813,19 @@ export const getProjectUsage = async (req, res) => {
     const { id } = req.params;
     const { range = "current" } = req.query; 
 
-    // Calculate startTime and endTime based on range
+    // Calculate startTime and endTime based on range (UTC-aligned to match ClickHouse buckets)
     let startTime;
     const now = new Date();
     
     if (range === "7d") {
-      now.setDate(now.getDate() - 7);
+      now.setUTCDate(now.getUTCDate() - 7);
       startTime = now.toISOString();
     } else if (range === "30d") {
-      now.setDate(now.getDate() - 30);
+      now.setUTCDate(now.getUTCDate() - 30);
       startTime = now.toISOString();
     } else {
-      // current billing cycle (approx start of month)
-      now.setDate(1);
-      startTime = now.toISOString();
+      // current billing cycle (UTC start of month)
+      startTime = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
     }
     const endTime = new Date().toISOString();
 
@@ -883,28 +899,36 @@ export const getProjectUsage = async (req, res) => {
         let sdkFallbackUsed = false;
 
         if (sumDataValues(cpuRes) === 0 || sumDataValues(requestsRes) === 0) {
-          try {
-            // Always hit the local embedded analytics API on port 4318 to guarantee no network issues
-            const localApiUrl = 'http://localhost:4318';
-            const sdkRes = await axios.get(`${localApiUrl}/sdk-usage`, {
-              params: { projectId: project._id.toString(), range },
-              headers: { 'x-internal-secret': process.env.INTERNAL_API_SECRET || 'deployra-internal' },
-              timeout: 10000 // 10s timeout
-            });
+          const configuredAnalyticsUrl = (process.env.ANALYTICS_API_URL || '').trim().replace(/\/+$/, '');
+          const selfHost = (process.env.RENDER_EXTERNAL_URL || 'deployraai.onrender.com').replace(/\/+$/, '');
+          const candidateUrls = ['http://localhost:4318'];
+          if (configuredAnalyticsUrl && !configuredAnalyticsUrl.includes(selfHost) && !candidateUrls.includes(configuredAnalyticsUrl)) {
+            candidateUrls.push(configuredAnalyticsUrl);
+          }
 
-            if (sdkRes.data && sdkRes.data.success) {
-              sdkFallbackUsed = true;
-              if (sumDataValues(cpuRes) === 0 && sdkRes.data.usage?.cpu) {
-                finalCpu = sdkRes.data.usage.cpu;
+          for (const baseUrl of candidateUrls) {
+            try {
+              const sdkRes = await axios.get(`${baseUrl}/sdk-usage`, {
+                params: { projectId: project._id.toString(), range },
+                headers: { 'x-internal-secret': process.env.INTERNAL_API_SECRET || 'deployra-internal' },
+                timeout: 10000
+              });
+
+              if (sdkRes.data && sdkRes.data.success) {
+                sdkFallbackUsed = true;
+                if (sumDataValues(cpuRes) === 0 && sdkRes.data.usage?.cpu) {
+                  finalCpu = sdkRes.data.usage.cpu;
+                }
+                if (sumDataValues(requestsRes) === 0 && sdkRes.data.usage?.requests) {
+                  finalRequests = sdkRes.data.usage.requests;
+                }
+                break;
+              } else {
+                console.warn(`[Usage] SDK fallback (${baseUrl}) returned non-success:`, sdkRes.data);
               }
-              if (sumDataValues(requestsRes) === 0 && sdkRes.data.usage?.requests) {
-                finalRequests = sdkRes.data.usage.requests;
-              }
-            } else {
-              console.warn('[Usage] SDK fallback query returned non-success:', sdkRes.data);
+            } catch (sdkErr) {
+              console.warn(`[Usage] SDK fallback query (${baseUrl}) failed:`, sdkErr.message);
             }
-          } catch (sdkErr) {
-            console.error('[Usage] SDK fallback query HTTP failed:', sdkErr.message);
           }
         }
         // ─────────────────────────────────────────────────────────────────────────

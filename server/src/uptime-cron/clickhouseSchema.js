@@ -1,4 +1,6 @@
 import { clickhouse } from "../config/clickhouse.js";
+import { chWrite } from "../utils/clickhouse.js";
+const defaultUptimeClickhouse = process.env.UPTIMER_CLICKHOUSE_HTTP_URL ? chWrite : clickhouse;
 
 /**
  * ClickHouse Telemetry & Rollup Storage Architecture (Algorithms 7 & 8)
@@ -507,7 +509,7 @@ ${groupBy};
  * - Existing upgrades: Left false so the operator migration script creates the MV after raw backfill.
  * - Standalone fallback is strictly gated by CLICKHOUSE_ALLOW_STANDALONE=true.
  */
-export async function initializeClickHouseTelemetrySchema(client = clickhouse) {
+export async function initializeClickHouseTelemetrySchema(client = defaultUptimeClickhouse) {
   const allowStandalone = process.env.CLICKHOUSE_ALLOW_STANDALONE === "true" || process.env.CLICKHOUSE_ALLOW_STANDALONE === "1";
   const enableRollupMV = process.env.CLICKHOUSE_ENABLE_ROLLUP_MV === "true" || process.env.CLICKHOUSE_ENABLE_ROLLUP_MV === "1";
 
