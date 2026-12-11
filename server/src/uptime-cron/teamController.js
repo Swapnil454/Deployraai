@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { Resend } from "resend";
 import { uptimeDb } from "./db.js";
 import User from "../models/User.js";
+import { buildMonitorAlertEmail } from "../utils/alertEmailTemplate.js";
 
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 const FROM_EMAIL =
@@ -812,7 +813,7 @@ async function dispatchOwnerIncidentEmail({ monitor, incident, eventType, result
     }
     if (!ownerUserId) return false;
 
-    const ownerUser = await User.findById(ownerUserId).select("email notificationPreferences").lean();
+    const ownerUser = await User.findById(ownerUserId).select("name githubUsername email notificationPreferences").lean();
     const ownerEmail = ownerUser?.email ? String(ownerUser.email).trim() : "";
     if (!ownerEmail || ownerUser?.notificationPreferences?.emailEnabled === false) {
       return false;
@@ -836,23 +837,32 @@ async function dispatchOwnerIncidentEmail({ monitor, incident, eventType, result
     if (alreadySent.length > 0) return false;
 
     const targetName = monitor.url || monitor.target_host || monitor.dns_hostname || monitor.id;
-    const subject =
-      normalizedEvent === "resolved"
-        ? `Resolved: ${targetName} is back UP`
-        : `Alert (DOWN): ${targetName} is DOWN`;
+    const ownerDisplayName = ownerUser?.name || ownerUser?.githubUsername || ownerEmail.split("@")[0];
+    const monitorDashUrl = `${FRONTEND_URL}/dashboard/uptime-cron/monitoring/${monitor.id}`;
+    const incidentDashUrl = `${FRONTEND_URL}/dashboard/uptime-cron/incidents`;
+
+    const { subject, html } = buildMonitorAlertEmail({
+      eventType: normalizedEvent,
+      recipientName: ownerDisplayName,
+      monitorName: targetName,
+      checkedUrl: monitor.url || "",
+      rootCause: result?.errorMessage || incident.first_error_message || incident.cause || normalizedEvent,
+      startedAt: incident.started_at,
+      resolvedAt: incident.resolved_at,
+      location: monitor.location || "Deployra Monitor Engine",
+      confirmedNote: "Confirmed by Deployra Uptime Monitor before alerting you.",
+      monitorUrl: monitorDashUrl,
+      incidentUrl: incidentDashUrl,
+      maintenanceUrl: `${FRONTEND_URL}/dashboard/uptime-cron/maintenance`,
+      statusPagesUrl: `${FRONTEND_URL}/dashboard/uptime-cron/status-pages`,
+      dashboardUrl: `${FRONTEND_URL}/dashboard`,
+    });
 
     const { error } = await resend.emails.send({
       from: FROM_EMAIL,
       to: ownerEmail,
       subject,
-      html: `
-        <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:24px;background:#0c0d11;color:#f4f4f5;border-radius:12px;">
-          <h2 style="margin:0 0 10px;">${escapeHtml(subject)}</h2>
-          <p style="color:#a1a1aa;font-size:14px;">Monitor: <strong>${escapeHtml(targetName)}</strong></p>
-          <p style="color:#a1a1aa;font-size:14px;">Details: ${escapeHtml(result?.errorMessage || incident.first_error_message || incident.cause || normalizedEvent)}</p>
-          <p style="color:#71717a;font-size:12px;margin-top:16px;">Account Owner Alert • Deployra Uptime Monitoring</p>
-        </div>
-      `,
+      html,
     });
 
     if (error) {
@@ -944,23 +954,31 @@ export async function dispatchIncidentTeamAlerts({ monitor, incidentId, eventTyp
 
       if (member.email_enabled && member.email) {
         if (resend) {
-          const subject =
-            eventType === "resolved"
-              ? `Resolved: ${targetName} is back UP`
-              : `Alert (${eventType.toUpperCase()}): ${targetName} is DOWN`;
+          const memberDisplayName = member.name || String(member.email).split("@")[0];
+          const monitorDashUrl = `${FRONTEND_URL}/dashboard/uptime-cron/monitoring/${monitor.id}`;
+          const incidentDashUrl = `${FRONTEND_URL}/dashboard/uptime-cron/incidents`;
+          const { subject, html } = buildMonitorAlertEmail({
+            eventType: eventType === "resolved" ? "resolved" : "down",
+            recipientName: memberDisplayName,
+            monitorName: targetName,
+            checkedUrl: monitor.url || "",
+            rootCause: result?.errorMessage || incident.first_error_message || incident.cause || eventType,
+            startedAt: incident.started_at,
+            resolvedAt: incident.resolved_at,
+            location: monitor.location || "Deployra Monitor Engine",
+            confirmedNote: "Confirmed by Deployra Uptime Monitor before alerting your team.",
+            monitorUrl: monitorDashUrl,
+            incidentUrl: incidentDashUrl,
+            maintenanceUrl: `${FRONTEND_URL}/dashboard/uptime-cron/maintenance`,
+            statusPagesUrl: `${FRONTEND_URL}/dashboard/uptime-cron/status-pages`,
+            dashboardUrl: `${FRONTEND_URL}/dashboard`,
+          });
           try {
             const { error } = await resend.emails.send({
               from: FROM_EMAIL,
               to: member.email,
               subject,
-              html: `
-                <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:24px;background:#0c0d11;color:#f4f4f5;border-radius:12px;">
-                  <h2 style="margin:0 0 10px;">${escapeHtml(subject)}</h2>
-                  <p style="color:#a1a1aa;font-size:14px;">Monitor: <strong>${escapeHtml(targetName)}</strong></p>
-                  <p style="color:#a1a1aa;font-size:14px;">Details: ${escapeHtml(result?.errorMessage || incident.first_error_message || incident.cause || eventType)}</p>
-                  <p style="color:#71717a;font-size:12px;margin-top:16px;">Delay: ${member.delay_seconds}s | Repeat: ${member.repeat_interval_seconds}s</p>
-                </div>
-              `,
+              html,
             });
             if (error) {
               console.error(`[TeamAlert] Resend rejected email to ${member.email} from ${FROM_EMAIL}:`, error);
@@ -1046,7 +1064,8 @@ export async function dispatchPendingIncidentAlerts() {
         m.user_id,
         m.url,
         m.target_host,
-        m.dns_hostname
+        m.dns_hostname,
+        m.location
       FROM uptime_incidents i
       JOIN uptime_monitors m ON m.id = i.monitor_id
       LEFT JOIN uptime_monitor_notifications mn ON mn.monitor_id = m.id
@@ -1094,6 +1113,7 @@ export async function dispatchPendingIncidentAlerts() {
           url: row.url,
           target_host: row.target_host,
           dns_hostname: row.dns_hostname,
+          location: row.location,
         },
         incidentId: row.incident_id,
         eventType: row.resolved_at ? "resolved" : "down",

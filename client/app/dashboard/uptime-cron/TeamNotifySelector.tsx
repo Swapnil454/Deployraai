@@ -173,6 +173,11 @@ export default function TeamNotifySelector({
                     <span className="rounded bg-[#232630] px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-zinc-200">
                       {m.seat_type === "full" ? m.role : "notify-only"}
                     </span>
+                    {m.status !== "active" && (
+                      <span className="rounded bg-amber-500/15 border border-amber-500/30 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
+                        {m.status === "pending" ? "Pending invite" : m.status}
+                      </span>
+                    )}
                   </div>
                   {m.name && <p className="truncate text-[11.5px] text-zinc-400">{m.email}</p>}
 

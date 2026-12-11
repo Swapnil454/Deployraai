@@ -6,16 +6,37 @@ import DomainSetup from '../models/DomainSetup.js';
 import Deployment from '../models/Deployment.js';
 import User from '../models/User.js';
 import { uptimeDb } from '../uptime-cron/db.js';
+import { buildMonitorAlertEmail } from '../utils/alertEmailTemplate.js';
 import { v4 as uuidv4 } from 'uuid';
 import dns from 'dns';
-import { promisify } from 'util';
+import net from 'net';
 
-const resolve4 = promisify(dns.resolve4);
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 const ALERT_FROM_EMAIL =
   process.env.ALERT_FROM_EMAIL ||
   process.env.NOTIFICATION_FROM_EMAIL ||
   'DeployAI <onboarding@resend.dev>';
+
+const isPrivateOrReservedIp = (rawIp) => {
+  const ip = String(rawIp || '').trim();
+  const normalized = ip.toLowerCase().startsWith('::ffff:') ? ip.slice(7) : ip;
+  if (normalized.includes(':')) {
+    const lower = normalized.toLowerCase();
+    return lower === '::1' || lower === '::' || lower.startsWith('fc') || lower.startsWith('fd') || lower.startsWith('fe80');
+  }
+  const parts = normalized.split('.').map(Number);
+  if (parts.length !== 4 || parts.some((n) => Number.isNaN(n))) return true;
+  return (
+    parts[0] === 0 ||
+    parts[0] === 10 ||
+    parts[0] === 127 ||
+    parts[0] === 255 ||
+    (parts[0] === 100 && parts[1] >= 64 && parts[1] <= 127) ||
+    (parts[0] === 169 && parts[1] === 254) ||
+    (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) ||
+    (parts[0] === 192 && parts[1] === 168)
+  );
+};
 
 // Security: Prevent SSRF (Server-Side Request Forgery)
 // We must not allow monitors to probe internal cloud metadata, loopback, or private networks
@@ -26,43 +47,37 @@ async function validateMonitorUrl(targetUrl) {
       throw new Error(`Unsupported protocol: ${parsed.protocol}`);
     }
 
-    const hostname = parsed.hostname;
-    // Fast fail for obvious bad hosts
-    if (hostname === 'localhost' || hostname.includes('127.0.0.') || hostname.includes('169.254.')) {
+    const hostname = parsed.hostname.replace(/^\[|\]$/g, '');
+    if (hostname === 'localhost' || hostname.endsWith('.localhost') || hostname.includes('127.0.0.') || hostname.includes('169.254.')) {
       throw new Error('Private or reserved IP ranges are not allowed');
     }
 
-    // Resolve BOTH IPv4 and IPv6 — fetch() can use either based on system config.
-    // Checking only IPv4 (resolve4) is a known dual-stack SSRF bypass.
-    const resolveRecords = promisify(dns.resolve);
     let ips = [];
-    for (const family of ['A', 'AAAA']) {
-      try { ips = ips.concat(await resolveRecords(hostname, family)); } catch (_) { /* no record of this family */ }
+    if (net.isIP(hostname) !== 0) {
+      ips = [hostname];
+    } else {
+      // Use OS resolver (same path as fetch()) so CNAMEs & Windows/Linux DNS resolve reliably
+      try {
+        const entries = await dns.promises.lookup(hostname, { all: true });
+        ips = entries.map((e) => e.address).filter(Boolean);
+      } catch (_) {}
+
+      if (ips.length === 0) {
+        for (const rrtype of ['A', 'AAAA']) {
+          try {
+            const recs = await dns.promises.resolve(hostname, rrtype);
+            ips = ips.concat(recs);
+          } catch (_) {}
+        }
+      }
     }
-    if (ips.length === 0) throw new Error('DNS resolution failed or returned no records');
+
+    if (ips.length === 0) {
+      throw new Error('DNS resolution failed or returned no records');
+    }
 
     for (const ip of ips) {
-      if (ip.includes(':')) {
-        // IPv6: block loopback, ULA (fc/fd), link-local (fe80), unspecified
-        const lower = ip.toLowerCase();
-        if (lower === '::1' || lower === '::' ||
-            lower.startsWith('fc') || lower.startsWith('fd') || lower.startsWith('fe80')) {
-          throw new Error(`Resolved IPv6 ${ip} is in a forbidden private range`);
-        }
-        continue;
-      }
-      // IPv4
-      const parts = ip.split('.').map(Number);
-      if (
-        parts[0] === 0   ||                                           // 0.0.0.0/8
-        parts[0] === 10  ||                                           // 10.0.0.0/8
-        parts[0] === 127 ||                                           // Loopback
-        parts[0] === 255 ||                                           // Broadcast
-        (parts[0] === 100 && parts[1] >= 64 && parts[1] <= 127) ||   // 100.64.0.0/10 CGNAT
-        (parts[0] === 169 && parts[1] === 254) ||                     // Link-local / Cloud metadata
-        (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) ||    // 172.16.0.0/12
-        (parts[0] === 192 && parts[1] === 168)                        // 192.168.0.0/16
-      ) {
+      if (isPrivateOrReservedIp(ip)) {
         throw new Error(`Resolved IP ${ip} is in a forbidden private/reserved range`);
       }
     }
@@ -336,14 +351,6 @@ export const createDefaultMonitors = async (
   return { created: createdCount, probed: probeIds.length, frontendUrl: frontendUrl || null, backendUrl: backendUrl || null };
 };
 
-const escapeAlertHtml = (val) =>
-  String(val ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-
 const sendAlertEmail = async (monitor, user, type = 'down') => {
   if (!resend) {
     console.warn('[Monitor:email] Skipped alert email because RESEND_API_KEY is not configured.');
@@ -358,32 +365,31 @@ const sendAlertEmail = async (monitor, user, type = 'down') => {
   }
 
   const idempotencyKey = uuidv4();
-  const fullTargetUrl = `${monitor.url}${monitor.healthPath && monitor.healthPath !== '/' ? monitor.healthPath : ''}`;
+  const fullTargetUrl = buildFullMonitorUrl(monitor);
+  const frontendBase = (process.env.FRONTEND_URL || process.env.NEXT_PUBLIC_APP_URL || 'https://deployraai.vercel.app').replace(/\/+$/, '');
+  const monitorDashUrl = `${frontendBase}/dashboard/projects/${monitor.projectId}/monitoring`;
+  const incidentDashUrl = `${frontendBase}/dashboard/projects/${monitor.projectId}/deploy`;
+  const recipientName = user.name || user.githubUsername || String(user.email).split('@')[0];
 
-  let subject = '';
-  let html = '';
-
-  if (type === 'down') {
-    subject = `DeployAI Alert: ${monitor.name} is offline`;
-    html = `
-      <h3>DeployAI Monitoring Alert</h3>
-      <p><strong>Service:</strong> ${escapeAlertHtml(monitor.name)} (${escapeAlertHtml(monitor.type)})</p>
-      <p><strong>URL:</strong> ${escapeAlertHtml(fullTargetUrl)}</p>
-      <p><strong>Failures:</strong> ${monitor.consecutiveFailures} consecutive checks</p>
-      <p><strong>Last error:</strong> ${escapeAlertHtml(monitor.lastErrorMessage || (monitor.lastStatusCode ? `HTTP ${monitor.lastStatusCode}` : 'Unreachable'))}</p>
-      <p><strong>Last checked:</strong> ${escapeAlertHtml(monitor.lastCheckedAt)}</p>
-      <p>Please check your application dashboard.</p>
-    `;
-  } else if (type === 'up') {
-    subject = `DeployAI Recovery: ${monitor.name} is back online`;
-    html = `
-      <h3>DeployAI Monitoring Recovery</h3>
-      <p><strong>Service:</strong> ${escapeAlertHtml(monitor.name)} (${escapeAlertHtml(monitor.type)})</p>
-      <p><strong>URL:</strong> ${escapeAlertHtml(fullTargetUrl)}</p>
-      <p><strong>Response:</strong> ${monitor.lastStatusCode ? `HTTP ${monitor.lastStatusCode}` : 'OK'} (${monitor.lastResponseTimeMs ?? '-'}ms)</p>
-      <p>Your service is now responding correctly.</p>
-    `;
-  }
+  const { subject, html } = buildMonitorAlertEmail({
+    eventType: type === 'up' ? 'up' : 'down',
+    recipientName,
+    monitorName: monitor.name || fullTargetUrl,
+    checkedUrl: fullTargetUrl,
+    rootCause:
+      type === 'up'
+        ? `HTTP ${monitor.lastStatusCode || 200} (${monitor.lastResponseTimeMs ?? '-'}ms)`
+        : monitor.lastErrorMessage || (monitor.lastStatusCode ? `HTTP ${monitor.lastStatusCode}` : 'Unreachable'),
+    startedAt: monitor.lastCheckedAt || new Date(),
+    resolvedAt: type === 'up' ? new Date() : null,
+    location: 'Deployra Scheduled Monitor',
+    confirmedNote: `Confirmed across ${monitor.consecutiveFailures || 2} consecutive health checks before alerting you.`,
+    monitorUrl: monitorDashUrl,
+    incidentUrl: incidentDashUrl,
+    maintenanceUrl: `${frontendBase}/dashboard/uptime-cron/maintenance`,
+    statusPagesUrl: `${frontendBase}/dashboard/uptime-cron/status-pages`,
+    dashboardUrl: `${frontendBase}/dashboard`,
+  });
 
   try {
     const { data, error } = await resend.emails.send({
@@ -409,8 +415,11 @@ const sendAlertEmail = async (monitor, user, type = 'down') => {
 
 export const runMonitorCheck = async (monitorId, { force = false, syncUptime = false, projectLabel = null } = {}) => {
   // Populate userId so we can send alerts without a second DB round-trip
-  const monitor = await Monitor.findById(monitorId).populate('userId', 'email notificationPreferences');
+  const monitor = await Monitor.findById(monitorId).populate('userId', 'name githubUsername email notificationPreferences');
   if (!monitor || (!monitor.isEnabled && !force)) return null;
+
+  const monitorUser = monitor.userId && typeof monitor.userId === 'object' && monitor.userId._id ? monitor.userId : null;
+  const monitorUserId = monitorUser?._id || monitor.userId;
 
   let targetUrl = buildFullMonitorUrl(monitor);
 
@@ -418,13 +427,14 @@ export const runMonitorCheck = async (monitorId, { force = false, syncUptime = f
   let statusCode = null;
   let status = 'offline';
   let errorMessage = null;
+  let timeout = null;
 
   try {
     // SECURITY: Prevent SSRF
     await validateMonitorUrl(targetUrl);
 
     const controller = new AbortController();
-    const timeout = setTimeout(() => { controller.abort(); }, 30000);
+    timeout = setTimeout(() => { controller.abort(); }, 30000);
     
     // Add retry for /health -> /api/health then /
     let res = await fetch(targetUrl, { 
@@ -473,7 +483,7 @@ export const runMonitorCheck = async (monitorId, { force = false, syncUptime = f
     errorMessage = err.name === 'AbortError' ? 'Request timeout' : err.message;
     status = 'offline';
   } finally {
-    clearTimeout(timeout);
+    if (timeout) clearTimeout(timeout);
   }
 
   const responseTimeMs = Date.now() - startTime;
@@ -483,7 +493,7 @@ export const runMonitorCheck = async (monitorId, { force = false, syncUptime = f
   }
 
   const check = new MonitorCheck({
-    userId: monitor.userId,
+    userId: monitorUserId,
     projectId: monitor.projectId,
     monitorId: monitor._id,
     url: targetUrl,
@@ -498,29 +508,29 @@ export const runMonitorCheck = async (monitorId, { force = false, syncUptime = f
   monitor.lastStatusCode = statusCode;
   monitor.lastResponseTimeMs = responseTimeMs;
   monitor.lastErrorMessage = errorMessage;
-  monitor.totalChecks += 1;
+  monitor.totalChecks = (monitor.totalChecks || 0) + 1;
 
   if (status === 'online' || status === 'degraded') {
-    monitor.successfulChecks += 1;
+    monitor.successfulChecks = (monitor.successfulChecks || 0) + 1;
     monitor.consecutiveFailures = 0;
     
     if (monitor.alertStatus === 'sent') {
-      const sentUp = await sendAlertEmail(monitor, monitor.userId, 'up');
+      const sentUp = await sendAlertEmail(monitor, monitorUser, 'up');
       if (sentUp) {
         monitor.alertStatus = 'recovered';
       }
     }
   } else {
-    monitor.failedChecks += 1;
-    monitor.consecutiveFailures += 1;
+    monitor.failedChecks = (monitor.failedChecks || 0) + 1;
+    monitor.consecutiveFailures = (monitor.consecutiveFailures || 0) + 1;
     
     if (monitor.consecutiveFailures >= 2) {
       const cooldownAgo = new Date(Date.now() - 25 * 60000);
       if (!monitor.lastAlertSentAt || monitor.lastAlertSentAt < cooldownAgo) {
-        const sentDown = await sendAlertEmail(monitor, monitor.userId, 'down');
+        const sentDown = await sendAlertEmail(monitor, monitorUser, 'down');
         if (sentDown) {
           monitor.lastAlertSentAt = new Date();
-          monitor.alertCount += 1;
+          monitor.alertCount = (monitor.alertCount || 0) + 1;
           monitor.alertStatus = 'sent';
         }
       }
@@ -528,7 +538,7 @@ export const runMonitorCheck = async (monitorId, { force = false, syncUptime = f
   }
 
   monitor.status = status;
-  monitor.uptimePercentage = (monitor.successfulChecks / monitor.totalChecks) * 100;
+  monitor.uptimePercentage = monitor.totalChecks > 0 ? ((monitor.successfulChecks || 0) / monitor.totalChecks) * 100 : 100;
   
   await monitor.save();
 
