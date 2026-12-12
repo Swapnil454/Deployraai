@@ -16,7 +16,7 @@ interface SupportCase {
   description?: string;
 }
 
-export function CustomSelect({ value, onChange, options }: { value: string, onChange: (val: string) => void, options: {value: string, label: string}[] }) {
+function CustomSelect({ value, onChange, options }: { value: string, onChange: (val: string) => void, options: {value: string, label: string}[] }) {
   const [isOpen, setIsOpen] = useState(false);
   const selected = options.find(o => o.value === value) || options[0];
   
@@ -55,7 +55,7 @@ export function CustomSelect({ value, onChange, options }: { value: string, onCh
   );
 }
 
-export function TableFilterDropdown({ value, onChange, options, placeholder }: any) {
+function TableFilterDropdown({ value, onChange, options, placeholder }: any) {
   const [isOpen, setIsOpen] = useState(false);
   const selected = options.find((o:any) => o.value === value) || { label: placeholder };
   
@@ -93,7 +93,7 @@ export function TableFilterDropdown({ value, onChange, options, placeholder }: a
   );
 }
 
-export function SortDropdown({ value, onChange }: any) {
+function SortDropdown({ value, onChange }: any) {
   const [isOpen, setIsOpen] = useState(false);
   const options = [
     { value: "updatedAt", label: "Last Updated" },
