@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useParams } from "next/navigation";
 import {
   Zap,
@@ -167,15 +167,26 @@ export default function ProjectSpeedInsightsPage() {
   const [copiedCmd, setCopiedCmd] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(true);
-  const [overview, setOverview] = useState<OverviewPayload | null>(null);
-  const [timeseries, setTimeseries] = useState<any[]>([]);
-  const [routes, setRoutes] = useState<RouteRow[]>([]);
-  const [breakdowns, setBreakdowns] = useState<{
-    countries: BreakdownRow[];
-    browsers: BreakdownRow[];
-    operatingSystems: BreakdownRow[];
-    connections: BreakdownRow[];
-  }>({ countries: [], browsers: [], operatingSystems: [], connections: [] });
+  const [bundle, setBundle] = useState<{
+    deviceCounts: { desktop: number; mobile: number; tablet: number; unknown?: number };
+    source?: string;
+    lastEventAt: string | null;
+    byPercentile: Record<PercentileFilter, {
+      overview: OverviewPayload;
+      timeseries: any[];
+      routes: RouteRow[];
+      breakdowns: {
+        countries: BreakdownRow[];
+        browsers: BreakdownRow[];
+        operatingSystems: BreakdownRow[];
+        connections: BreakdownRow[];
+      };
+    }>;
+  } | null>(null);
+
+  const bundleCacheRef = useRef<Map<string, { data: any; expiresAt: number }>>(new Map());
+  const inflightRef = useRef<Map<string, Promise<any>>>(new Map());
+  const abortRef = useRef<AbortController | null>(null);
   const [breakdownTab, setBreakdownTab] = useState<"countries" | "browsers" | "operatingSystems" | "connections">(
     "countries"
   );
@@ -202,49 +213,115 @@ export default function ProjectSpeedInsightsPage() {
     } catch {}
   }, [apiBase, projectId]);
 
-  const loadTelemetry = useCallback(async () => {
-    try {
-      setLoading(true);
+  const fetchBundleSlice = useCallback(
+    async (
+      targetDevice: DeviceFilter,
+      targetEnv: EnvFilter,
+      targetWindow: WindowFilter,
+      forceRefresh = false,
+      signal?: AbortSignal
+    ) => {
+      const key = `${projectId}:${targetDevice}:${targetEnv}:${targetWindow}`;
+      if (!forceRefresh) {
+        const hit = bundleCacheRef.current.get(key);
+        if (hit && Date.now() < hit.expiresAt) {
+          return hit.data;
+        }
+      }
+
+      const existing = inflightRef.current.get(key);
+      if (existing && !forceRefresh) {
+        return existing;
+      }
+
       const qs = new URLSearchParams({
         projectId,
-        device,
-        environment,
-        percentile,
-        window: windowRange,
+        device: targetDevice,
+        environment: targetEnv,
+        window: targetWindow,
+        ...(forceRefresh ? { refresh: "1" } : {}),
       }).toString();
 
-      const [ovRes, tsRes, rtRes, bkRes] = await Promise.all([
-        fetch(`${apiBase}/api/observability/speed-insights/overview?${qs}`, { credentials: "include" }),
-        fetch(`${apiBase}/api/observability/speed-insights/timeseries?${qs}`, { credentials: "include" }),
-        fetch(`${apiBase}/api/observability/speed-insights/routes?${qs}`, { credentials: "include" }),
-        fetch(`${apiBase}/api/observability/speed-insights/breakdowns?${qs}`, { credentials: "include" }),
-      ]);
+      const promise = fetch(`${apiBase}/api/observability/speed-insights/bundle?${qs}`, {
+        credentials: "include",
+        signal,
+      })
+        .then(async (res) => {
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const json = await res.json();
+          if (bundleCacheRef.current.size >= 40) {
+            const firstKey = bundleCacheRef.current.keys().next().value;
+            if (firstKey !== undefined) bundleCacheRef.current.delete(firstKey);
+          }
+          bundleCacheRef.current.set(key, { data: json, expiresAt: Date.now() + 30_000 });
+          return json;
+        })
+        .finally(() => {
+          inflightRef.current.delete(key);
+        });
 
-      if (ovRes.ok) setOverview(await ovRes.json());
-      if (tsRes.ok) {
-        const tsJson = await tsRes.json();
-        setTimeseries(tsJson.timeseries || []);
+      inflightRef.current.set(key, promise);
+      return promise;
+    },
+    [apiBase, projectId]
+  );
+
+  const loadTelemetry = useCallback(
+    async (forceRefresh = false) => {
+      const key = `${projectId}:${device}:${environment}:${windowRange}`;
+      if (!forceRefresh) {
+        const hit = bundleCacheRef.current.get(key);
+        if (hit && Date.now() < hit.expiresAt) {
+          setBundle(hit.data);
+          setLoading(false);
+          return;
+        }
       }
-      if (rtRes.ok) {
-        const rtJson = await rtRes.json();
-        setRoutes(rtJson.routes || []);
+
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      try {
+        setLoading(true);
+        const data = await fetchBundleSlice(device, environment, windowRange, forceRefresh, controller.signal);
+        if (!controller.signal.aborted && data) {
+          setBundle(data);
+
+          // Silent background prefetch of sibling device slices for instant 0ms switching
+          if (device === "all" && data.deviceCounts) {
+            setTimeout(() => {
+              if (data.deviceCounts.desktop > 0) {
+                fetchBundleSlice("desktop", environment, windowRange, false).catch(() => {});
+              }
+              if (data.deviceCounts.mobile > 0) {
+                fetchBundleSlice("mobile", environment, windowRange, false).catch(() => {});
+              }
+            }, 120);
+          }
+        }
+      } catch (err: any) {
+        if (err?.name !== "AbortError") {
+          console.error("Failed loading Speed Insights:", err);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
-      if (bkRes.ok) {
-        setBreakdowns(await bkRes.json());
-      }
-    } catch (err) {
-      console.error("Failed loading Speed Insights:", err);
-    } finally {
-      setLoading(false);
-    }
-  }, [apiBase, projectId, device, environment, percentile, windowRange]);
+    },
+    [projectId, device, environment, windowRange, fetchBundleSlice]
+  );
 
   useEffect(() => {
     loadConfig();
   }, [loadConfig]);
 
   useEffect(() => {
-    loadTelemetry();
+    loadTelemetry(false);
+    return () => {
+      abortRef.current?.abort();
+    };
   }, [loadTelemetry]);
 
   const handleSetupPr = async () => {
@@ -331,6 +408,17 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   );
 }`;
   }, [frameworkGuide, projectId, resolvedEndpoint]);
+
+  const activeSlice = bundle?.byPercentile?.[percentile];
+  const overview = activeSlice?.overview || null;
+  const timeseries = activeSlice?.timeseries || [];
+  const routes = activeSlice?.routes || [];
+  const breakdowns = activeSlice?.breakdowns || {
+    countries: [],
+    browsers: [],
+    operatingSystems: [],
+    connections: [],
+  };
 
   const filteredRoutes = useMemo(() => {
     const q = routeSearch.trim().toLowerCase();
@@ -457,12 +545,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
             <button
               type="button"
-              onClick={loadTelemetry}
+              onClick={() => loadTelemetry(true)}
               disabled={loading}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white hover:bg-zinc-200 text-black text-[13px] font-semibold transition-colors disabled:opacity-50"
             >
               <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-              Refresh
+              {loading && bundle ? "Updating..." : "Refresh"}
             </button>
           </div>
         </div>
@@ -611,7 +699,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   </div>
                   <button
                     type="button"
-                    onClick={loadTelemetry}
+                    onClick={() => loadTelemetry(true)}
                     disabled={loading}
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white hover:bg-zinc-200 text-black text-[13px] font-semibold transition-colors"
                   >

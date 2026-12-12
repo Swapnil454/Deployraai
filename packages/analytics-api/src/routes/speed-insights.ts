@@ -46,12 +46,14 @@ function canonicalCacheKey(prefix: string, userId: string, query: Record<string,
   return `${prefix}:${userId}:${projectId}:${window}:${device}:${environment}:${percentile}:${deployId}`;
 }
 
-async function runCoalescedCached<T>(key: string, fn: () => Promise<T>): Promise<T> {
-  const cached = queryCache.get(key);
-  if (cached) return cached as T;
+async function runCoalescedCached<T>(key: string, fn: () => Promise<T>, bypassCache = false): Promise<T> {
+  if (!bypassCache) {
+    const cached = queryCache.get(key);
+    if (cached) return cached as T;
+  }
 
   const existing = inflightQueries.get(key);
-  if (existing) return existing as Promise<T>;
+  if (existing && !bypassCache) return existing as Promise<T>;
 
   const p = fn()
     .then((res) => {
@@ -751,5 +753,451 @@ export const speedInsightsRouter: FastifyPluginAsync = async (app) => {
       req.log.warn({ err: err?.message }, 'Speed Insights breakdowns fallback');
       return { countries: [], browsers: [], operatingSystems: [], connections: [], _noData: true };
     }
+  });
+
+  // 5. Unified Single-Pass Multi-Percentile Bundle (p75 + p90 + p95 in 1 HTTP call)
+  app.get('/bundle', async (req, reply) => {
+    const query = (req.query || {}) as Record<string, any>;
+    const projectId = String(query.projectId || '').trim();
+    if (!projectId) return reply.status(400).send({ error: 'Missing projectId' });
+
+    const userId = String((req as any).user?.userId || 'anon');
+    if (!/^[a-zA-Z0-9_.:-]{1,64}$/.test(projectId)) {
+      return reply.status(400).send({ error: 'Invalid projectId' });
+    }
+
+    const bypassCache = String(query.refresh || '') === '1';
+    const cacheKey = canonicalCacheKey('bdl', userId, { ...query, percentile: 'multi' });
+
+    return runCoalescedCached(
+      cacheKey,
+      async () => {
+        const { intervalSql, bucketSql, stepMs, numBuckets } = parseWindowConfig(query.window);
+        const { whereSql, params } = buildWhereClause(query);
+        const { spansWhereSql, spansParams } = buildSpansWhereClause(query);
+
+        const buildDimQuery = (col: 'country' | 'browser' | 'os' | 'connection') =>
+          clickhouse.query({
+            query: `
+              SELECT
+                ${col} AS key,
+                count() AS samples,
+                quantilesIf(0.75, 0.90, 0.95)(value, metric = 'LCP') AS lcp_q,
+                quantilesIf(0.75, 0.90, 0.95)(value, metric = 'INP') AS inp_q,
+                quantilesIf(0.75, 0.90, 0.95)(value, metric = 'CLS') AS cls_q
+              FROM web_vitals
+              WHERE ${whereSql}
+                AND timestamp >= now() - INTERVAL ${intervalSql}
+              GROUP BY key
+              ORDER BY samples DESC
+              LIMIT 15
+            `,
+            query_params: params,
+            clickhouse_settings: CH_SAFE_SETTINGS,
+            format: 'JSONEachRow',
+          });
+
+        try {
+          const [
+            metricsRes,
+            devicesRes,
+            metaRes,
+            tsRes,
+            rtRes,
+            countryRes,
+            browserRes,
+            osRes,
+            connRes,
+          ] = await Promise.all([
+            clickhouse.query({
+              query: `
+                SELECT
+                  metric,
+                  quantiles(0.75, 0.90, 0.95)(value) AS q_vals,
+                  count() AS sample_count,
+                  countIf(rating = 'good') AS good_count,
+                  countIf(rating = 'needs-improvement') AS warn_count,
+                  countIf(rating = 'poor') AS poor_count
+                FROM web_vitals
+                WHERE ${whereSql}
+                  AND timestamp >= now() - INTERVAL ${intervalSql}
+                GROUP BY metric
+              `,
+              query_params: params,
+              clickhouse_settings: CH_SAFE_SETTINGS,
+              format: 'JSONEachRow',
+            }),
+            clickhouse.query({
+              query: `
+                SELECT device, count() AS cnt
+                FROM web_vitals
+                WHERE project_id = {projectId: String}
+                  AND timestamp >= now() - INTERVAL ${intervalSql}
+                GROUP BY device
+              `,
+              query_params: { projectId },
+              clickhouse_settings: CH_SAFE_SETTINGS,
+              format: 'JSONEachRow',
+            }),
+            clickhouse.query({
+              query: `
+                SELECT
+                  count() AS total_samples,
+                  max(timestamp) AS last_event_at,
+                  countDistinct(route) AS unique_routes
+                FROM web_vitals
+                WHERE ${whereSql}
+                  AND timestamp >= now() - INTERVAL ${intervalSql}
+              `,
+              query_params: params,
+              clickhouse_settings: CH_SAFE_SETTINGS,
+              format: 'JSONEachRow',
+            }),
+            clickhouse.query({
+              query: `
+                SELECT
+                  ${bucketSql}(timestamp) AS bucket,
+                  metric,
+                  quantiles(0.75, 0.90, 0.95)(value) AS q_vals,
+                  count() AS sample_count
+                FROM web_vitals
+                WHERE ${whereSql}
+                  AND timestamp >= now() - INTERVAL ${intervalSql}
+                GROUP BY bucket, metric
+                ORDER BY bucket ASC
+              `,
+              query_params: params,
+              clickhouse_settings: CH_SAFE_SETTINGS,
+              format: 'JSONEachRow',
+            }),
+            clickhouse.query({
+              query: `
+                SELECT
+                  route,
+                  metric,
+                  quantiles(0.75, 0.90, 0.95)(value) AS q_vals,
+                  count() AS sample_count,
+                  anyIf(attribution, attribution != '' AND rating != 'good') AS slow_target,
+                  anyIf(attribution, attribution != '') AS any_target
+                FROM web_vitals
+                WHERE ${whereSql}
+                  AND timestamp >= now() - INTERVAL ${intervalSql}
+                GROUP BY route, metric
+                ORDER BY sample_count DESC
+                LIMIT 500
+              `,
+              query_params: params,
+              clickhouse_settings: CH_SAFE_SETTINGS,
+              format: 'JSONEachRow',
+            }),
+            buildDimQuery('country'),
+            buildDimQuery('browser'),
+            buildDimQuery('os'),
+            buildDimQuery('connection'),
+          ]);
+
+          let metricRows = (await metricsRes.json<any>()) as any[];
+          let deviceRows = (await devicesRes.json<any>()) as any[];
+          const metaRows = (await metaRes.json<any>()) as any[];
+          let tsRows = (await tsRes.json<any>()) as any[];
+          let rtRows = (await rtRes.json<any>()) as any[];
+          const countryRows = (await countryRes.json<any>()) as any[];
+          const browserRows = (await browserRes.json<any>()) as any[];
+          const osRows = (await osRes.json<any>()) as any[];
+          let connRows = (await connRes.json<any>()) as any[];
+
+          let source = 'web_vitals';
+          let uniqueRoutes = Number(metaRows?.[0]?.unique_routes || 0);
+          let lastEventAt = metaRows?.[0]?.last_event_at || null;
+          let totalSamples = Number(metaRows?.[0]?.total_samples || 0);
+
+          if (metricRows.length === 0 && deviceRows.length === 0) {
+            source = 'spans-fallback';
+            const [fbMet, fbMeta, fbDev, fbTs, fbRt] = await Promise.all([
+              clickhouse.query({
+                query: `
+                  SELECT
+                    attributes['web.vital.name'] AS metric,
+                    quantiles(0.75, 0.90, 0.95)(toFloat64OrZero(attributes['web.vital.value'])) AS q_vals,
+                    count() AS sample_count,
+                    countIf(attributes['web.vital.rating'] = 'good') AS good_count,
+                    countIf(attributes['web.vital.rating'] = 'needs-improvement') AS warn_count,
+                    countIf(attributes['web.vital.rating'] = 'poor') AS poor_count
+                  FROM spans
+                  WHERE ${spansWhereSql}
+                    AND start_time >= now() - INTERVAL ${intervalSql}
+                    AND attributes['web.vital.name'] IN ('LCP', 'INP', 'CLS', 'FCP', 'TTFB')
+                  GROUP BY metric
+                `,
+                query_params: spansParams,
+                clickhouse_settings: CH_SAFE_SETTINGS,
+                format: 'JSONEachRow',
+              }),
+              clickhouse.query({
+                query: `
+                  SELECT
+                    countDistinct(if(attributes['http.route'] = '', '/', attributes['http.route'])) AS unique_routes,
+                    max(start_time) AS last_event_at
+                  FROM spans
+                  WHERE ${spansWhereSql}
+                    AND start_time >= now() - INTERVAL ${intervalSql}
+                `,
+                query_params: spansParams,
+                clickhouse_settings: CH_SAFE_SETTINGS,
+                format: 'JSONEachRow',
+              }),
+              clickhouse.query({
+                query: `
+                  SELECT ${SPANS_DEVICE_SQL} AS device, count() AS cnt
+                  FROM spans
+                  WHERE project_id = {projectId: String}
+                    AND name = 'web-vitals'
+                    AND start_time >= now() - INTERVAL ${intervalSql}
+                  GROUP BY device
+                `,
+                query_params: { projectId },
+                clickhouse_settings: CH_SAFE_SETTINGS,
+                format: 'JSONEachRow',
+              }),
+              clickhouse.query({
+                query: `
+                  SELECT
+                    ${bucketSql}(start_time) AS bucket,
+                    attributes['web.vital.name'] AS metric,
+                    quantiles(0.75, 0.90, 0.95)(toFloat64OrZero(attributes['web.vital.value'])) AS q_vals,
+                    count() AS sample_count
+                  FROM spans
+                  WHERE ${spansWhereSql}
+                    AND start_time >= now() - INTERVAL ${intervalSql}
+                    AND attributes['web.vital.name'] IN ('LCP', 'INP', 'CLS', 'FCP', 'TTFB')
+                  GROUP BY bucket, metric
+                  ORDER BY bucket ASC
+                `,
+                query_params: spansParams,
+                clickhouse_settings: CH_SAFE_SETTINGS,
+                format: 'JSONEachRow',
+              }),
+              clickhouse.query({
+                query: `
+                  SELECT
+                    if(attributes['http.route'] = '', '/', attributes['http.route']) AS route,
+                    attributes['web.vital.name'] AS metric,
+                    quantiles(0.75, 0.90, 0.95)(toFloat64OrZero(attributes['web.vital.value'])) AS q_vals,
+                    count() AS sample_count,
+                    '' AS slow_target,
+                    '' AS any_target
+                  FROM spans
+                  WHERE ${spansWhereSql}
+                    AND start_time >= now() - INTERVAL ${intervalSql}
+                    AND attributes['web.vital.name'] IN ('LCP', 'INP', 'CLS', 'FCP', 'TTFB')
+                  GROUP BY route, metric
+                  ORDER BY sample_count DESC
+                  LIMIT 500
+                `,
+                query_params: spansParams,
+                clickhouse_settings: CH_SAFE_SETTINGS,
+                format: 'JSONEachRow',
+              }),
+            ]);
+
+            metricRows = (await fbMet.json<any>()) as any[];
+            const fbMetaRow = ((await fbMeta.json<any>()) as any[])?.[0] || {};
+            deviceRows = (await fbDev.json<any>()) as any[];
+            tsRows = (await fbTs.json<any>()) as any[];
+            rtRows = (await fbRt.json<any>()) as any[];
+            uniqueRoutes = Number(fbMetaRow.unique_routes || 0);
+            lastEventAt = fbMetaRow.last_event_at || null;
+          }
+
+          const deviceCounts = { desktop: 0, mobile: 0, tablet: 0, unknown: 0 };
+          for (const d of deviceRows) {
+            if (d.device === 'desktop' || d.device === 'mobile' || d.device === 'tablet' || d.device === 'unknown') {
+              deviceCounts[d.device as keyof typeof deviceCounts] = Number(d.cnt);
+            }
+          }
+
+          const percentiles: { key: 'p75' | 'p90' | 'p95'; idx: 0 | 1 | 2 }[] = [
+            { key: 'p75', idx: 0 },
+            { key: 'p90', idx: 1 },
+            { key: 'p95', idx: 2 },
+          ];
+
+          const mapBreakdownsForIdx = (list: any[], qIdx: 0 | 1 | 2) => {
+            const total = list.reduce((s, r) => s + Number(r.samples || 0), 0) || 1;
+            return list.map((r) => {
+              const rawLcp = Array.isArray(r.lcp_q) ? r.lcp_q[qIdx] : undefined;
+              const rawInp = Array.isArray(r.inp_q) ? r.inp_q[qIdx] : undefined;
+              const rawCls = Array.isArray(r.cls_q) ? r.cls_q[qIdx] : undefined;
+              const lcpVal = rawLcp !== null && rawLcp !== undefined && Number.isFinite(Number(rawLcp)) ? Number(rawLcp) : undefined;
+              const inpVal = rawInp !== null && rawInp !== undefined && Number.isFinite(Number(rawInp)) ? Number(rawInp) : undefined;
+              const clsVal = rawCls !== null && rawCls !== undefined && Number.isFinite(Number(rawCls)) ? Number(rawCls) : undefined;
+              return {
+                name: r.key || 'Unknown',
+                samples: Number(r.samples),
+                sharePct: Math.round((Number(r.samples) / total) * 100),
+                lcp: lcpVal ?? null,
+                inp: inpVal ?? null,
+                cls: clsVal ?? null,
+                score: computeRealExperienceScore({ LCP: lcpVal, INP: inpVal, CLS: clsVal }),
+              };
+            });
+          };
+
+          const byPercentile: Record<'p75' | 'p90' | 'p95', any> = { p75: {}, p90: {}, p95: {} };
+
+          for (const { key, idx } of percentiles) {
+            const valueMap: Partial<Record<VitalMetricName, number>> = {};
+            const vitals = metricRows.map((r) => {
+              const val = Number(Array.isArray(r.q_vals) ? r.q_vals[idx] : r.p_val);
+              const total = Number(r.sample_count) || 1;
+              valueMap[r.metric as VitalMetricName] = val;
+              return {
+                metric: r.metric,
+                value: val,
+                rating: gradeVital(r.metric, val),
+                sampleCount: Number(r.sample_count),
+                goodPct: Math.round((Number(r.good_count) / total) * 100),
+                needsWorkPct: Math.round((Number(r.warn_count) / total) * 100),
+                poorPct: Math.round((Number(r.poor_count) / total) * 100),
+              };
+            });
+
+            const sampleSum = totalSamples || vitals.reduce((s, v) => s + v.sampleCount, 0);
+            const overview = {
+              percentile: key,
+              realExperienceScore: computeRealExperienceScore(valueMap),
+              totalSamples: sampleSum,
+              uniqueRoutes,
+              lastEventAt,
+              deviceCounts,
+              vitals,
+              source,
+            };
+
+            // Timeseries buckets
+            const bucketsMap = new Map<number, any>();
+            const now = Date.now();
+            const d = new Date(now);
+            if (query.window === '1h') {
+              d.setUTCMinutes(d.getUTCMinutes() - (d.getUTCMinutes() % 5), 0, 0);
+            } else if (query.window === '24h') {
+              d.setUTCMinutes(0, 0, 0);
+            } else {
+              d.setUTCHours(0, 0, 0, 0);
+            }
+            const anchor = d.getTime();
+            for (let i = numBuckets - 1; i >= 0; i--) {
+              const ts = anchor - i * stepMs;
+              bucketsMap.set(ts, { timestamp: ts, timestampISO: new Date(ts).toISOString(), samples: 0 });
+            }
+            for (const r of tsRows) {
+              const rawBucket = String(r.bucket || '').replace(' ', 'T');
+              const tsStr = rawBucket.endsWith('Z') ? rawBucket : `${rawBucket}Z`;
+              const ts = new Date(tsStr).getTime();
+              if (Number.isNaN(ts)) continue;
+              if (!bucketsMap.has(ts)) {
+                bucketsMap.set(ts, { timestamp: ts, timestampISO: new Date(ts).toISOString(), samples: 0 });
+              }
+              const entry = bucketsMap.get(ts);
+              entry[r.metric] = Number(Array.isArray(r.q_vals) ? r.q_vals[idx] : r.p_val);
+              entry.samples += Number(r.sample_count || 0);
+            }
+            const timeseries = Array.from(bucketsMap.values())
+              .sort((a, b) => a.timestamp - b.timestamp)
+              .map((b) => ({
+                ...b,
+                RES: computeRealExperienceScore({
+                  LCP: b.LCP,
+                  INP: b.INP,
+                  CLS: b.CLS,
+                  FCP: b.FCP,
+                  TTFB: b.TTFB,
+                }),
+              }));
+
+            // Routes matrix
+            const routeMap = new Map<string, any>();
+            for (const r of rtRows) {
+              if (!routeMap.has(r.route)) {
+                routeMap.set(r.route, {
+                  route: r.route,
+                  samples: 0,
+                  metrics: {} as Partial<Record<VitalMetricName, { value: number; rating: string; count: number }>>,
+                  topAttribution: '',
+                });
+              }
+              const entry = routeMap.get(r.route);
+              const val = Number(Array.isArray(r.q_vals) ? r.q_vals[idx] : r.p_val);
+              entry.metrics[r.metric] = {
+                value: val,
+                rating: gradeVital(r.metric, val),
+                count: Number(r.sample_count),
+              };
+              entry.samples += Number(r.sample_count);
+              if (!entry.topAttribution && (r.slow_target || r.any_target)) {
+                entry.topAttribution = r.slow_target || r.any_target;
+              }
+            }
+            const routes = Array.from(routeMap.values())
+              .map((rt) => ({
+                ...rt,
+                score: computeRealExperienceScore({
+                  LCP: rt.metrics.LCP?.value,
+                  INP: rt.metrics.INP?.value,
+                  CLS: rt.metrics.CLS?.value,
+                  FCP: rt.metrics.FCP?.value,
+                  TTFB: rt.metrics.TTFB?.value,
+                }),
+              }))
+              .sort((a, b) => b.samples - a.samples)
+              .slice(0, 50);
+
+            byPercentile[key] = {
+              overview,
+              timeseries,
+              routes,
+              breakdowns: {
+                countries: mapBreakdownsForIdx(countryRows, idx),
+                browsers: mapBreakdownsForIdx(browserRows, idx),
+                operatingSystems: mapBreakdownsForIdx(osRows, idx),
+                connections: mapBreakdownsForIdx(connRows, idx),
+              },
+            };
+          }
+
+          return {
+            deviceCounts,
+            source,
+            lastEventAt,
+            byPercentile,
+          };
+        } catch (err: any) {
+          req.log.warn({ err: err?.message }, 'Speed Insights bundle ClickHouse fallback');
+          const emptyOv = {
+            percentile: 'p75',
+            realExperienceScore: null,
+            totalSamples: 0,
+            uniqueRoutes: 0,
+            lastEventAt: null,
+            deviceCounts: { desktop: 0, mobile: 0, tablet: 0, unknown: 0 },
+            vitals: [],
+            _noData: true,
+          };
+          const emptySlice = {
+            overview: emptyOv,
+            timeseries: [],
+            routes: [],
+            breakdowns: { countries: [], browsers: [], operatingSystems: [], connections: [] },
+          };
+          return {
+            deviceCounts: emptyOv.deviceCounts,
+            source: 'web_vitals',
+            lastEventAt: null,
+            byPercentile: { p75: emptySlice, p90: emptySlice, p95: emptySlice },
+          };
+        }
+      },
+      bypassCache
+    );
   });
 };
