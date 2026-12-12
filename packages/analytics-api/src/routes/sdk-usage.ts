@@ -49,43 +49,54 @@ export const sdkUsageRouter: FastifyPluginAsync = async (app) => {
     const endMs = now.getTime();
 
     try {
-      // 1. CPU Usage — query infrastructure_metrics from HostMetrics SDK data
-      //    HostMetrics emits `system.cpu.utilization` as a Gauge (0.0 - 1.0)
-      //    We sample avg per day bucket and convert to "Core-hours" approximation
-      const cpuQuery = `
+      // 1. CPU Usage — prefer 1-minute rollup table (30-day TTL) aggregated hourly for full history,
+      //    falling back to raw infrastructure_metrics (7-day TTL) if rollup has no rows yet.
+      const cpuRollupQuery = `
         SELECT
-          toStartOfDay(timestamp) as day,
+          toStartOfHour(minute) as hour,
+          avgMerge(avg_value) as avg_cpu_utilization
+        FROM infrastructure_metrics_1m
+        WHERE project_id = {projectId:String}
+          AND minute >= toDateTime({start:UInt64}/1000)
+          AND minute <= toDateTime({end:UInt64}/1000)
+          AND metric_name = 'system.cpu.utilization'
+        GROUP BY hour
+        ORDER BY hour ASC
+      `;
+
+      const cpuRawQuery = `
+        SELECT
+          toStartOfHour(timestamp) as hour,
           avg(value) as avg_cpu_utilization
         FROM infrastructure_metrics
         WHERE project_id = {projectId:String}
           AND timestamp >= toDateTime64({start:UInt64}/1000, 3)
           AND timestamp <= toDateTime64({end:UInt64}/1000, 3)
           AND metric_name = 'system.cpu.utilization'
-        GROUP BY day
-        ORDER BY day ASC
+        GROUP BY hour
+        ORDER BY hour ASC
       `;
 
-      // 2. HTTP Requests — count SERVER spans by looking for http.method attribute
-      //    (same pattern used in infrastructure.ts throughput query)
+      // 2. HTTP Requests — count SERVER spans hourly, supporting both legacy & current OTel HTTP attributes
       const requestsQuery = `
         SELECT
-          toStartOfDay(start_time) as day,
+          toStartOfHour(start_time) as hour,
           count() as request_count
         FROM spans
         WHERE project_id = {projectId:String}
           AND start_time >= toDateTime64({start:UInt64}/1000, 3)
           AND start_time <= toDateTime64({end:UInt64}/1000, 3)
-          AND mapContains(attributes, 'http.method')
-        GROUP BY day
-        ORDER BY day ASC
+          AND (mapContains(attributes, 'http.method') OR mapContains(attributes, 'http.request.method'))
+        GROUP BY hour
+        ORDER BY hour ASC
       `;
 
-      const [cpuResult, requestsResult] = await Promise.all([
+      const [cpuRollupRes, requestsResult] = await Promise.all([
         clickhouse.query({
-          query: cpuQuery,
+          query: cpuRollupQuery,
           format: 'JSONEachRow',
           query_params: { projectId, start: startMs, end: endMs }
-        }),
+        }).catch(() => null),
         clickhouse.query({
           query: requestsQuery,
           format: 'JSONEachRow',
@@ -93,28 +104,35 @@ export const sdkUsageRouter: FastifyPluginAsync = async (app) => {
         })
       ]);
 
-      const cpuRows: any[] = await cpuResult.json();
+      let cpuRows: any[] = cpuRollupRes ? await cpuRollupRes.json() : [];
+      if (cpuRows.length === 0) {
+        const cpuRawRes = await clickhouse.query({
+          query: cpuRawQuery,
+          format: 'JSONEachRow',
+          query_params: { projectId, start: startMs, end: endMs }
+        });
+        cpuRows = await cpuRawRes.json();
+      }
       const requestRows: any[] = await requestsResult.json();
 
-      // Convert CPU utilization (0.0-1.0) to a Core-hours approximation per day
-      // CPU cores from os.cpus() is baked into the host-metrics collector.
-      const toUtcIso = (dayVal: unknown) => {
-        const raw = String(dayVal || '').trim();
+      // Convert ClickHouse hour bucket string into UTC ISO string
+      const toUtcIso = (bucketVal: unknown) => {
+        const raw = String(bucketVal || '').trim();
         if (!raw) return new Date().toISOString();
         if (raw.includes('T')) return raw.endsWith('Z') ? raw : `${raw}Z`;
         if (raw.includes(' ')) return new Date(`${raw.replace(' ', 'T')}Z`).toISOString();
         return new Date(`${raw}T00:00:00.000Z`).toISOString();
       };
 
-      // A simpler approach: avg_utilization * 24h = Core-hrs (normalized to 1 core)
+      // Each hourly bucket contributes avg_utilization * 1h = Core-hrs for that hour
       const cpuFormatted = cpuRows.map(row => ({
-        date: toUtcIso(row.day),
-        value: Number(row.avg_cpu_utilization) * 24  // utilization * hours = core-hrs
+        date: toUtcIso(row.hour),
+        value: Number(row.avg_cpu_utilization) * 1
       }));
 
-      // Requests are a simple count per day
+      // Requests are aggregated per hour
       const requestsFormatted = requestRows.map(row => ({
-        date: toUtcIso(row.day),
+        date: toUtcIso(row.hour),
         value: Number(row.request_count)
       }));
 

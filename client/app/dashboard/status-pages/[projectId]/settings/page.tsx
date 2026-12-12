@@ -43,7 +43,7 @@ const emptyConfig: StatusPageConfig = {
   show_incidents: true,
 };
 
-const inputClass = "h-10 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 text-sm text-zinc-100 outline-none transition focus:border-blue-500/60 focus:ring-2 focus:ring-blue-500/10 placeholder:text-zinc-600";
+const inputClass = "h-10 w-full rounded-lg border border-zinc-700/80 bg-[#121216] px-3 text-sm text-zinc-100 outline-none transition focus:border-zinc-500 placeholder:text-zinc-500";
 
 function normalizeConfig(value: Partial<StatusPageConfig>): StatusPageConfig {
   return { ...emptyConfig, ...value, slug: value.slug || "" };
@@ -57,21 +57,24 @@ function Toggle({ checked, label, onChange }: { checked: boolean; label: string;
       aria-checked={checked}
       aria-label={label}
       onClick={onChange}
-      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${checked ? "border-blue-400/40 bg-blue-500" : "border-zinc-700 bg-zinc-900"}`}
+      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors focus:outline-none ${checked ? "border-indigo-500/60 bg-indigo-600" : "border-zinc-600 bg-[#272730]"}`}
     >
-      <span className={`h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${checked ? "translate-x-5" : "translate-x-1"}`} />
+      <span className={`h-4 w-4 rounded-full bg-white transition-transform ${checked ? "translate-x-5" : "translate-x-1"}`} />
     </button>
   );
 }
 
 function WorkflowStep({ active, complete, icon: Icon, title, detail, href }: { active?: boolean; complete?: boolean; icon: typeof Settings2; title: string; detail: string; href: string }) {
   return (
-    <Link href={href} className={`group flex min-w-0 items-center gap-3 rounded-xl border p-3.5 transition ${active ? "border-blue-500/35 bg-blue-500/10" : "border-zinc-800/70 bg-zinc-900/20 hover:border-zinc-700 hover:bg-zinc-900/50"}`}>
-      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${active ? "border-blue-400/25 bg-blue-500/15 text-blue-300" : complete ? "border-emerald-400/20 bg-emerald-500/10 text-emerald-400" : "border-zinc-800 bg-zinc-950 text-zinc-500"}`}>
+    <Link href={href} className={`group flex min-w-0 items-center gap-3 rounded-2xl border p-4 transition-colors ${active ? "border-indigo-500/60 bg-[#21212a]" : "border-zinc-700/80 bg-[#18181d] hover:border-zinc-600 hover:bg-[#1f1f27]"}`}>
+      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${active ? "border-indigo-500/40 bg-indigo-500/15 text-indigo-300" : complete ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400" : "border-zinc-600/80 bg-[#272730] text-zinc-300"}`}>
         {complete && !active ? <Check className="h-4 w-4" /> : <Icon className="h-4 w-4" />}
       </span>
-      <span className="min-w-0"><span className="block text-sm font-semibold text-zinc-100">{title}</span><span className="mt-0.5 block truncate text-xs text-zinc-500">{detail}</span></span>
-      <ArrowUpRight className="ml-auto h-4 w-4 shrink-0 text-zinc-600 transition group-hover:text-zinc-300" />
+      <span className="min-w-0">
+        <span className="block text-sm font-semibold text-white">{title}</span>
+        <span className="mt-0.5 block truncate text-xs text-zinc-400">{detail}</span>
+      </span>
+      <ArrowUpRight className="ml-auto h-4 w-4 shrink-0 text-zinc-500 transition-colors group-hover:text-zinc-200" />
     </Link>
   );
 }
@@ -162,30 +165,62 @@ export default function StatusPageSettings() {
   const readiness = useMemo(() => [Boolean(config.title.trim()), Boolean(config.slug.trim()), componentCount > 0, config.enabled].filter(Boolean).length, [config, componentCount]);
 
   if (loading) {
-    return <div className="flex h-[calc(100vh-48px)] items-center justify-center bg-[#050505]"><div className="flex items-center gap-3 text-sm text-zinc-400"><Loader2 className="h-5 w-5 animate-spin text-blue-400" />Loading status page workspace...</div></div>;
+    return (
+      <div className="flex min-h-[calc(100vh-64px)] items-center justify-center bg-black">
+        <div className="flex items-center gap-3 text-sm text-zinc-400">
+          <Loader2 className="h-5 w-5 animate-spin text-indigo-400" />
+          Loading status page workspace...
+        </div>
+      </div>
+    );
   }
 
   return (
-    <main className="h-[calc(100vh-48px)] overflow-y-auto bg-[#050505] text-zinc-100">
-      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-blue-950/20 via-transparent to-transparent" />
-      <div className="relative mx-auto w-full max-w-6xl px-6 pb-12">
-        <header className="sticky top-0 z-20 -mx-6 border-b border-zinc-800/70 bg-[#050505]/95 px-6 py-5 backdrop-blur-xl">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div className="min-w-0">
-              <div className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-[0.14em] text-zinc-500"><Settings2 className="h-3.5 w-3.5" />Status page workspace{project?.repoName && <span className="truncate normal-case tracking-normal text-zinc-600">/ {project.repoName}</span>}</div>
-              <div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl border border-blue-400/20 bg-blue-500/10"><Globe2 className="h-5 w-5 text-blue-300" /></span><div><h1 className="text-2xl font-bold tracking-tight text-white">Status page setup</h1><p className="mt-0.5 text-sm text-zinc-400">Design the public reliability experience for your customers.</p></div></div>
+    <main className="min-h-full w-full bg-black text-zinc-100 p-4 sm:p-8 pb-24">
+      <div className="w-full space-y-6">
+        <header className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between border-b border-zinc-800/80 pb-5">
+          <div className="min-w-0">
+            <div className="mb-1.5 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-zinc-400">
+              Status page workspace{project?.repoName && <span className="truncate normal-case tracking-normal text-zinc-500">/ {project.repoName}</span>}
             </div>
             <div className="flex items-center gap-3">
-              <span className={`hidden items-center gap-1.5 text-xs sm:flex ${isDirty ? "text-amber-300" : "text-emerald-400"}`}><span className={`h-1.5 w-1.5 rounded-full ${isDirty ? "bg-amber-400" : "bg-emerald-400"}`} />{isDirty ? "Unsaved changes" : lastSavedAt ? `Saved ${lastSavedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "All changes saved"}</span>
-              {config.enabled && <a href={publicUrl} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-900/70 px-3 text-sm font-medium text-zinc-300 transition hover:bg-zinc-800 hover:text-white">Preview <ExternalLink className="h-3.5 w-3.5" /></a>}
-              <button onClick={saveConfig} disabled={!isDirty || saving} className="inline-flex h-9 items-center gap-2 rounded-lg bg-blue-500 px-4 text-sm font-semibold text-white shadow-lg shadow-blue-950/40 transition hover:bg-blue-400 disabled:cursor-not-allowed disabled:bg-zinc-800 disabled:text-zinc-500 disabled:shadow-none">{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{saving ? "Saving..." : isDirty ? "Save changes" : "Saved"}</button>
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-zinc-700/80 bg-[#18181b]">
+                <Globe2 className="h-4 w-4 text-zinc-100" />
+              </span>
+              <div>
+                <h1 className="text-2xl font-bold tracking-tight text-white">Status page setup</h1>
+                <p className="mt-1 text-sm text-zinc-400">Design the public reliability experience for your customers.</p>
+              </div>
             </div>
+          </div>
+          <div className="flex items-center gap-2.5 bg-[#18181d] border border-zinc-700/80 rounded-xl p-1.5 self-start lg:self-auto">
+            <span className={`hidden items-center gap-1.5 px-2.5 text-xs sm:flex ${isDirty ? "text-amber-300" : "text-emerald-400"}`}>
+              <span className={`h-1.5 w-1.5 rounded-full ${isDirty ? "bg-amber-400" : "bg-emerald-400"}`} />
+              {isDirty ? "Unsaved changes" : lastSavedAt ? `Saved ${lastSavedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "All changes saved"}
+            </span>
+            {config.enabled && (
+              <a href={publicUrl} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-2 rounded-lg border border-zinc-600/80 bg-[#272730] px-3 text-xs font-medium text-zinc-200 transition hover:bg-[#31313c] hover:text-white">
+                Preview <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            )}
+            <button onClick={saveConfig} disabled={!isDirty || saving} className="inline-flex h-9 items-center gap-2 rounded-lg bg-indigo-600 px-4 text-xs font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:bg-[#272730] disabled:text-zinc-500 disabled:border disabled:border-zinc-700">
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+              {saving ? "Saving..." : isDirty ? "Save changes" : "Saved"}
+            </button>
           </div>
         </header>
 
-        <section className="py-6">
-          <div className="mb-3 flex items-center justify-between"><div><h2 className="text-sm font-semibold text-zinc-200">Configuration workflow</h2><p className="mt-1 text-sm text-zinc-500">Complete the stages below to create a customer-ready service-status experience.</p></div><span className="rounded-full border border-zinc-800 bg-zinc-900/60 px-2.5 py-1 text-xs font-medium text-zinc-400">{readiness}/4 complete</span></div>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <section className="space-y-3">
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <h2 className="text-sm font-semibold text-white">Configuration workflow</h2>
+              <p className="mt-0.5 text-xs sm:text-sm text-zinc-400">Complete the stages below to create a customer-ready service-status experience.</p>
+            </div>
+            <span className="rounded-lg border border-zinc-700/80 bg-[#18181d] px-3 py-1 text-xs font-mono font-medium text-zinc-300 shrink-0">
+              {readiness}/4 complete
+            </span>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <WorkflowStep active icon={Settings2} title="Page details" detail="Brand, URL, visibility" href={`/dashboard/status-pages/${projectId}/settings`} />
             <WorkflowStep complete={componentCount > 0} icon={Layers3} title="Components" detail={componentCount ? `${componentCount} monitored services` : "Define your services"} href={`/dashboard/status-pages/${projectId}/components`} />
             <WorkflowStep complete={false} icon={Activity} title="Incidents" detail="Publish customer updates" href={`/dashboard/incidents/${projectId}`} />
@@ -193,30 +228,135 @@ export default function StatusPageSettings() {
           </div>
         </section>
 
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
           <div className="space-y-6">
-            <section className="overflow-hidden rounded-xl border border-zinc-800/70 bg-zinc-900/25 shadow-[0_10px_32px_rgb(0,0,0,0.16)]">
-              <div className="flex items-start gap-4 border-b border-zinc-800/70 p-5"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-emerald-400/15 bg-emerald-500/10"><Globe2 className="h-4 w-4 text-emerald-400" /></span><div><h2 className="font-semibold text-white">Publishing controls</h2><p className="mt-1 text-sm text-zinc-400">Decide when customers can access this public source of truth.</p></div></div>
-              <div className="space-y-5 p-5">
-                <div className="flex items-center justify-between gap-6 rounded-xl border border-zinc-800 bg-zinc-950/40 p-4"><div><h3 className="text-sm font-medium text-zinc-100">Public status page</h3><p className="mt-1 max-w-xl text-sm leading-5 text-zinc-500">Publishing makes the page available to anyone with the URL. You can unpublish it at any time.</p></div><Toggle checked={config.enabled} label="Enable public status page" onChange={() => updateConfig({ enabled: !config.enabled })} /></div>
-                <div className={!config.enabled ? "opacity-50" : ""}><label className="mb-2 block text-sm font-medium text-zinc-300">Public URL</label><div className="flex gap-2"><div className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950 px-3"><Link2 className="h-4 w-4 shrink-0 text-zinc-600" /><span className="truncate font-mono text-xs text-zinc-400">{publicUrl}</span></div><button type="button" onClick={copyPublicUrl} disabled={!config.enabled} aria-label="Copy public URL" className="grid h-10 w-10 place-items-center rounded-lg border border-zinc-800 bg-zinc-950 text-zinc-400 transition hover:bg-zinc-800 hover:text-white disabled:cursor-not-allowed"><Copy className="h-4 w-4" /></button><a href={publicUrl} target="_blank" rel="noreferrer" aria-disabled={!config.enabled} className={`grid h-10 w-10 place-items-center rounded-lg border border-zinc-800 bg-zinc-950 text-zinc-400 transition hover:bg-zinc-800 hover:text-white ${config.enabled ? "" : "pointer-events-none"}`}><ExternalLink className="h-4 w-4" /></a></div></div>
+            <section className="overflow-hidden rounded-2xl border border-zinc-700/80 bg-[#18181d]">
+              <div className="flex items-start gap-3.5 border-b border-zinc-700/75 bg-[#21212a] px-5 py-4">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-emerald-500/25 bg-emerald-500/10">
+                  <Globe2 className="h-4 w-4 text-emerald-400" />
+                </span>
+                <div>
+                  <h2 className="font-semibold text-white text-sm sm:text-base">Publishing controls</h2>
+                  <p className="mt-0.5 text-xs sm:text-sm text-zinc-400">Decide when customers can access this public source of truth.</p>
+                </div>
+              </div>
+              <div className="space-y-5 p-5 sm:p-6 bg-[#141418]">
+                <div className="flex items-center justify-between gap-6 rounded-xl border border-zinc-700/80 bg-[#18181d] p-4">
+                  <div>
+                    <h3 className="text-sm font-semibold text-white">Public status page</h3>
+                    <p className="mt-1 max-w-xl text-xs sm:text-sm leading-5 text-zinc-400">Publishing makes the page available to anyone with the URL. You can unpublish it at any time.</p>
+                  </div>
+                  <Toggle checked={config.enabled} label="Enable public status page" onChange={() => updateConfig({ enabled: !config.enabled })} />
+                </div>
+                <div className={!config.enabled ? "opacity-60" : ""}>
+                  <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-zinc-300">Public URL</label>
+                  <div className="flex gap-2">
+                    <div className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-lg border border-zinc-700/80 bg-[#121216] px-3">
+                      <Link2 className="h-4 w-4 shrink-0 text-zinc-500" />
+                      <span className="truncate font-mono text-xs text-zinc-300">{publicUrl}</span>
+                    </div>
+                    <button type="button" onClick={copyPublicUrl} disabled={!config.enabled} aria-label="Copy public URL" className="grid h-10 w-10 place-items-center rounded-lg border border-zinc-600/80 bg-[#272730] text-zinc-300 transition hover:bg-[#31313c] hover:text-white disabled:cursor-not-allowed disabled:opacity-50">
+                      <Copy className="h-4 w-4" />
+                    </button>
+                    <a href={publicUrl} target="_blank" rel="noreferrer" aria-disabled={!config.enabled} className={`grid h-10 w-10 place-items-center rounded-lg border border-zinc-600/80 bg-[#272730] text-zinc-300 transition hover:bg-[#31313c] hover:text-white ${config.enabled ? "" : "pointer-events-none opacity-50"}`}>
+                      <ExternalLink className="h-4 w-4" />
+                    </a>
+                  </div>
+                </div>
               </div>
             </section>
 
-            <section className="overflow-hidden rounded-xl border border-zinc-800/70 bg-zinc-900/25 shadow-[0_10px_32px_rgb(0,0,0,0.16)]">
-              <div className="flex items-start gap-4 border-b border-zinc-800/70 p-5"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-violet-400/15 bg-violet-500/10"><FileText className="h-4 w-4 text-violet-300" /></span><div><h2 className="font-semibold text-white">Page identity</h2><p className="mt-1 text-sm text-zinc-400">Give customers a recognizable name, helpful context, and memorable address.</p></div></div>
-              <div className="space-y-5 p-5"><div className="space-y-2"><label htmlFor="status-title" className="text-sm font-medium text-zinc-300">Page title</label><input id="status-title" className={inputClass} placeholder="e.g. Acme service status" value={config.title} onChange={(event) => updateConfig({ title: event.target.value })} /></div><div className="space-y-2"><label htmlFor="status-description" className="text-sm font-medium text-zinc-300">Customer message</label><input id="status-description" className={inputClass} placeholder="Optional service description or support contact" value={config.description} onChange={(event) => updateConfig({ description: event.target.value })} /></div><div className="space-y-2"><label htmlFor="status-slug" className="text-sm font-medium text-zinc-300">Public URL slug</label><div className="flex overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950 focus-within:border-blue-500/60 focus-within:ring-2 focus-within:ring-blue-500/10"><span className="flex items-center border-r border-zinc-800 bg-zinc-900/60 px-3 font-mono text-xs text-zinc-500">/status/</span><input id="status-slug" className="h-10 min-w-0 flex-1 bg-transparent px-3 text-sm text-zinc-100 outline-none placeholder:text-zinc-600" placeholder="acme" value={config.slug} onChange={(event) => updateConfig({ slug: event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-") })} /></div><p className="text-xs text-zinc-600">Use lowercase letters, numbers, and hyphens. A slug makes the public URL shareable and stable.</p></div></div>
+            <section className="overflow-hidden rounded-2xl border border-zinc-700/80 bg-[#18181d]">
+              <div className="flex items-start gap-3.5 border-b border-zinc-700/75 bg-[#21212a] px-5 py-4">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-violet-500/25 bg-violet-500/10">
+                  <FileText className="h-4 w-4 text-violet-300" />
+                </span>
+                <div>
+                  <h2 className="font-semibold text-white text-sm sm:text-base">Page identity</h2>
+                  <p className="mt-0.5 text-xs sm:text-sm text-zinc-400">Give customers a recognizable name, helpful context, and memorable address.</p>
+                </div>
+              </div>
+              <div className="space-y-5 p-5 sm:p-6 bg-[#141418]">
+                <div className="space-y-2">
+                  <label htmlFor="status-title" className="text-xs font-semibold uppercase tracking-wider text-zinc-300 block">Page title</label>
+                  <input id="status-title" className={inputClass} placeholder="e.g. Acme service status" value={config.title} onChange={(event) => updateConfig({ title: event.target.value })} />
+                </div>
+                <div className="space-y-2">
+                  <label htmlFor="status-description" className="text-xs font-semibold uppercase tracking-wider text-zinc-300 block">Customer message</label>
+                  <input id="status-description" className={inputClass} placeholder="Optional service description or support contact" value={config.description} onChange={(event) => updateConfig({ description: event.target.value })} />
+                </div>
+                <div className="space-y-2">
+                  <label htmlFor="status-slug" className="text-xs font-semibold uppercase tracking-wider text-zinc-300 block">Public URL slug</label>
+                  <div className="flex overflow-hidden rounded-lg border border-zinc-700/80 bg-[#121216] focus-within:border-zinc-500">
+                    <span className="flex items-center border-r border-zinc-700/80 bg-[#21212a] px-3 font-mono text-xs text-zinc-300">/status/</span>
+                    <input id="status-slug" className="h-10 min-w-0 flex-1 bg-transparent px-3 text-sm text-zinc-100 outline-none placeholder:text-zinc-500" placeholder="acme" value={config.slug} onChange={(event) => updateConfig({ slug: event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-") })} />
+                  </div>
+                  <p className="text-xs text-zinc-400">Use lowercase letters, numbers, and hyphens. A slug makes the public URL shareable and stable.</p>
+                </div>
+              </div>
             </section>
 
-            <section className="overflow-hidden rounded-xl border border-zinc-800/70 bg-zinc-900/25 shadow-[0_10px_32px_rgb(0,0,0,0.16)]">
-              <div className="flex items-start gap-4 border-b border-zinc-800/70 p-5"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-amber-400/15 bg-amber-500/10"><Activity className="h-4 w-4 text-amber-300" /></span><div><h2 className="font-semibold text-white">Public information</h2><p className="mt-1 text-sm text-zinc-400">Choose which reliability signals customers can see.</p></div></div>
-              <div className="divide-y divide-zinc-800/70"><div className="flex items-center justify-between gap-6 p-5"><div><h3 className="text-sm font-medium text-zinc-100">90-day uptime history</h3><p className="mt-1 text-sm text-zinc-500">Display historical availability from synthetic checks.</p></div><Toggle checked={config.show_uptime_history} label="Show 90-day uptime history" onChange={() => updateConfig({ show_uptime_history: !config.show_uptime_history })} /></div><div className="flex items-center justify-between gap-6 p-5"><div><h3 className="text-sm font-medium text-zinc-100">Incident timeline</h3><p className="mt-1 text-sm text-zinc-500">Display active incidents and the recent resolved-incident archive.</p></div><Toggle checked={config.show_incidents} label="Show incident timeline" onChange={() => updateConfig({ show_incidents: !config.show_incidents })} /></div></div>
+            <section className="overflow-hidden rounded-2xl border border-zinc-700/80 bg-[#18181d]">
+              <div className="flex items-start gap-3.5 border-b border-zinc-700/75 bg-[#21212a] px-5 py-4">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-amber-500/25 bg-amber-500/10">
+                  <Activity className="h-4 w-4 text-amber-300" />
+                </span>
+                <div>
+                  <h2 className="font-semibold text-white text-sm sm:text-base">Public information</h2>
+                  <p className="mt-0.5 text-xs sm:text-sm text-zinc-400">Choose which reliability signals customers can see.</p>
+                </div>
+              </div>
+              <div className="divide-y divide-zinc-800/80 bg-[#141418]">
+                <div className="flex items-center justify-between gap-6 p-5 sm:px-6">
+                  <div>
+                    <h3 className="text-sm font-semibold text-white">90-day uptime history</h3>
+                    <p className="mt-1 text-xs sm:text-sm text-zinc-400">Display historical availability from synthetic checks.</p>
+                  </div>
+                  <Toggle checked={config.show_uptime_history} label="Show 90-day uptime history" onChange={() => updateConfig({ show_uptime_history: !config.show_uptime_history })} />
+                </div>
+                <div className="flex items-center justify-between gap-6 p-5 sm:px-6">
+                  <div>
+                    <h3 className="text-sm font-semibold text-white">Incident timeline</h3>
+                    <p className="mt-1 text-xs sm:text-sm text-zinc-400">Display active incidents and the recent resolved-incident archive.</p>
+                  </div>
+                  <Toggle checked={config.show_incidents} label="Show incident timeline" onChange={() => updateConfig({ show_incidents: !config.show_incidents })} />
+                </div>
+              </div>
             </section>
           </div>
 
-          <aside className="space-y-5 lg:sticky lg:top-20 lg:self-start">
-            <section className="rounded-xl border border-zinc-800/70 bg-zinc-900/25 p-5"><div className="mb-4 flex items-center gap-2 text-sm font-semibold text-white"><ShieldCheck className="h-4 w-4 text-blue-300" />Release readiness</div><div className={`mb-4 flex items-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-medium ${config.enabled ? "border-emerald-400/20 bg-emerald-500/10 text-emerald-300" : "border-zinc-800 bg-zinc-950/60 text-zinc-400"}`}><CircleDot className="h-3.5 w-3.5" />{config.enabled ? "Public page is live" : "Draft — not public"}</div><div className="space-y-3 text-sm"><div className="flex items-center gap-2 text-zinc-400"><CheckCircle2 className={`h-4 w-4 ${config.title ? "text-emerald-400" : "text-zinc-700"}`} />Customer-facing title</div><div className="flex items-center gap-2 text-zinc-400"><CheckCircle2 className={`h-4 w-4 ${config.slug ? "text-emerald-400" : "text-zinc-700"}`} />Shareable URL</div><div className="flex items-center gap-2 text-zinc-400"><CheckCircle2 className={`h-4 w-4 ${componentCount ? "text-emerald-400" : "text-zinc-700"}`} />Service components</div><div className="flex items-center gap-2 text-zinc-400"><CheckCircle2 className={`h-4 w-4 ${config.enabled ? "text-emerald-400" : "text-zinc-700"}`} />Published</div></div></section>
-            <section className="rounded-xl border border-blue-500/15 bg-blue-500/[0.06] p-5"><div className="flex items-center gap-2 text-sm font-semibold text-blue-200"><Layers3 className="h-4 w-4" />Next: model your services</div><p className="mt-2 text-sm leading-6 text-zinc-400">Components let incidents identify exactly which customer-facing services are affected.</p><Link href={`/dashboard/status-pages/${projectId}/components`} className="mt-4 inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-blue-400/20 bg-blue-500/10 text-sm font-medium text-blue-200 transition hover:bg-blue-500/20">Manage components <ArrowUpRight className="h-4 w-4" /></Link></section>
+          <aside className="space-y-5 xl:sticky xl:top-6 xl:self-start">
+            <section className="rounded-2xl border border-zinc-700/80 bg-[#18181d] overflow-hidden">
+              <div className="px-5 py-4 bg-[#21212a] border-b border-zinc-700/75 flex items-center gap-2 text-sm font-semibold text-white">
+                <ShieldCheck className="h-4 w-4 text-indigo-400" />
+                Release readiness
+              </div>
+              <div className="p-5 bg-[#141418]">
+                <div className={`mb-4 flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-sm font-medium ${config.enabled ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" : "border-zinc-700/80 bg-[#121216] text-zinc-300"}`}>
+                  <CircleDot className="h-3.5 w-3.5" />
+                  {config.enabled ? "Public page is live" : "Draft — not public"}
+                </div>
+                <div className="space-y-3 text-sm">
+                  <div className="flex items-center gap-2.5 text-zinc-300"><CheckCircle2 className={`h-4 w-4 ${config.title ? "text-emerald-400" : "text-zinc-600"}`} />Customer-facing title</div>
+                  <div className="flex items-center gap-2.5 text-zinc-300"><CheckCircle2 className={`h-4 w-4 ${config.slug ? "text-emerald-400" : "text-zinc-600"}`} />Shareable URL</div>
+                  <div className="flex items-center gap-2.5 text-zinc-300"><CheckCircle2 className={`h-4 w-4 ${componentCount ? "text-emerald-400" : "text-zinc-600"}`} />Service components</div>
+                  <div className="flex items-center gap-2.5 text-zinc-300"><CheckCircle2 className={`h-4 w-4 ${config.enabled ? "text-emerald-400" : "text-zinc-600"}`} />Published</div>
+                </div>
+              </div>
+            </section>
+
+            <section className="rounded-2xl border border-zinc-700/80 bg-[#18181d] overflow-hidden">
+              <div className="px-5 py-4 bg-[#21212a] border-b border-zinc-700/75 flex items-center gap-2 text-sm font-semibold text-white">
+                <Layers3 className="h-4 w-4 text-indigo-400" />
+                Next: model your services
+              </div>
+              <div className="p-5 bg-[#141418]">
+                <p className="text-sm leading-6 text-zinc-400">Components let incidents identify exactly which customer-facing services are affected.</p>
+                <Link href={`/dashboard/status-pages/${projectId}/components`} className="mt-4 inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-zinc-600/80 bg-[#272730] text-xs font-semibold text-white transition hover:bg-[#31313c]">
+                  Manage components <ArrowUpRight className="h-4 w-4" />
+                </Link>
+              </div>
+            </section>
           </aside>
         </div>
       </div>

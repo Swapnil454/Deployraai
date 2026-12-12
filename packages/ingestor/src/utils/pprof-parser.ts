@@ -47,8 +47,9 @@ export async function parsePprof(buffer: Uint8Array | Buffer): Promise<ParsedSam
   const functions = new Map<number, string>();
   if (message.function) {
     for (const f of message.function) {
-      if (f.id && f.name) {
-        functions.set(Number(f.id), stringTable[Number(f.name)] || '<unknown>');
+      if (f.id) {
+        const fnName = stringTable[Number(f.name || f.systemName || 0)] || '<unknown>';
+        functions.set(Number(f.id), String(fnName).replace(/;/g, ':'));
       }
     }
   }

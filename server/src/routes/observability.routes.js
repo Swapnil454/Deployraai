@@ -1,9 +1,22 @@
 import express from 'express';
 import axios from 'axios';
+import rateLimit from 'express-rate-limit';
 import { requireAuth, verifyProjectOwnership } from '../middleware/auth.middleware.js';
 import Project from '../models/Project.js';
+import { enrichTopologyWithHiddenConnections } from '../services/observability/topologyDiscovery.service.js';
+import { BoundedCache } from '../utils/BoundedCache.js';
 
 const router = express.Router();
+const vitalsProjectCache = new BoundedCache(5000);
+const VITALS_INVALID_SENTINEL = Object.freeze({ invalid: true });
+
+const vitalsRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 180, // 180 batched vital beacons/min per IP (~5,400 samples/min max)
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many telemetry beacons; slow down.' },
+});
 let ANALYTICS_API_URL = process.env.ANALYTICS_API_URL || 'http://localhost:4318';
 let INGESTOR_URL = process.env.INGESTOR_URL || 'http://localhost:4317';
 
@@ -14,6 +27,10 @@ if (ANALYTICS_API_URL.includes(process.env.RENDER_EXTERNAL_URL || 'deployraai.on
 if (INGESTOR_URL.includes(process.env.RENDER_EXTERNAL_URL || 'deployraai.onrender.com')) {
   INGESTOR_URL = 'http://localhost:4317';
 }
+
+// Hand off /api/observability/projects/* (e.g. logPipelinesRoutes mounted later in app.js)
+// so this router's catch-all proxy does not intercept project-scoped Express routes.
+router.use('/projects', (_req, _res, next) => next('router'));
 
 // Unauthenticated Trace Ingestion Endpoint
 // The tracepilot SDK sends POST to /api/observability/traces/v1/traces
@@ -44,6 +61,10 @@ router.post('/traces/v1/traces', async (req, res) => {
       headers: {
         Authorization: authHeader,
         'Content-Type': 'application/json',
+        ...(req.headers['user-agent'] ? { 'user-agent': String(req.headers['user-agent']) } : {}),
+        ...(req.headers['cf-ipcountry'] ? { 'cf-ipcountry': String(req.headers['cf-ipcountry']) } : {}),
+        ...(req.headers['x-vercel-ip-country'] ? { 'x-vercel-ip-country': String(req.headers['x-vercel-ip-country']) } : {}),
+        ...(req.headers['x-country'] ? { 'x-country': String(req.headers['x-country']) } : {}),
       },
       timeout: 5000,
     });
@@ -116,20 +137,161 @@ router.post(['/rum/v1/rum', '/traces/v1/rum'], async (req, res) => {
     res.status(error.response?.status || 502).json(error.response?.data || { error: 'RUM Ingestion failed' });
   }
 });
+
+// Unauthenticated Speed Insights Vitals Endpoint (supports navigator.sendBeacon text/plain & JSON)
+router.options(['/vitals', '/v1/vitals', '/rum/v1/vitals', '/traces/v1/vitals'], (_req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-tracepilot-project-id, x-deploy-id, x-rum-key');
+  res.status(204).end();
+});
+
+router.post(
+  ['/vitals', '/v1/vitals', '/rum/v1/vitals', '/traces/v1/vitals'],
+  vitalsRateLimiter,
+  express.text({ type: 'text/plain', limit: '256kb' }),
+  async (req, res) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    try {
+      let bodyObj = req.body;
+      if (typeof bodyObj === 'string') {
+        try {
+          bodyObj = JSON.parse(bodyObj);
+        } catch {
+          return res.status(400).json({ error: 'Invalid vitals payload' });
+        }
+      }
+
+      if (!bodyObj || typeof bodyObj !== 'object' || Array.isArray(bodyObj)) {
+        return res.status(400).json({ error: 'Invalid vitals payload structure' });
+      }
+
+      // Cap sample array before forwarding to Ingestor
+      if (Array.isArray(bodyObj.samples) && bodyObj.samples.length > 30) {
+        bodyObj = { ...bodyObj, samples: bodyObj.samples.slice(0, 30) };
+      }
+
+      const rawProject =
+        (typeof req.headers['x-tracepilot-project-id'] === 'string' && req.headers['x-tracepilot-project-id']) ||
+        (typeof req.headers['x-rum-key'] === 'string' && req.headers['x-rum-key']) ||
+        (typeof req.query.projectId === 'string' && req.query.projectId) ||
+        (typeof req.query.key === 'string' && req.query.key) ||
+        (typeof bodyObj?.projectId === 'string' && bodyObj.projectId) ||
+        '';
+
+      let effectiveProjectId = rawProject.trim();
+      if (!effectiveProjectId || !/^[a-zA-Z0-9_.:-]{8,128}$/.test(effectiveProjectId)) {
+        return res.status(401).json({ error: 'Missing or invalid projectId' });
+      }
+
+      let authHeader = typeof req.headers.authorization === 'string' ? req.headers.authorization : '';
+
+      // Bounded cache lookup eliminates per-beacon MongoDB queries under traffic spikes
+      let resolvedProj = vitalsProjectCache.get(effectiveProjectId);
+      if (!resolvedProj) {
+        const projectDoc = await Project.findOne({
+          $or: [
+            ...(effectiveProjectId.match(/^[0-9a-fA-F]{24}$/) ? [{ _id: effectiveProjectId }] : []),
+            { slug: effectiveProjectId },
+            { 'analytics.rumWriteKey': effectiveProjectId },
+          ],
+        })
+          .select('_id analytics.trackingId')
+          .lean()
+          .catch(() => null);
+
+        if (!projectDoc) {
+          vitalsProjectCache.set(effectiveProjectId, VITALS_INVALID_SENTINEL, 30_000);
+          return res.status(401).json({ error: 'Unregistered project identifier' });
+        }
+
+        resolvedProj = {
+          id: projectDoc._id.toString(),
+          trackingId: projectDoc.analytics?.trackingId || '',
+        };
+        vitalsProjectCache.set(effectiveProjectId, resolvedProj, 60_000);
+      }
+
+      if (resolvedProj === VITALS_INVALID_SENTINEL) {
+        return res.status(401).json({ error: 'Unregistered project identifier' });
+      }
+
+      effectiveProjectId = resolvedProj.id;
+      if (!authHeader && resolvedProj.trackingId) {
+        authHeader = `Bearer ${resolvedProj.trackingId}`;
+      }
+
+      const forwardHeaders = {
+        'Content-Type': 'application/json',
+        ...(authHeader ? { Authorization: authHeader } : {}),
+        'x-tracepilot-project-id': effectiveProjectId,
+        ...(req.headers['user-agent'] ? { 'user-agent': String(req.headers['user-agent']) } : {}),
+        ...(req.headers['cf-ipcountry'] ? { 'cf-ipcountry': String(req.headers['cf-ipcountry']) } : {}),
+        ...(req.headers['x-vercel-ip-country'] ? { 'x-vercel-ip-country': String(req.headers['x-vercel-ip-country']) } : {}),
+        ...(req.headers['x-country'] ? { 'x-country': String(req.headers['x-country']) } : {}),
+        ...(req.headers['x-deploy-id'] ? { 'x-deploy-id': String(req.headers['x-deploy-id']) } : {}),
+      };
+
+      const qs = `?projectId=${encodeURIComponent(effectiveProjectId)}`;
+      let response;
+      try {
+        response = await axios({
+          method: 'POST',
+          url: `${INGESTOR_URL}/v1/vitals${qs}`,
+          data: bodyObj,
+          headers: forwardHeaders,
+          timeout: 5000,
+        });
+      } catch (firstErr) {
+        if (firstErr?.response?.status === 401) {
+          const fullProjectDoc = await Project.findById(effectiveProjectId).catch(() => null);
+          if (fullProjectDoc) {
+            const { syncProjectToPostgres } = await import('../utils/postgresSync.js');
+            await syncProjectToPostgres(fullProjectDoc);
+            response = await axios({
+              method: 'POST',
+              url: `${INGESTOR_URL}/v1/vitals${qs}`,
+              data: bodyObj,
+              headers: forwardHeaders,
+              timeout: 5000,
+            });
+          } else {
+            throw firstErr;
+          }
+        } else {
+          throw firstErr;
+        }
+      }
+      res.status(response.status).json(response.data);
+    } catch (error) {
+      console.error('Speed Insights Vitals Proxy Error:', error.message);
+      res.status(error.response?.status || 502).json({ error: 'Vitals ingestion failed' });
+    }
+  }
+);
+
 // Unauthenticated Profiles Ingestion Endpoint (supports binary pprof AND browser/Python JSON samples)
 router.post('/profiles/v1/profiles', express.raw({ type: ['application/octet-stream', 'application/x-protobuf'], limit: '20mb' }), async (req, res) => {
   try {
     let authHeader = req.headers.authorization || '';
-    const rawProjectId = req.headers['x-project-id'] || req.headers['x-tracepilot-project-id'];
+    const rawProjectId =
+      req.headers['x-project-id'] ||
+      req.headers['x-tracepilot-project-id'] ||
+      req.body?.projectId;
     let projectDoc = null;
 
     if (rawProjectId) {
-      projectDoc = await Project.findById(rawProjectId).catch(() => null);
+      const pidStr = String(rawProjectId).trim();
+      projectDoc = await Project.findById(pidStr).catch(() => null);
+      if (!projectDoc) {
+        projectDoc = await Project.findOne({ $or: [{ slug: pidStr }, { 'analytics.rumWriteKey': pidStr }] }).catch(() => null);
+      }
       if (!authHeader && projectDoc?.analytics?.trackingId) {
         authHeader = `Bearer ${projectDoc.analytics.trackingId}`;
       }
     }
 
+    const effectiveProjectId = projectDoc?._id?.toString() || rawProjectId;
     const contentType = req.headers['content-type'] || 'application/octet-stream';
     const forwardedContentType = contentType.includes('json')
       ? 'application/json'
@@ -140,7 +302,7 @@ router.post('/profiles/v1/profiles', express.raw({ type: ['application/octet-str
 
     const forwardHeaders = {
       ...(authHeader ? { Authorization: authHeader } : {}),
-      ...(rawProjectId ? { 'x-tracepilot-project-id': String(rawProjectId) } : {}),
+      ...(effectiveProjectId ? { 'x-tracepilot-project-id': String(effectiveProjectId) } : {}),
       'x-service-name': req.headers['x-service-name'] || req.body?.serviceName || '',
       'x-profile-type': req.headers['x-profile-type'] || req.body?.profileType || 'cpu',
       'Content-Type': forwardedContentType,
@@ -191,6 +353,39 @@ router.use(cors({
     credentials: true
 }));
 router.use(requireAuth);
+
+// Deep Enriched Service Topology: combines ClickHouse runtime traces/external calls
+// with MongoDB env config, repository SDK/endpoint scan, and active monitors.
+router.get('/topology', verifyProjectOwnership, async (req, res) => {
+  try {
+    const projectId = String(req.query.projectId || '');
+    const forceRefresh = req.query.refresh === '1';
+    const cookieName = process.env.COOKIE_NAME || 'deployai_token';
+    const cookieToken = req.cookies?.[cookieName];
+
+    let baseTopology = { nodes: [], edges: [] };
+    try {
+      const response = await axios.get(`${ANALYTICS_API_URL}/topology`, {
+        params: req.query,
+        headers: {
+          Authorization: cookieToken ? `Bearer ${cookieToken}` : (req.headers.authorization || ''),
+        },
+        timeout: 20000,
+      });
+      baseTopology = response.data || { nodes: [], edges: [] };
+    } catch (analyticsErr) {
+      console.warn('[Topology] analytics-api unreachable, falling back to static discovery:', analyticsErr.message);
+    }
+
+    const enriched = await enrichTopologyWithHiddenConnections(projectId, baseTopology, {
+      forceRefresh,
+    });
+    res.json(enriched);
+  } catch (error) {
+    console.error('[Topology] Enriched topology failed:', error.message);
+    res.status(500).json({ error: 'Failed to generate topology' });
+  }
+});
 
 // Catch-all proxy route
 router.use('/', verifyProjectOwnership, async (req, res) => {

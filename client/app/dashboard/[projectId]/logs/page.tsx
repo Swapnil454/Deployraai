@@ -134,8 +134,21 @@ export default function LogsPage() {
                       {log.level || 'info'}
                     </span>
                   </div>
-                  <div className="text-zinc-300 break-all flex-1">
-                    {log.message}
+                  <div className="text-zinc-300 break-all flex-1 space-y-1.5">
+                    <div>{log.message}</div>
+                    {log.attributes && typeof log.attributes === 'object' && Object.keys(log.attributes).length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {Object.entries(log.attributes).map(([k, v]) => (
+                          <span
+                            key={k}
+                            className="inline-flex items-center gap-1 rounded-md border border-zinc-700/80 bg-[#18181d] px-2 py-0.5 text-[11px] font-mono text-zinc-300"
+                          >
+                            <span className="text-zinc-500">{k}:</span>
+                            <span className="text-emerald-300">{String(v)}</span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                   {log.request_id && (
                     <div className="text-zinc-600 shrink-0 text-[11px] opacity-0 group-hover:opacity-100 transition-opacity">

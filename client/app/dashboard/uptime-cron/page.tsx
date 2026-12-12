@@ -94,16 +94,6 @@ interface Monitor {
   notification_integration_ids?: string[];
 }
 
-interface SystemStatus {
-  healthy: boolean;
-  engine_status: "online" | "offline";
-  active_prober: "go_engine" | "node_fallback" | "none";
-  auto_native_prober: boolean;
-  message?: string;
-  warning?: string;
-  error?: string;
-}
-
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const API = `${process.env.NEXT_PUBLIC_API_URL || ""}/api/uptime-cron`;
@@ -155,7 +145,7 @@ function Sparkbar({ sparkline }: { sparkline: boolean[] }) {
     <div className="flex items-end gap-[1.5px]" style={{ height: 22 }}>
       {bars.map((ok, i) => (
         <div key={i}
-          className={`flex-1 rounded-[1px] transition-colors ${ok === null ? "bg-[#1d1f27]" : ok ? "bg-emerald-500" : "bg-red-500"}`}
+          className={`flex-1 rounded-[1px] transition-colors ${ok === null ? "bg-zinc-700/70" : ok ? "bg-emerald-500" : "bg-red-500"}`}
           style={{ height: ok === null ? "35%" : ok ? "100%" : "65%" }}
           title={ok === null ? "No data" : ok ? "Up" : "Down"}
         />
@@ -798,11 +788,11 @@ function MonitorActions({
             bottom: coords.openUpward ? window.innerHeight - coords.top : undefined,
             left: coords.left,
           }}
-          className="z-[999] w-52 overflow-hidden rounded-lg border border-[#23252d] bg-[#111217] py-1 shadow-xl"
+          className="z-[999] w-52 overflow-hidden rounded-xl border border-zinc-700/80 bg-[#18181b] py-1 shadow-2xl"
         >
           <Link
             href={appendWorkspaceQuery(`/dashboard/uptime-cron/monitoring/${monitor.id}`, workspaceId)}
-            className="flex items-center gap-2.5 px-3.5 py-2 text-[13px] text-zinc-200 hover:bg-[#191b22]"
+            className="flex items-center gap-2.5 px-3.5 py-2 text-[13px] text-zinc-100 transition-colors hover:bg-[#242429]"
             onClick={() => setOpen(false)}
           >
             <Activity className="h-3.5 w-3.5 text-zinc-400" /> View dashboard
@@ -810,13 +800,13 @@ function MonitorActions({
           {canEdit && (
             <button
               onClick={(e) => { e.stopPropagation(); setOpen(false); onEdit(monitor); }}
-              className="flex w-full items-center gap-2.5 px-3.5 py-2 text-[13px] text-zinc-200 hover:bg-[#191b22]"
+              className="flex w-full items-center gap-2.5 px-3.5 py-2 text-[13px] text-zinc-100 transition-colors hover:bg-[#242429]"
             >
               <Edit2 className="h-3.5 w-3.5 text-zinc-400" /> Edit monitor
             </button>
           )}
           <a href={monitor.url} target="_blank" rel="noopener noreferrer"
-            className="flex items-center gap-2.5 px-3.5 py-2 text-[13px] text-zinc-200 hover:bg-[#191b22]"
+            className="flex items-center gap-2.5 px-3.5 py-2 text-[13px] text-zinc-100 transition-colors hover:bg-[#242429]"
             onClick={() => setOpen(false)}
           >
             <ExternalLink className="h-3.5 w-3.5 text-zinc-400" /> Visit URL
@@ -825,14 +815,14 @@ function MonitorActions({
             <>
               <button
                 onClick={(e) => { e.stopPropagation(); setOpen(false); onPause(monitor.id, !monitor.is_paused); }}
-                className="flex w-full items-center gap-2.5 px-3.5 py-2 text-[13px] text-zinc-200 hover:bg-[#191b22]"
+                className="flex w-full items-center gap-2.5 px-3.5 py-2 text-[13px] text-zinc-100 transition-colors hover:bg-[#242429]"
               >
                 {monitor.is_paused ? <Play className="h-3.5 w-3.5 text-zinc-400" /> : <Pause className="h-3.5 w-3.5 text-zinc-400" />}
                 {monitor.is_paused ? "Resume" : "Pause"}
               </button>
               {canAdmin && (
                 <>
-                  <div className="my-1 border-t border-[#1f2026]" />
+                  <div className="my-1 border-t border-zinc-700/70" />
                   {isPending ? (
                     <div className="flex items-center gap-1 px-3 py-1.5">
                       <span className="flex-1 text-xs text-red-400">Sure?</span>
@@ -841,14 +831,14 @@ function MonitorActions({
                         {isDeleting ? <Loader2 className="h-3 w-3 animate-spin" /> : "Delete"}
                       </button>
                       <button onClick={(e) => { e.stopPropagation(); setOpen(false); cancelDelete(); }}
-                        className="rounded bg-[#1e2028] px-2 py-1 text-xs font-semibold text-zinc-300 hover:bg-[#272a34]">
+                        className="rounded bg-zinc-800 px-2 py-1 text-xs font-semibold text-zinc-300 hover:bg-zinc-700">
                         Cancel
                       </button>
                     </div>
                   ) : (
                     <button
                       onClick={(e) => { e.stopPropagation(); setOpen(false); onDelete(monitor.id); }}
-                      className="flex w-full items-center gap-2.5 px-3.5 py-2 text-[13px] text-red-400 hover:bg-[#1c1315]"
+                      className="flex w-full items-center gap-2.5 px-3.5 py-2 text-[13px] text-red-400 transition-colors hover:bg-red-950/30"
                     >
                       {isDeleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
                       Delete
@@ -917,8 +907,8 @@ function MonitorRow({
     // Use div + onClick instead of <Link> wrapper to avoid nested <a> from actions menu
     <div
       onClick={() => router.push(appendWorkspaceQuery(`/dashboard/uptime-cron/monitoring/${monitor.id}`, workspaceId))}
-      className={`group flex cursor-pointer items-center gap-3.5 px-4 py-3 transition-colors ${
-        selected ? "bg-[#151822]" : "hover:bg-[#12141a]"
+      className={`group flex cursor-pointer items-center gap-3.5 px-4 py-3.5 transition-colors ${
+        selected ? "bg-[#25252b]" : "bg-[#161619] hover:bg-[#1f1f24]"
       }`}
     >
       {canAdmin && (
@@ -934,7 +924,7 @@ function MonitorRow({
           className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
             selected
               ? "border-white bg-white text-black"
-              : "border-[#2e313d] bg-[#090a0d] text-transparent hover:border-zinc-400"
+              : "border-zinc-600 bg-[#202025] text-transparent hover:border-zinc-400"
           }`}
         >
           <Check className="h-3 w-3 stroke-[2.75]" />
@@ -983,7 +973,7 @@ function MonitorRow({
       </div>
 
       <div className="hidden w-12 text-right md:block">
-        <span className="rounded border border-[#22242c] bg-[#14161c] px-1.5 py-0.5 font-mono text-[11px] text-zinc-400">
+        <span className="rounded-md border border-zinc-700/80 bg-[#242429] px-2 py-0.5 font-mono text-[11px] font-medium text-zinc-300">
           {formatInterval(monitor.interval_seconds)}
         </span>
       </div>
@@ -1042,13 +1032,13 @@ function GroupSection({
   const someGroupSelected = selectedInGroup > 0 && !allGroupSelected;
 
   return (
-    <div className="mb-4 overflow-hidden rounded-lg border border-[#1f2026] bg-[#0c0d11]">
+    <div className="mb-5 overflow-hidden rounded-xl border border-zinc-700/75 bg-[#161619] shadow-sm">
       <div
         role="button"
         tabIndex={0}
         onClick={() => setCollapsed((c) => !c)}
         onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setCollapsed((c) => !c); } }}
-        className="flex w-full cursor-pointer items-center gap-2.5 border-b border-[#1f2026] bg-[#111217] px-4 py-2.5 text-left transition-colors hover:bg-[#15171e]"
+        className="flex w-full cursor-pointer items-center gap-2.5 border-b border-zinc-700/75 bg-[#202025] px-4 py-3 text-left transition-colors hover:bg-[#27272d]"
       >
         {canAdmin && (
           <button
@@ -1063,7 +1053,7 @@ function GroupSection({
             className={`mr-1 flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
               allGroupSelected || someGroupSelected
                 ? "border-white bg-white text-black"
-                : "border-[#2e313d] bg-[#090a0d] text-transparent hover:border-zinc-400"
+                : "border-zinc-600 bg-[#18181c] text-transparent hover:border-zinc-400"
             }`}
           >
             {allGroupSelected ? (
@@ -1075,17 +1065,31 @@ function GroupSection({
             )}
           </button>
         )}
-        <ChevronRight className={`h-3.5 w-3.5 shrink-0 text-zinc-500 transition-transform ${collapsed ? "" : "rotate-90"}`} />
-        <span className="flex-1 text-[13px] font-semibold text-zinc-200">{name}</span>
-        <div className="flex items-center gap-3 text-[12px]">
-          {up > 0 && <span className="flex items-center gap-1.5 text-emerald-400 tabular-nums"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />{up} up</span>}
-          {down > 0 && <span className="flex items-center gap-1.5 text-red-400 tabular-nums"><span className="h-1.5 w-1.5 rounded-full bg-red-500" />{down} down</span>}
-          {paused > 0 && <span className="text-zinc-500 tabular-nums">{paused} paused</span>}
-          <span className="text-zinc-600 tabular-nums">({monitors.length})</span>
+        <ChevronRight className={`h-3.5 w-3.5 shrink-0 text-zinc-400 transition-transform ${collapsed ? "" : "rotate-90"}`} />
+        <span className="flex-1 text-[13px] font-semibold tracking-tight text-zinc-100">{name}</span>
+        <div className="flex items-center gap-2 text-[11.5px]">
+          {up > 0 && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 font-medium text-emerald-400 tabular-nums">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              {up} up
+            </span>
+          )}
+          {down > 0 && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-red-500/25 bg-red-500/10 px-2 py-0.5 font-medium text-red-400 tabular-nums">
+              <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
+              {down} down
+            </span>
+          )}
+          {paused > 0 && (
+            <span className="inline-flex items-center rounded-full border border-zinc-700 bg-zinc-800/80 px-2 py-0.5 font-medium text-zinc-300 tabular-nums">
+              {paused} paused
+            </span>
+          )}
+          <span className="pl-1 font-medium text-zinc-400 tabular-nums">({monitors.length})</span>
         </div>
       </div>
       {!collapsed && (
-        <div className="divide-y divide-[#181920]">
+        <div className="divide-y divide-zinc-800/90">
           {monitors.map((m) => (
             <MonitorRow key={m.id} monitor={m} workspaceId={workspaceId} canEdit={canEdit} canAdmin={canAdmin}
               selected={selectedIds.has(m.id)} onToggleSelect={onToggleSelect}
@@ -1127,17 +1131,20 @@ function SummaryBar({ monitors }: { monitors: Monitor[] }) {
 
   return (
     <div
-      className={`mb-5 grid grid-cols-2 overflow-hidden rounded-lg border border-[#1f2026] bg-[#0d0e12] sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[#1f2026] ${
+      className={`mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3 ${
         pending > 0 ? "lg:grid-cols-6" : "lg:grid-cols-5"
       }`}
     >
       {stats.map(({ label, value, color, dot }) => (
-        <div key={label} className="px-4 py-3.5">
-          <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-zinc-400">
-            <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
+        <div
+          key={label}
+          className="rounded-xl border border-zinc-700/75 bg-[#18181b] px-4 py-4 shadow-sm transition-colors hover:border-zinc-600"
+        >
+          <div className="flex items-center gap-2 text-[11.5px] font-medium text-zinc-300">
+            <span className={`h-2 w-2 rounded-full ${dot}`} />
             <span>{label}</span>
           </div>
-          <div className={`mt-1.5 text-xl font-semibold tabular-nums ${color}`}>{value}</div>
+          <div className={`mt-2 text-2xl font-bold tracking-tight tabular-nums ${color}`}>{value}</div>
         </div>
       ))}
     </div>
@@ -1152,7 +1159,6 @@ function UptimeCronMonitoringPageInner() {
 
   const [monitors, setMonitors]     = useState<Monitor[]>([]);
   const [groups, setGroups]         = useState<Array<{ id: string; name: string }>>([]);
-  const [systemStatus, setSystemStatus] = useState<SystemStatus | null>(null);
   const [workspaceRole, setWorkspaceRole] = useState<string>("owner");
   const [workspaceTeamName, setWorkspaceTeamName] = useState<string | null>(null);
   const [loading, setLoading]       = useState(true);
@@ -1167,30 +1173,8 @@ function UptimeCronMonitoringPageInner() {
   const [confirmBulkOpen, setConfirmBulkOpen] = useState(false);
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const [editingMonitor, setEditingMonitor] = useState<Monitor | null>(null);
-  const [togglingAutoNative, setTogglingAutoNative] = useState(false);
+  const [pollCycle, setPollCycle] = useState(0);
   const filterRef = useRef<HTMLDivElement>(null);
-
-  async function handleToggleAutoNative() {
-    if (!canAdmin || !systemStatus || togglingAutoNative) return;
-    const nextVal = !systemStatus.auto_native_prober;
-    setTogglingAutoNative(true);
-    try {
-      const res = await fetch(appendWorkspaceQuery(`${API}/system-status/auto-native`, workspaceId), {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enabled: nextVal }),
-      });
-      if (res.ok) {
-        const d = await res.json();
-        if (d.system_status) setSystemStatus(d.system_status);
-      }
-    } catch (e) {
-      console.error("Failed to toggle auto native prober:", e);
-    } finally {
-      setTogglingAutoNative(false);
-    }
-  }
 
   const fetchMonitors = useCallback(async () => {
     try {
@@ -1201,7 +1185,6 @@ function UptimeCronMonitoringPageInner() {
       if (mRes.ok) {
         const d = await mRes.json();
         setMonitors(d.monitors ?? []);
-        if (d.system_status) setSystemStatus(d.system_status);
         if (d.workspace_role) setWorkspaceRole(d.workspace_role);
         setWorkspaceTeamName(d.workspace_team_name || null);
       }
@@ -1210,7 +1193,29 @@ function UptimeCronMonitoringPageInner() {
   }, [workspaceId]);
 
   useEffect(() => { fetchMonitors(); }, [fetchMonitors]);
-  useEffect(() => { const id = setInterval(fetchMonitors, 30_000); return () => clearInterval(id); }, [fetchMonitors]);
+  useEffect(() => {
+    let soonestDueMs = Date.now() + 30_000;
+    for (const m of monitors) {
+      if (m.is_paused || m.monitor_type === "heartbeat" || !m.interval_seconds) continue;
+      const lastMs = m.last_checked_at ? new Date(m.last_checked_at).getTime() : 0;
+      const candidate = lastMs > 0 ? lastMs + m.interval_seconds * 1000 + 500 : Date.now() + 3_000;
+      if (candidate < soonestDueMs) soonestDueMs = candidate;
+    }
+    const delta = soonestDueMs - Date.now();
+    const delayMs = delta > 0 ? Math.min(delta, 30_000) : 2_500;
+    let cancelled = false;
+    const id = setTimeout(async () => {
+      try {
+        await fetchMonitors();
+      } finally {
+        if (!cancelled) setPollCycle((c) => c + 1);
+      }
+    }, delayMs);
+    return () => {
+      cancelled = true;
+      clearTimeout(id);
+    };
+  }, [pollCycle, monitors, fetchMonitors]);
 
   useEffect(() => {
     if (!filterOpen) return;
@@ -1327,130 +1332,50 @@ function UptimeCronMonitoringPageInner() {
 
   return (
     <>
-      <main className="w-full flex-auto shrink-0 bg-[#09090b] px-6 py-7 text-zinc-100 lg:px-10">
+      <main className="w-full flex-auto shrink-0 bg-black px-6 py-7 text-zinc-100 lg:px-10">
         <div className="mx-auto w-full max-w-7xl">
 
           {/* Header */}
-          <header className="flex flex-col justify-between gap-4 border-b border-[#1f2026] pb-6 md:flex-row md:items-end">
+          <header className="flex flex-col justify-between gap-4 border-b border-zinc-800 pb-6 md:flex-row md:items-end">
             <div>
               <p className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.16em] text-zinc-400">
                 {workspaceTeamName ? `Uptime Cron Job (${workspaceTeamName}) · ${workspaceRole}` : "Uptime Monitoring"}
               </p>
               <div className="flex flex-wrap items-center gap-3">
-                <h1 className="flex items-center gap-2.5 text-2xl font-semibold tracking-tight text-white">
-                  <Activity className="h-5 w-5 text-zinc-300" />
-                  <span>Monitors</span>
-                  {loading && <Loader2 className="h-4 w-4 animate-spin text-zinc-500" />}
-                </h1>
-
-                {systemStatus && (
-                  <span className="inline-flex items-center">
-                    {systemStatus.engine_status === "online" && (
-                      <span className="inline-flex items-center gap-1.5 rounded-md border border-[#1a3326] bg-[#0e1a14] px-2.5 py-0.5 text-[11.5px] font-medium text-emerald-400">
-                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                        Go Engine Online
-                      </span>
-                    )}
-                    {systemStatus.engine_status === "offline" && systemStatus.auto_native_prober && (
-                      <span className="inline-flex items-center gap-1.5 rounded-md border border-[#332917] bg-[#19150d] px-2.5 py-0.5 text-[11.5px] font-medium text-amber-400">
-                        <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
-                        Node.js Fallback Active
-                      </span>
-                    )}
-                    {systemStatus.engine_status === "offline" && !systemStatus.auto_native_prober && (
-                      <span className="inline-flex items-center gap-1.5 rounded-md border border-[#361b1e] bg-[#180e10] px-2.5 py-0.5 text-[11.5px] font-medium text-red-400">
-                        <span className="h-1.5 w-1.5 rounded-full bg-red-400" />
-                        Prober Offline
-                      </span>
-                    )}
+                <h1 className="flex items-center gap-3 text-2xl font-semibold tracking-tight text-white">
+                  <span className="grid h-9 w-9 place-items-center rounded-lg border border-zinc-700/80 bg-[#18181b] text-zinc-100 shadow-sm">
+                    <Activity className="h-4 w-4" />
                   </span>
-                )}
+                  <span>Monitors</span>
+                  {loading && <Loader2 className="h-4 w-4 animate-spin text-zinc-400" />}
+                </h1>
               </div>
-              <p className="mt-1.5 text-[13.5px] text-zinc-400">
+              <p className="mt-2 text-[13.5px] text-zinc-400">
                 Keep an eye on every endpoint your customers depend on.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {systemStatus && canAdmin && (
-                <button
-                  onClick={handleToggleAutoNative}
-                  disabled={togglingAutoNative}
-                  title="Toggle Node.js Automatic Fallback Prober Loop"
-                  className={`inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-[12px] font-medium transition-colors ${
-                    systemStatus.auto_native_prober
-                      ? "border-[#1f3a2c] bg-[#0f1c15] text-emerald-300 hover:bg-[#13241b]"
-                      : "border-[#23252d] bg-[#111217] text-zinc-300 hover:border-[#323540] hover:text-white"
-                  }`}
-                >
-                  {togglingAutoNative ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-zinc-400" />
-                  ) : (
-                    <span className={`h-1.5 w-1.5 rounded-full ${systemStatus.auto_native_prober ? "bg-emerald-400" : "bg-zinc-500"}`} />
-                  )}
-                  Auto Native Loop: {systemStatus.auto_native_prober ? "ON" : "OFF"}
-                </button>
-              )}
               <button onClick={fetchMonitors}
-                className="grid h-9 w-9 place-items-center rounded-lg border border-[#23252d] bg-[#111217] text-zinc-400 transition-colors hover:border-[#323540] hover:text-white"
+                className="grid h-9 w-9 place-items-center rounded-lg border border-zinc-700/80 bg-[#18181b] text-zinc-300 transition-colors hover:border-zinc-600 hover:bg-[#242429] hover:text-white"
                 title="Refresh">
                 <RefreshCw className="h-3.5 w-3.5" />
               </button>
               {canAdmin && (
                 <Link href={appendWorkspaceQuery("/dashboard/uptime-cron/monitoring/new", workspaceId)}
-                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-white px-3.5 text-[13px] font-semibold text-black transition-colors hover:bg-zinc-200">
+                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-white px-3.5 text-[13px] font-semibold text-black shadow-sm transition-colors hover:bg-zinc-200">
                   <Plus className="h-3.5 w-3.5" /> New monitor
                 </Link>
               )}
             </div>
           </header>
 
-          {/* System Warning Banner when Go Engine is Offline and AUTO_NATIVE_PROBER=false */}
-          {systemStatus?.engine_status === "offline" && !systemStatus?.auto_native_prober && (
-            <div className="mt-5 flex flex-col gap-3 rounded-lg border border-[#2d191b] border-l-2 border-l-red-500 bg-[#120d0e] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-start sm:items-center gap-3">
-                <X className="h-4 w-4 shrink-0 text-red-400 mt-0.5 sm:mt-0" />
-                <div>
-                  <h4 className="text-[13px] font-semibold text-zinc-100">
-                    Monitoring Engine Offline
-                  </h4>
-                  <p className="mt-0.5 text-[12px] text-zinc-400">
-                    The Go monitoring engine is offline and <code className="rounded border border-[#2b1f21] bg-[#1a1314] px-1.5 py-0.5 font-mono text-[11px] text-zinc-200">AUTO_NATIVE_PROBER=false</code> is set. Automatic Node.js fallback is disabled.
-                  </p>
-                </div>
-              </div>
-              <span className="self-start rounded-md border border-[#3a1f22] bg-[#1c1113] px-2.5 py-1 text-[11px] font-mono font-medium text-red-300 shrink-0 sm:self-center">
-                CHECKS SUSPENDED
-              </span>
-            </div>
-          )}
-
-          {/* System Fallback Banner when Go Engine is Offline and AUTO_NATIVE_PROBER=true */}
-          {systemStatus?.engine_status === "offline" && systemStatus?.auto_native_prober && (
-            <div className="mt-5 flex flex-col gap-3 rounded-lg border border-[#2d2515] border-l-2 border-l-amber-500 bg-[#12100c] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-start sm:items-center gap-3">
-                <RefreshCw className="h-4 w-4 shrink-0 animate-spin text-amber-400 mt-0.5 sm:mt-0" />
-                <div>
-                  <h4 className="text-[13px] font-semibold text-zinc-100">
-                    Fallback Active: Node.js Prober Running
-                  </h4>
-                  <p className="mt-0.5 text-[12px] text-zinc-400">
-                    The Go monitoring engine is offline. Checks are running in the Node.js background loop via <code className="rounded border border-[#2b2518] bg-[#1a160f] px-1.5 py-0.5 font-mono text-[11px] text-zinc-200">AUTO_NATIVE_PROBER=true</code>.
-                  </p>
-                </div>
-              </div>
-              <span className="self-start rounded-md border border-[#3b301a] bg-[#1d180e] px-2.5 py-1 text-[11px] font-mono font-medium text-amber-300 shrink-0 sm:self-center">
-                NODE.JS FALLBACK
-              </span>
-            </div>
-          )}
-
           {monitors.length > 0 && <div className="pt-5"><SummaryBar monitors={monitors} /></div>}
 
           {/* Toolbar */}
           <div className="flex flex-col justify-between gap-3 pb-4 sm:flex-row">
-            <label className="flex h-9 max-w-md flex-1 items-center gap-2 rounded-lg border border-[#1f2026] bg-[#0d0e12] px-3 focus-within:border-zinc-500">
-              <Search className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
-              <input className="w-full bg-transparent text-[13px] text-white outline-none placeholder:text-zinc-600"
+            <label className="flex h-9 max-w-md flex-1 items-center gap-2 rounded-lg border border-zinc-700/80 bg-[#18181b] px-3 transition-colors focus-within:border-zinc-500">
+              <Search className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+              <input className="w-full bg-transparent text-[13px] text-white outline-none placeholder:text-zinc-500"
                 placeholder="Search monitors or groups…" value={search} onChange={(e) => setSearch(e.target.value)} />
             </label>
             <div className="flex flex-wrap items-center gap-2">
@@ -1458,7 +1383,7 @@ function UptimeCronMonitoringPageInner() {
                 <button
                   type="button"
                   onClick={() => toggleGroupSelect(filtered.map((m) => m.id))}
-                  className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-[#1f2026] bg-[#0d0e12] px-3 text-[12.5px] font-medium text-zinc-300 transition-colors hover:border-[#2e303a] hover:text-white"
+                  className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-zinc-700/80 bg-[#18181b] px-3 text-[12.5px] font-medium text-zinc-200 transition-colors hover:border-zinc-600 hover:bg-[#242429] hover:text-white"
                 >
                   {filtered.length > 0 && filtered.every((m) => selectedIds.has(m.id))
                     ? "Deselect all"
@@ -1467,16 +1392,16 @@ function UptimeCronMonitoringPageInner() {
               )}
               <div ref={filterRef} className="relative">
                 <button onClick={() => setFilterOpen((o) => !o)}
-                  className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-[#1f2026] bg-[#0d0e12] px-3 text-[13px] text-zinc-300 transition-colors hover:border-[#2e303a] hover:text-white">
+                  className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-zinc-700/80 bg-[#18181b] px-3 text-[13px] font-medium text-zinc-200 transition-colors hover:border-zinc-600 hover:bg-[#242429] hover:text-white">
                   {filterLabels[statusFilter]}
-                  <ChevronDown className="h-3.5 w-3.5 text-zinc-500" />
+                  <ChevronDown className="h-3.5 w-3.5 text-zinc-400" />
                 </button>
                 {filterOpen && (
-                  <div className="absolute right-0 top-full z-30 mt-1 w-40 overflow-hidden rounded-lg border border-[#23252d] bg-[#111217] py-1 shadow-xl">
+                  <div className="absolute right-0 top-full z-30 mt-1 w-40 overflow-hidden rounded-xl border border-zinc-700/80 bg-[#18181b] py-1 shadow-2xl">
                     {Object.entries(filterLabels).map(([val, label]) => (
                       <button key={val}
                         onClick={() => { setStatusFilter(val as typeof statusFilter); setFilterOpen(false); }}
-                        className={`block w-full px-3.5 py-2 text-left text-[13px] transition-colors hover:bg-[#191b22] ${statusFilter === val ? "bg-[#191b22] text-white font-medium" : "text-zinc-400"}`}>
+                        className={`block w-full px-3.5 py-2 text-left text-[13px] transition-colors hover:bg-[#242429] ${statusFilter === val ? "bg-[#242429] text-white font-medium" : "text-zinc-300"}`}>
                         {label}
                       </button>
                     ))}
@@ -1488,19 +1413,19 @@ function UptimeCronMonitoringPageInner() {
 
           {/* Bulk selection action bar */}
           {canAdmin && selectedIds.size > 0 && (
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#2a2d38] bg-[#111319] px-4 py-2.5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-700/80 bg-[#18181b] px-4 py-2.5 shadow-sm">
               <div className="flex items-center gap-3 text-[13px]">
                 <span className="rounded bg-white px-2 py-0.5 font-mono text-[11.5px] font-semibold text-black tabular-nums">
                   {selectedIds.size}
                 </span>
-                <span className="font-medium text-zinc-200">
+                <span className="font-medium text-zinc-100">
                   monitor{selectedIds.size === 1 ? "" : "s"} selected
                 </span>
                 {filtered.length > selectedIds.size && (
                   <button
                     type="button"
                     onClick={() => setSelectedIds(new Set(filtered.map((m) => m.id)))}
-                    className="text-[12px] text-zinc-400 underline underline-offset-4 hover:text-white"
+                    className="text-[12px] text-zinc-300 underline underline-offset-4 hover:text-white"
                   >
                     Select all {filtered.length} visible
                   </button>
@@ -1510,7 +1435,7 @@ function UptimeCronMonitoringPageInner() {
                 <button
                   type="button"
                   onClick={() => setSelectedIds(new Set())}
-                  className="inline-flex h-8 items-center rounded-lg border border-[#272a34] bg-[#161820] px-3 text-[12px] font-medium text-zinc-300 hover:text-white"
+                  className="inline-flex h-8 items-center rounded-lg border border-zinc-700 bg-[#242429] px-3 text-[12px] font-medium text-zinc-200 transition-colors hover:border-zinc-600 hover:text-white"
                 >
                   Clear
                 </button>
@@ -1532,8 +1457,8 @@ function UptimeCronMonitoringPageInner() {
               <Loader2 className="h-6 w-6 animate-spin text-zinc-500" />
             </div>
           ) : filtered.length === 0 ? (
-            <section className="flex min-h-[360px] flex-col items-center justify-center rounded-lg border border-[#1f2026] bg-[#0c0d11] p-8 text-center">
-              <span className="grid h-12 w-12 place-items-center rounded-lg border border-[#23252d] bg-[#14161d] text-zinc-300">
+            <section className="flex min-h-[360px] flex-col items-center justify-center rounded-xl border border-zinc-700/75 bg-[#18181b] p-8 text-center shadow-sm">
+              <span className="grid h-12 w-12 place-items-center rounded-xl border border-zinc-700 bg-[#242429] text-zinc-200">
                 <Radio className="h-5 w-5" />
               </span>
               <h2 className="mt-4 text-lg font-semibold text-white">
@@ -1573,9 +1498,9 @@ function UptimeCronMonitoringPageInner() {
 
       {/* Bulk Delete Confirmation Modal */}
       {confirmBulkOpen && canAdmin && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-          <div className="w-full max-w-md overflow-hidden rounded-xl border border-[#232630] bg-[#0e1015] shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[#1f2026] bg-[#111217] px-5 py-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
+          <div className="w-full max-w-md overflow-hidden rounded-xl border border-zinc-700/80 bg-[#18181b] shadow-2xl">
+            <div className="flex items-center justify-between border-b border-zinc-700/80 bg-[#202025] px-5 py-4">
               <h2 className="flex items-center gap-2 text-[15px] font-semibold text-white">
                 <Trash2 className="h-4 w-4 text-red-400" />
                 Delete {selectedIds.size} monitor{selectedIds.size === 1 ? "" : "s"}?
@@ -1590,7 +1515,7 @@ function UptimeCronMonitoringPageInner() {
               </button>
             </div>
             <div className="space-y-4 p-5">
-              <p className="text-[13px] leading-relaxed text-zinc-300">
+              <p className="text-[13px] leading-relaxed text-zinc-200">
                 This permanently removes <strong className="text-white">{selectedIds.size}</strong> selected monitor
                 {selectedIds.size === 1 ? "" : "s"} and clears all associated database records (check logs, incidents,
                 daily metrics, heartbeat state, status page links, maintenance assignments, alert rules, and telemetry).
@@ -1600,7 +1525,7 @@ function UptimeCronMonitoringPageInner() {
                   type="button"
                   disabled={bulkDeleting}
                   onClick={() => setConfirmBulkOpen(false)}
-                  className="inline-flex h-9 items-center rounded-lg border border-[#272a34] bg-[#161820] px-4 text-[13px] font-medium text-zinc-300 hover:text-white disabled:opacity-50"
+                  className="inline-flex h-9 items-center rounded-lg border border-zinc-700 bg-[#242429] px-4 text-[13px] font-medium text-zinc-200 transition-colors hover:border-zinc-600 hover:text-white disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -1644,7 +1569,7 @@ function UptimeCronMonitoringPageInner() {
 
 export default function UptimeCronMonitoringPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#09090b]" />}>
+    <Suspense fallback={<div className="min-h-screen bg-black" />}>
       <UptimeCronMonitoringPageInner />
     </Suspense>
   );

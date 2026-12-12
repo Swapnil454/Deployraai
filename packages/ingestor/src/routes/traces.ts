@@ -4,6 +4,12 @@ import { checkUsageCap } from '../middleware/usage-check.js';
 import { parseOTLPSpans } from '../parsers/otlp.js';
 import { decodeOTLPTracesBuffer } from '../parsers/otlp-proto.js';
 import { spanWriter } from '../writers/spans.js';
+import {
+  extractCountryFromHeaders,
+  sanitizeVitalSample,
+  webVitalsWriter,
+  type WebVitalRecord,
+} from '../writers/web-vitals.js';
 import { deobfuscateStackTrace, looksMinified } from '../utils/deobfuscate.js';
 import { evaluateAlertsForIssues } from '../services/alertEvaluator.js';
 import { queueUpsertIssues } from '../services/issueService.js';
@@ -32,6 +38,40 @@ export const tracesRouter: FastifyPluginAsync = async (app) => {
       }
     }
     const spans = parseOTLPSpans(body, { projectId, deployId });
+
+    // Dual-write any browser 'web-vitals' spans into dedicated Speed Insights table
+    const uaHeader = String(req.headers['user-agent'] || '');
+    const countryHeader = extractCountryFromHeaders(req.headers as Record<string, any>);
+    const vitalRecords: WebVitalRecord[] = [];
+    for (const s of spans) {
+      if (s.name === 'web-vitals' && s.attributes?.['web.vital.name']) {
+        const normalized = sanitizeVitalSample(
+          {
+            name: s.attributes['web.vital.name'],
+            value: s.attributes['web.vital.value'],
+            rating: s.attributes['web.vital.rating'],
+            route: s.attributes['http.route'],
+            deviceHint: s.attributes['device.type'],
+            connection: s.attributes['network.effective_type'],
+            navigationType: s.attributes['navigation.type'],
+            attribution: s.attributes['web.vital.attribution'] || '',
+            ts: s.startTime.getTime(),
+          },
+          {
+            projectId,
+            deployId,
+            environment: String(s.attributes['deployment.environment'] || 'production'),
+            sessionId: String(s.attributes['session_id'] || ''),
+            userAgent: uaHeader,
+            country: countryHeader,
+          }
+        );
+        if (normalized) vitalRecords.push(normalized);
+      }
+    }
+    if (vitalRecords.length > 0) {
+      webVitalsWriter.write(vitalRecords);
+    }
 
     // Deobfuscate error spans ASYNCHRONOUSLY — don't await in the write path
     const processSpansAsync = async () => {

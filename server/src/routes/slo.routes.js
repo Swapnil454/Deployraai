@@ -5,6 +5,7 @@ import {
   updateStatusPageConfig,
   getSLOs,
   createSLO,
+  updateSLO,
   deleteSLO,
   getSLOStatus
 } from '../controllers/slo.controller.js';
@@ -20,6 +21,8 @@ router.patch('/:projectId/status-page', verifyProjectOwnership, updateStatusPage
 // SLOs
 router.get('/:projectId/slos', verifyProjectOwnership, getSLOs);
 router.post('/:projectId/slos', verifyProjectOwnership, createSLO);
+router.patch('/:projectId/slos/:sloId', verifyProjectOwnership, updateSLO);
+router.put('/:projectId/slos/:sloId', verifyProjectOwnership, updateSLO);
 router.get('/:projectId/slos/:sloId/status', verifyProjectOwnership, getSLOStatus);
 router.delete('/:projectId/slos/:sloId', verifyProjectOwnership, deleteSLO);
 

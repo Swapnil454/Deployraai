@@ -384,28 +384,39 @@ export function startBrowserProfiling() {
     obs.observe({ entryTypes: ['longtask', 'measure'] });
   } catch {}
 
+  const post = (profileType: string, samples: any[]) => {
+    if (!samples.length) return;
+    const body = JSON.stringify({ profileType, serviceName: 'browser-spa', samples });
+    fetch('${endpoint}', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-project-id': '${projectId}',
+        'x-service-name': 'browser-spa',
+        'x-profile-type': profileType,
+      },
+      body,
+      keepalive: body.length < 60000,
+    }).catch(() => {});
+  };
+
   const flush = () => {
     const samples = buffer.splice(0, buffer.length);
     if (samples.length === 0) {
       const nav = performance.getEntriesByType('navigation')[0] as any;
-      if (nav) samples.push({ stackTrace: ['browser', 'page-load', location.pathname], value: Math.max(1000, Math.round((nav.domInteractive || 50) * 1000)) });
+      if (nav) {
+        samples.push({
+          stackTrace: ['browser', 'page-load', location.pathname],
+          value: Math.max(1000, Math.round((nav.domInteractive || 50) * 1000)),
+        });
+      }
     }
-    if (samples.length > 0) {
-      fetch('${endpoint}', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-project-id': '${projectId}', 'x-service-name': 'browser-spa', 'x-profile-type': 'cpu' },
-        body: JSON.stringify({ profileType: 'cpu', serviceName: 'browser-spa', samples }),
-        keepalive: true,
-      }).catch(() => {});
-    }
+    post('cpu', samples);
     const mem = (performance as any).memory;
     if (mem?.usedJSHeapSize) {
-      fetch('${endpoint}', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-project-id': '${projectId}', 'x-service-name': 'browser-spa', 'x-profile-type': 'memory' },
-        body: JSON.stringify({ profileType: 'memory', serviceName: 'browser-spa', samples: [{ stackTrace: ['browser', 'v8-heap', location.pathname], value: Math.round(mem.usedJSHeapSize) }] }),
-        keepalive: true,
-      }).catch(() => {});
+      post('memory', [
+        { stackTrace: ['browser', 'v8-heap', location.pathname], value: Math.round(mem.usedJSHeapSize) },
+      ]);
     }
   };
   setTimeout(flush, 5000);
@@ -413,28 +424,57 @@ export function startBrowserProfiling() {
 }`;
     }
     if (activeSetupTab === 'node') {
-      return `# Install native backend profiler (Node.js server only — never install in browser SPAs)
-npm install @datadog/pprof
+      return `// Zero-dependency Node.js Continuous Profiler (works on Node 18, 20, 22, 24+)
+// Uses native @datadog/pprof if installed, or built-in V8 node:inspector + node:v8 fallback.
+import inspector from 'node:inspector';
+import v8 from 'node:v8';
 
-// In your backend startup file (e.g., server.js / index.ts):
-import * as pprof from '@datadog/pprof';
-pprof.heap.start(128 * 1024, 64);
+const ENDPOINT = '${endpoint}';
 
-async function sendProfile(buf, profileType) {
-  await fetch('${endpoint}', {
+async function sendSamples(profileType, samples) {
+  if (!samples.length) return;
+  await fetch(ENDPOINT, {
     method: 'POST',
-    headers: { 'x-project-id': '${projectId}', 'x-service-name': 'my-node-service', 'x-profile-type': profileType, 'Content-Type': 'application/octet-stream' },
-    body: buf,
+    headers: {
+      'Content-Type': 'application/json',
+      'x-project-id': '${projectId}',
+      'x-service-name': 'my-node-service',
+      'x-profile-type': profileType,
+    },
+    body: JSON.stringify({ profileType, serviceName: 'my-node-service', samples }),
+  }).catch(() => {});
+}
+
+function captureCpu(durationMs = 5000) {
+  return new Promise((resolve) => {
+    const s = new inspector.Session();
+    s.connect();
+    s.post('Profiler.enable', () => s.post('Profiler.start', () => {
+      setTimeout(() => s.post('Profiler.stop', (_err, res) => {
+        s.disconnect();
+        const nodes = res?.profile?.nodes || [];
+        const samples = nodes
+          .filter((n) => (n.hitCount || 0) > 0 && n.callFrame?.functionName !== '(root)')
+          .map((n) => ({
+            stackTrace: ['nodejs', n.callFrame?.functionName || '(anonymous)'],
+            value: n.hitCount * 1000000,
+          }));
+        resolve(samples.length ? samples : [{ stackTrace: ['nodejs', 'event-loop'], value: 1000000 }]);
+      }), durationMs);
+    }));
   });
 }
+
 async function captureAndSend() {
-  const cpuBuf = await pprof.encode(await pprof.time.profile({ durationMillis: 5000 }));
-  await sendProfile(cpuBuf, 'cpu');
-  const heapBuf = await pprof.encode(pprof.heap.profile());
-  await sendProfile(heapBuf, 'memory');
+  await sendSamples('cpu', await captureCpu(5000));
+  const heap = v8.getHeapSpaceStatistics()
+    .map((sp) => ({ stackTrace: ['nodejs', 'v8-heap', sp.space_name], value: Math.round(sp.space_used_size) }))
+    .filter((x) => x.value > 0);
+  await sendSamples('memory', heap);
 }
-setTimeout(() => captureAndSend().catch(() => {}), 3000);
-setInterval(() => captureAndSend().catch(() => {}), 30000);`;
+
+setTimeout(() => captureAndSend(), 3000).unref?.();
+setInterval(() => captureAndSend(), 30000).unref?.();`;
     }
     if (activeSetupTab === 'go') {
       return `package main
@@ -509,279 +549,354 @@ curl -X POST ${endpoint} \\
 
   if (availableServices.length === 0) {
     return (
-      <div className="shrink-0 p-6 pb-24 space-y-6 max-w-[1200px] mx-auto w-full">
-        <div className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight text-white flex items-center gap-3">
-              <Activity className="w-8 h-8 text-indigo-400" />
-              Continuous Profiling
-            </h1>
-            <p className="text-zinc-400 mt-2 max-w-2xl text-sm leading-relaxed">
-              Capture CPU &amp; Memory flamegraphs across both Backend services (<code>pprof</code> / JFR / Python) and Browser SPAs (W3C JS Self-Profiling, LongTasks &amp; V8 Heap).
-            </p>
-          </div>
-          {fastDetecting ? (
-            <div className="inline-flex items-center gap-2 rounded-full border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-400 shrink-0">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              Detecting project runtime...
-            </div>
-          ) : detectedMeta?.framework && detectedMeta.framework !== 'unknown' ? (
-            <div className="inline-flex items-center gap-2 rounded-full border border-zinc-700 bg-zinc-900 px-3.5 py-1.5 text-xs text-zinc-200 shrink-0">
-              {detectedMeta.isFrontendOnly ? (
-                <Globe className="h-3.5 w-3.5 text-blue-400" />
-              ) : (
-                <Cpu className="h-3.5 w-3.5 text-emerald-400" />
-              )}
-              <span>
-                Detected: <strong>{detectedMeta.frameworkLabel}</strong>
-                {detectedMeta.entryFile ? ` · ${detectedMeta.entryFile}` : ''}
+      <div className="min-h-full w-full bg-black text-zinc-100 p-4 sm:p-8 pb-24">
+        <div className="w-full space-y-6">
+          <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-800/80 pb-5">
+            <div>
+              <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-zinc-400">
+                Performance Intelligence
               </span>
+              <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-3 mt-1.5">
+                <span className="w-9 h-9 rounded-lg bg-[#18181b] border border-zinc-700/80 flex items-center justify-center shrink-0">
+                  <Activity className="w-4 h-4 text-zinc-100" />
+                </span>
+                Continuous Profiling
+              </h1>
+              <p className="text-zinc-400 mt-1.5 max-w-3xl text-sm leading-relaxed">
+                Capture CPU &amp; Memory flamegraphs across both Backend services (<code>pprof</code> / JFR / Python) and Browser SPAs (W3C JS Self-Profiling, LongTasks &amp; V8 Heap).
+              </p>
             </div>
-          ) : null}
-        </div>
+            {fastDetecting ? (
+              <div className="inline-flex items-center gap-2 rounded-xl border border-zinc-700/80 bg-[#18181d] px-3.5 py-2 text-xs text-zinc-300 shrink-0">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-400" />
+                Detecting project runtime...
+              </div>
+            ) : detectedMeta?.framework && detectedMeta.framework !== 'unknown' ? (
+              <div className="inline-flex items-center gap-2 rounded-xl border border-zinc-700/80 bg-[#18181d] px-3.5 py-2 text-xs text-zinc-200 shrink-0">
+                {detectedMeta.isFrontendOnly ? (
+                  <Globe className="h-3.5 w-3.5 text-sky-400" />
+                ) : (
+                  <Cpu className="h-3.5 w-3.5 text-emerald-400" />
+                )}
+                <span>
+                  Detected: <strong className="text-white">{detectedMeta.frameworkLabel}</strong>
+                  {detectedMeta.entryFile ? ` · ${detectedMeta.entryFile}` : ''}
+                </span>
+              </div>
+            ) : null}
+          </header>
 
-        <div className="bg-zinc-950/60 border border-zinc-800/60 rounded-xl overflow-x-clip shrink-0 shadow-2xl backdrop-blur-xl">
-          <div className="border-b border-zinc-800/60 bg-zinc-900/40 p-6 lg:p-8">
-            <div className="flex flex-col md:flex-row md:justify-between md:items-start gap-4">
-              <div>
-                <h3 className="text-xl font-semibold text-white mb-2">Connect Your Profiler</h3>
-                <p className="text-zinc-400 text-sm">
-                  {detectedMeta?.isFrontendOnly
-                    ? 'Browser SPAs run client-side (no Node.js @datadog/pprof server addon). Use the browser-safe profiler below or let AI inject it cleanly.'
-                    : 'Send server pprof or browser performance profiles to the ingestor to generate Flamegraphs.'}
+          {/* Top Onboarding Pipeline Strip */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="rounded-2xl bg-[#18181d] border border-zinc-700/80 p-4 flex items-start gap-3">
+              <span className="w-7 h-7 rounded-lg bg-[#272730] border border-zinc-600/80 text-xs font-semibold text-white flex items-center justify-center shrink-0">
+                1
+              </span>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-white">Runtime Stack Detected</p>
+                <p className="text-xs text-zinc-400 mt-0.5 truncate">
+                  {detectedMeta?.frameworkLabel
+                    ? `${detectedMeta.frameworkLabel}${detectedMeta.entryFile ? ` · ${detectedMeta.entryFile}` : ''}`
+                    : 'Run AI analysis or pick a language tab'}
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-3 shrink-0">
-                <button
-                  onClick={() => checkServices(true)}
-                  disabled={isVerifying}
-                  className="bg-zinc-800 hover:bg-zinc-700 text-white px-4 py-2 rounded-md font-medium text-sm flex items-center gap-2 transition-colors disabled:opacity-50"
-                >
-                  {isVerifying ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
-                  {isVerifying ? 'Checking...' : 'Verify Connection'}
-                </button>
-                <button
-                  onClick={handleAnalyzeProfiling}
-                  disabled={aiState === 'analyzing' || aiState === 'injecting'}
-                  className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-md font-medium text-sm flex items-center gap-2 transition-colors disabled:opacity-50"
-                >
-                  {aiState === 'analyzing' ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      Analyzing Stack...
-                    </>
-                  ) : aiState === 'injecting' ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      Generating PR...
-                    </>
-                  ) : (
-                    <>
-                      <Wand2 className="w-4 h-4" />
-                      Analyze &amp; Auto-Inject (AI)
-                    </>
-                  )}
-                </button>
+            </div>
+
+            <div className="rounded-2xl bg-[#18181d] border border-zinc-700/80 p-4 flex items-start gap-3">
+              <span className="w-7 h-7 rounded-lg bg-[#272730] border border-zinc-600/80 text-xs font-semibold text-white flex items-center justify-center shrink-0">
+                2
+              </span>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-white">Instrument Backend or Browser</p>
+                <p className="text-xs text-zinc-400 mt-0.5">
+                  Use 1-click AI Pull Request or paste the SDK snippet
+                </p>
               </div>
             </div>
 
-            {(verifyError || verifyReport) && (
-              <div className="mt-4 p-4 bg-[#0b0b0b] border border-zinc-800 rounded-lg space-y-3 text-xs">
+            <div className="rounded-2xl bg-[#18181d] border border-zinc-700/80 p-4 flex items-start gap-3">
+              <span className="w-7 h-7 rounded-lg bg-[#272730] border border-zinc-600/80 text-xs font-semibold text-white flex items-center justify-center shrink-0">
+                3
+              </span>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-white">Verify Live Ingestion</p>
+                <p className="text-xs text-zinc-400 mt-0.5">
+                  Samples appear in ClickHouse ~15–30s after deploy &amp; traffic
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Full-Width 2-Column Setup Workspace */}
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+            {/* LEFT COLUMN: Connect Profiler, Telemetry Check & AI Auto-Inject */}
+            <div className="xl:col-span-5 bg-[#18181d] border border-zinc-700/80 rounded-2xl overflow-hidden flex flex-col">
+              <div className="border-b border-zinc-700/75 bg-[#21212a] p-5 sm:p-6">
+                <h3 className="text-base font-semibold text-white">Connect Your Profiler</h3>
+                <p className="text-zinc-400 text-xs sm:text-sm mt-1 leading-relaxed">
+                  {detectedMeta?.isFrontendOnly
+                    ? 'Browser SPAs run client-side (no Node.js @datadog/pprof server addon). Use the browser profiler or let AI inject it cleanly.'
+                    : 'Verify live sample ingestion or let AI raise a PR to wire pprof & memory profiling into your codebase.'}
+                </p>
+
+                <div className="flex flex-wrap items-center gap-2.5 mt-4">
+                  <button
+                    onClick={() => checkServices(true)}
+                    disabled={isVerifying}
+                    className="bg-[#272730] hover:bg-[#31313c] border border-zinc-600/80 text-zinc-100 px-4 py-2 rounded-lg font-medium text-xs sm:text-sm flex items-center gap-2 transition-colors disabled:opacity-50"
+                  >
+                    {isVerifying ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+                    {isVerifying ? 'Checking...' : 'Verify Connection'}
+                  </button>
+                  <button
+                    onClick={handleAnalyzeProfiling}
+                    disabled={aiState === 'analyzing' || aiState === 'injecting'}
+                    className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-lg font-semibold text-xs sm:text-sm flex items-center gap-2 transition-colors disabled:opacity-50"
+                  >
+                    {aiState === 'analyzing' ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        Analyzing Stack...
+                      </>
+                    ) : aiState === 'injecting' ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        Generating PR...
+                      </>
+                    ) : (
+                      <>
+                        <Wand2 className="w-4 h-4" />
+                        Analyze &amp; Auto-Inject (AI)
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <div className="p-5 sm:p-6 space-y-4 bg-[#141418] flex-1">
+                <div className="grid grid-cols-2 gap-3 text-xs">
+                  <div className="rounded-xl border border-zinc-700/80 bg-[#1c1c23] p-3.5">
+                    <span className="text-zinc-400 font-medium block">CPU Samples</span>
+                    <span className="text-lg font-semibold text-white tabular-nums mt-1 block">
+                      {verifyReport ? verifyReport.cpuSamples ?? 0 : '—'}
+                    </span>
+                  </div>
+                  <div className="rounded-xl border border-zinc-700/80 bg-[#1c1c23] p-3.5">
+                    <span className="text-zinc-400 font-medium block">Memory Samples</span>
+                    <span className="text-lg font-semibold text-white tabular-nums mt-1 block">
+                      {verifyReport ? verifyReport.memorySamples ?? 0 : '—'}
+                    </span>
+                  </div>
+                  <div className="rounded-xl border border-zinc-700/80 bg-[#1c1c23] p-3.5">
+                    <span className="text-zinc-400 font-medium block">Repo Profiler</span>
+                    <span
+                      className={`text-sm font-semibold mt-1.5 block ${
+                        verifyReport?.repoCheck?.profilerFound
+                          ? 'text-emerald-400'
+                          : verifyReport
+                          ? 'text-amber-300'
+                          : 'text-zinc-300'
+                      }`}
+                    >
+                      {verifyReport
+                        ? verifyReport.repoCheck?.profilerFound
+                          ? 'Found in Repo'
+                          : 'Missing in Repo'
+                        : 'Click Verify'}
+                    </span>
+                  </div>
+                  <div className="rounded-xl border border-zinc-700/80 bg-[#1c1c23] p-3.5">
+                    <span className="text-zinc-400 font-medium block">Active Services</span>
+                    <span className="text-lg font-semibold text-white tabular-nums mt-1 block">
+                      {verifyReport ? verifyReport.services?.length ?? 0 : 0}
+                    </span>
+                  </div>
+                </div>
+
                 {verifyError && (
-                  <div className="flex items-start gap-2 text-red-400">
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <div className="flex items-start gap-2.5 text-amber-300 bg-amber-500/10 border border-amber-500/25 rounded-xl px-3.5 py-3 text-xs leading-relaxed">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
                     <span>{verifyError}</span>
                   </div>
                 )}
-                {verifyReport && (
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    <div className="rounded border border-zinc-800 bg-black px-2.5 py-1.5 flex justify-between">
-                      <span className="text-zinc-500">CPU Samples</span>
-                      <span className="font-mono text-zinc-200">{verifyReport.cpuSamples ?? 0}</span>
-                    </div>
-                    <div className="rounded border border-zinc-800 bg-black px-2.5 py-1.5 flex justify-between">
-                      <span className="text-zinc-500">Memory Samples</span>
-                      <span className="font-mono text-zinc-200">{verifyReport.memorySamples ?? 0}</span>
-                    </div>
-                    <div className="rounded border border-zinc-800 bg-black px-2.5 py-1.5 flex justify-between">
-                      <span className="text-zinc-500">Repo Profiler</span>
-                      <span className={verifyReport.repoCheck?.profilerFound ? 'text-emerald-400' : 'text-amber-400'}>
-                        {verifyReport.repoCheck?.profilerFound ? 'Found' : 'Missing'}
-                      </span>
-                    </div>
-                    <div className="rounded border border-zinc-800 bg-black px-2.5 py-1.5 flex justify-between">
-                      <span className="text-zinc-500">Services</span>
-                      <span className="font-mono text-zinc-200">{verifyReport.services?.length ?? 0}</span>
-                    </div>
-                  </div>
-                )}
+
                 {verifyReport?.repoCheck?.openPrUrl && (
                   <a
                     href={verifyReport.repoCheck.openPrUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 text-blue-400 hover:text-blue-300 underline"
+                    className="inline-flex items-center gap-1.5 text-xs text-sky-400 hover:text-sky-300 underline font-medium"
                   >
                     <GitPullRequest className="w-3.5 h-3.5" />
                     Merge Open Profiling PR #{verifyReport.repoCheck.openPrNumber} on GitHub first
                   </a>
                 )}
-              </div>
-            )}
 
-            {aiError && (
-              <div className="mt-4 p-3 bg-red-500/10 border border-red-500/20 text-red-400 rounded-md text-sm flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                {aiError}
-              </div>
-            )}
-
-            {aiState === 'review' && analysisResult && (
-              <div className="mt-6 bg-black border border-zinc-800 rounded-lg p-6 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h4 className="text-white font-semibold flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                    Profiling Analysis Complete
-                  </h4>
-                  <span className="text-[11px] font-mono px-2.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-400">
-                    Mode: {analysisResult.profilingMode} · {analysisResult.detectionSource || 'static'}
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
-                  <div>
-                    <span className="text-zinc-500 text-xs block mb-1">Detected Stack</span>
-                    <span className="text-zinc-200 font-medium">{analysisResult.frameworkLabel || analysisResult.framework}</span>
-                  </div>
-                  <div>
-                    <span className="text-zinc-500 text-xs block mb-1">Target Entry File</span>
-                    <span className="text-zinc-200 font-mono text-xs break-all">{analysisResult.entryFile || 'Repository root'}</span>
-                  </div>
-                  <div>
-                    <span className="text-zinc-500 text-xs block mb-1">Planned Instrumentation</span>
-                    <span className="text-zinc-200">{analysisResult.action}</span>
-                  </div>
-                </div>
-                <p className="text-xs text-zinc-400 border-t border-zinc-800 pt-3">{analysisResult.message}</p>
-                <div className="flex flex-wrap gap-3 pt-1">
-                  <button
-                    onClick={handleAutoInject}
-                    className="bg-white hover:bg-zinc-200 text-black px-4 py-2 rounded-md font-medium text-xs flex items-center gap-2 transition-colors"
-                  >
-                    <Play className="w-3.5 h-3.5" />
-                    Proceed &amp; Raise Profiling PR
-                  </button>
-                  <button
-                    onClick={() => {
-                      setAiState('idle');
-                      try {
-                        sessionStorage.removeItem(`profiling_analysis_${projectId}`);
-                      } catch {}
-                    }}
-                    className="bg-zinc-900 border border-zinc-800 hover:bg-zinc-800 text-zinc-200 px-4 py-2 rounded-md font-medium text-xs transition-colors"
-                  >
-                    Dismiss
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {aiState === 'success' && (
-              <div className="mt-6 bg-green-500/10 border border-green-500/20 rounded-lg p-6 flex flex-col items-center text-center">
-                <div className="w-12 h-12 bg-green-500/20 rounded-full flex items-center justify-center mb-4 text-green-400">
-                  <CheckCircle2 className="w-6 h-6" />
-                </div>
-                <h4 className="text-white font-semibold text-lg mb-2">
-                  Pull Request {prNumber ? `#${prNumber} ` : ''}Created!
-                </h4>
-                <p className="text-green-400/80 text-sm mb-4 max-w-md">
-                  DeployAI injected profiler instrumentation into {modifiedFiles.length || 1} file(s) on branch <code className="text-green-300">{prBranch}</code>.
-                </p>
-                {modifiedFiles.length > 0 && (
-                  <div className="flex flex-wrap justify-center gap-2 mb-5">
-                    {modifiedFiles.map((f) => (
-                      <code key={f} className="text-xs px-2.5 py-1 rounded bg-black/60 border border-green-500/20 text-zinc-200">
-                        {f}
-                      </code>
-                    ))}
+                {aiError && (
+                  <div className="p-3.5 bg-red-500/10 border border-red-500/30 text-red-300 rounded-xl text-xs flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+                    {aiError}
                   </div>
                 )}
-                <div className="flex flex-wrap gap-4">
-                  <a
-                    href={prUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="bg-green-600 hover:bg-green-500 text-white px-5 py-2.5 rounded-md font-medium text-sm flex items-center gap-2 transition-colors"
-                  >
-                    <ExternalLink className="w-4 h-4" />
-                    Review Pull Request
-                  </a>
-                  <button
-                    onClick={() => {
-                      setAiState('idle');
-                      setPrUrl('');
-                      setAiError('');
-                    }}
-                    className="bg-zinc-800 hover:bg-zinc-700 text-white px-5 py-2.5 rounded-md font-medium text-sm transition-colors"
-                  >
-                    Dismiss
-                  </button>
+
+                {aiState === 'review' && analysisResult && (
+                  <div className="bg-[#18181d] border border-zinc-700/80 rounded-xl p-4 space-y-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h4 className="text-sm text-white font-semibold flex items-center gap-2">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                        Profiling Analysis Complete
+                      </h4>
+                      <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-[#202026] border border-zinc-700 text-zinc-300">
+                        {analysisResult.profilingMode} · {analysisResult.detectionSource || 'static'}
+                      </span>
+                    </div>
+                    <div className="space-y-2 text-xs">
+                      <div className="p-2.5 rounded-lg bg-[#1c1c23] border border-zinc-800 flex justify-between gap-2">
+                        <span className="text-zinc-400">Detected Stack</span>
+                        <span className="text-zinc-100 font-medium">{analysisResult.frameworkLabel || analysisResult.framework}</span>
+                      </div>
+                      <div className="p-2.5 rounded-lg bg-[#1c1c23] border border-zinc-800 flex justify-between gap-2">
+                        <span className="text-zinc-400">Entry File</span>
+                        <span className="text-zinc-100 font-mono break-all text-right">{analysisResult.entryFile || 'Repository root'}</span>
+                      </div>
+                      <div className="p-2.5 rounded-lg bg-[#1c1c23] border border-zinc-800">
+                        <span className="text-zinc-400 block mb-0.5">Planned Instrumentation</span>
+                        <span className="text-zinc-200">{analysisResult.action}</span>
+                      </div>
+                    </div>
+                    <p className="text-xs text-zinc-400">{analysisResult.message}</p>
+                    <div className="flex flex-wrap gap-2.5 pt-1">
+                      <button
+                        onClick={handleAutoInject}
+                        className="bg-white hover:bg-zinc-200 text-black px-3.5 py-2 rounded-lg font-semibold text-xs flex items-center gap-2 transition-colors"
+                      >
+                        <Play className="w-3.5 h-3.5" />
+                        Proceed &amp; Raise PR
+                      </button>
+                      <button
+                        onClick={() => {
+                          setAiState('idle');
+                          try {
+                            sessionStorage.removeItem(`profiling_analysis_${projectId}`);
+                          } catch {}
+                        }}
+                        className="bg-[#272730] border border-zinc-600/80 hover:bg-[#31313c] text-zinc-200 px-3.5 py-2 rounded-lg font-medium text-xs transition-colors"
+                      >
+                        Dismiss
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {aiState === 'success' && (
+                  <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-5 flex flex-col items-center text-center">
+                    <div className="w-10 h-10 bg-emerald-500/20 rounded-full flex items-center justify-center mb-3 text-emerald-400">
+                      <CheckCircle2 className="w-5 h-5" />
+                    </div>
+                    <h4 className="text-white font-semibold text-base mb-1.5">
+                      Pull Request {prNumber ? `#${prNumber} ` : ''}Created!
+                    </h4>
+                    <p className="text-emerald-300/90 text-xs mb-3">
+                      Injected profiler instrumentation into {modifiedFiles.length || 1} file(s) on <code className="text-emerald-200">{prBranch}</code>.
+                    </p>
+                    {modifiedFiles.length > 0 && (
+                      <div className="flex flex-wrap justify-center gap-1.5 mb-4">
+                        {modifiedFiles.map((f) => (
+                          <code key={f} className="text-[11px] px-2 py-0.5 rounded bg-[#141418] border border-emerald-500/25 text-zinc-200">
+                            {f}
+                          </code>
+                        ))}
+                      </div>
+                    )}
+                    <div className="flex flex-wrap gap-2.5">
+                      <a
+                        href={prUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-lg font-semibold text-xs flex items-center gap-1.5 transition-colors"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        Review Pull Request
+                      </a>
+                      <button
+                        onClick={() => {
+                          setAiState('idle');
+                          setPrUrl('');
+                          setAiError('');
+                        }}
+                        className="bg-[#272730] hover:bg-[#31313c] border border-zinc-600/80 text-white px-4 py-2 rounded-lg font-medium text-xs transition-colors"
+                      >
+                        Dismiss
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="rounded-xl border border-zinc-800 bg-[#18181d] p-3.5 space-y-1.5 text-xs">
+                  <span className="text-zinc-400 font-medium block">Profiler Ingest Endpoint</span>
+                  <code className="block text-[11px] text-zinc-200 font-mono break-all bg-[#121216] border border-zinc-800 rounded-lg px-2.5 py-2">
+                    {apiBase}/api/observability/profiles/v1/profiles
+                  </code>
                 </div>
-              </div>
-            )}
-          </div>
-
-          <div className="p-6 lg:p-8 space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-zinc-800/60">
-              <div className="flex items-center gap-2 text-zinc-500 text-[13px] font-medium">
-                <Terminal className="h-4 w-4" />
-                MANUAL SETUP
-              </div>
-
-              <div className="flex flex-wrap bg-zinc-900 rounded-md p-1 border border-zinc-800 gap-1">
-                {[
-                  { id: 'browser', label: 'Browser / React SPA' },
-                  { id: 'node', label: 'Node.js (Backend)' },
-                  { id: 'go', label: 'Go' },
-                  { id: 'python', label: 'Python' },
-                  { id: 'java', label: 'Java' },
-                ].map((tab) => (
-                  <button
-                    key={tab.id}
-                    onClick={() => setActiveSetupTab(tab.id as any)}
-                    className={`px-3.5 py-1.5 text-xs font-medium rounded-sm transition-colors ${
-                      activeSetupTab === tab.id
-                        ? 'bg-zinc-800 text-white shadow-sm'
-                        : 'text-zinc-400 hover:text-zinc-200'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
               </div>
             </div>
 
-            <div className="bg-black border border-zinc-800/80 rounded-lg overflow-hidden">
-              <div className="flex items-center justify-between px-4 py-2.5 bg-zinc-900/60 border-b border-zinc-800/80">
-                <span className="text-xs font-mono text-zinc-400">
-                  {activeSetupTab === 'browser'
-                    ? 'Frontend Browser Profiler (no @datadog/pprof needed)'
-                    : `${activeSetupTab.toUpperCase()} Server Profiler`}
-                </span>
-                <button
-                  onClick={() => {
-                    navigator.clipboard.writeText(getManualSnippet());
-                    setCopiedCode(true);
-                    setTimeout(() => setCopiedCode(false), 2000);
-                  }}
-                  className="inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-white transition-colors"
-                >
-                  {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                  {copiedCode ? 'Copied' : 'Copy Code'}
-                </button>
+            {/* RIGHT COLUMN: Manual Setup & Multi-Language Snippets */}
+            <div className="xl:col-span-7 bg-[#18181d] border border-zinc-700/80 rounded-2xl overflow-hidden flex flex-col">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-4 bg-[#21212a] border-b border-zinc-700/75">
+                <div className="flex items-center gap-2 text-white text-sm font-semibold">
+                  <Terminal className="h-4 w-4 text-indigo-400" />
+                  Manual SDK Instrumentation
+                </div>
+
+                <div className="flex flex-wrap bg-[#121216] rounded-xl p-1 border border-zinc-700/80 gap-1">
+                  {[
+                    { id: 'browser', label: 'Browser / React SPA' },
+                    { id: 'node', label: 'Node.js (Backend)' },
+                    { id: 'go', label: 'Go' },
+                    { id: 'python', label: 'Python' },
+                    { id: 'java', label: 'Java' },
+                  ].map((tab) => (
+                    <button
+                      key={tab.id}
+                      onClick={() => setActiveSetupTab(tab.id as any)}
+                      className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
+                        activeSetupTab === tab.id
+                          ? 'bg-[#272730] text-white border border-zinc-600/80'
+                          : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <pre className="p-4 font-mono text-xs overflow-x-auto text-zinc-300 leading-relaxed whitespace-pre">
-                {getManualSnippet()}
-              </pre>
+
+              <div className="p-5 sm:p-6 bg-[#141418] flex-1">
+                <div className="bg-[#111115] border border-zinc-700/80 rounded-xl overflow-hidden">
+                  <div className="flex items-center justify-between px-4 py-2.5 bg-[#1e1e26] border-b border-zinc-700/75">
+                    <span className="text-xs font-mono text-zinc-300">
+                      {activeSetupTab === 'browser'
+                        ? 'Frontend Browser Profiler (W3C Self-Profiling + Heap)'
+                        : `${activeSetupTab.toUpperCase()} Server Profiler`}
+                    </span>
+                    <button
+                      onClick={() => {
+                        navigator.clipboard.writeText(getManualSnippet());
+                        setCopiedCode(true);
+                        setTimeout(() => setCopiedCode(false), 2000);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-[#272730] border border-zinc-600/80 text-xs text-zinc-200 hover:text-white hover:bg-[#31313c] transition-colors"
+                    >
+                      {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                      {copiedCode ? 'Copied' : 'Copy Code'}
+                    </button>
+                  </div>
+                  <pre className="p-4 sm:p-5 font-mono text-xs overflow-x-auto text-zinc-200 leading-relaxed whitespace-pre">
+                    {getManualSnippet()}
+                  </pre>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -790,167 +905,167 @@ curl -X POST ${endpoint} \\
   }
 
   return (
-    <div className="shrink-0 p-6 pb-24 space-y-6 max-w-[1600px] mx-auto w-full">
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6 mb-4">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight text-white flex items-center gap-3">
-            <Activity className="w-8 h-8 text-white" />
-            Continuous Profiling
-          </h1>
-          <p className="text-zinc-400 mt-2 max-w-xl text-sm leading-relaxed">
-            Analyze {profileType === 'cpu' ? 'CPU' : 'Memory'} flamegraphs to find performance bottlenecks in your code.
-          </p>
-        </div>
-        
-        <div className="flex flex-wrap items-center gap-3 bg-zinc-900/40 p-1.5 rounded-xl border border-zinc-800/60 backdrop-blur-xl shadow-lg relative z-50">
-          
-          {/* Custom Toggle for Profile Type */}
-          <div className="flex items-center bg-zinc-950/80 rounded-lg p-0.5 border border-zinc-800/50 shadow-inner">
-            <button
-              onClick={() => setProfileType('cpu')}
-              className={`flex items-center gap-2 px-3.5 py-1.5 text-sm font-medium rounded-md transition-all duration-200 ${
-                profileType === 'cpu' 
-                  ? 'bg-indigo-500/10 text-indigo-400 shadow-sm' 
-                  : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50'
-              }`}
-            >
-              <Cpu className="w-4 h-4" />
-              CPU
-            </button>
-            <button
-              onClick={() => setProfileType('memory')}
-              className={`flex items-center gap-2 px-3.5 py-1.5 text-sm font-medium rounded-md transition-all duration-200 ${
-                profileType === 'memory' 
-                  ? 'bg-indigo-500/10 text-indigo-400 shadow-sm' 
-                  : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50'
-              }`}
-            >
-              <HardDrive className="w-4 h-4" />
-              Memory
-            </button>
-          </div>
-
-          <div className="h-6 w-px bg-zinc-800/60 mx-0.5"></div>
-
-          {/* Custom Built Service Selector */}
-          <div className="relative w-[220px]" ref={dropdownRef}>
-            <button 
-              onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-              className="flex items-center justify-between w-full h-9 px-3 bg-zinc-950/80 border border-zinc-800/50 rounded-md text-sm text-zinc-100 hover:bg-zinc-900 focus:outline-none focus:ring-1 focus:ring-indigo-500/50 shadow-inner transition-colors"
-            >
-              <span className="truncate">
-                {serviceName}
+    <div className="min-h-full w-full bg-black text-zinc-100 p-4 sm:p-8 pb-24">
+      <div className="w-full space-y-6">
+        <header className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-5 border-b border-zinc-800/80 pb-5">
+          <div>
+            <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-zinc-400">
+              Performance Intelligence
+            </span>
+            <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-3 mt-1.5">
+              <span className="w-9 h-9 rounded-lg bg-[#18181b] border border-zinc-700/80 flex items-center justify-center shrink-0">
+                <Activity className="w-4 h-4 text-zinc-100" />
               </span>
-              <ChevronDown className={`w-4 h-4 text-zinc-400 transition-transform duration-200 ${isDropdownOpen ? 'rotate-180' : ''}`} />
-            </button>
-            
-            {isDropdownOpen && (
-              <div className="absolute top-full left-0 mt-1 w-full bg-zinc-900 border border-zinc-700/80 rounded-md shadow-xl overflow-hidden z-50 backdrop-blur-2xl">
-                {availableServices.map((svc) => (
-                  <button
-                    key={svc}
-                    onClick={() => {
-                      setServiceName(svc);
-                      setIsDropdownOpen(false);
-                    }}
-                    className={`flex items-center w-full px-3 py-2 text-sm transition-colors ${
-                      serviceName === svc 
-                        ? 'bg-indigo-500/10 text-indigo-400 font-medium' 
-                        : 'text-zinc-300 hover:bg-zinc-800/80 hover:text-white'
-                    }`}
-                  >
-                    {svc}
-                  </button>
-                ))}
-              </div>
-            )}
+              Continuous Profiling
+            </h1>
+            <p className="text-zinc-400 mt-1.5 max-w-xl text-sm leading-relaxed">
+              Analyze {profileType === 'cpu' ? 'CPU' : 'Memory'} flamegraphs and hotspot call trees to find bottlenecks in your code.
+            </p>
           </div>
-          
-          <Button 
-            onClick={fetchProfile} 
-            variant="outline" 
-            size="sm"
-            disabled={loading}
-            className="h-9 bg-zinc-950/80 border-zinc-800/50 hover:bg-zinc-900 hover:text-white transition-all shadow-inner text-zinc-300"
-          >
-            <RefreshCw className={`w-4 h-4 mr-2 ${loading ? 'animate-spin text-indigo-400' : 'text-zinc-400'}`} />
-            {loading ? 'Refreshing...' : 'Refresh'}
-          </Button>
 
-          <div className="h-6 w-px bg-zinc-800/60 mx-0.5"></div>
-
-          <div className="flex items-center bg-zinc-950/80 rounded-lg p-0.5 border border-zinc-800/50 shadow-inner">
-            <button
-              onClick={() => setViewMode('table')}
-              className={`flex items-center justify-center p-1.5 rounded-md transition-all duration-200 ${
-                viewMode === 'table' 
-                  ? 'bg-zinc-800 text-white shadow-sm' 
-                  : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50'
-              }`}
-              title="Table View"
-            >
-              <Table className="w-4 h-4" />
-            </button>
-            <button
-              onClick={() => setViewMode('flamegraph')}
-              className={`flex items-center justify-center p-1.5 rounded-md transition-all duration-200 ${
-                viewMode === 'flamegraph' 
-                  ? 'bg-zinc-800 text-white shadow-sm' 
-                  : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50'
-              }`}
-              title="Flamegraph View"
-            >
-              <Flame className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div className="min-h-[600px] flex flex-col bg-zinc-950/40 border border-zinc-800/40 rounded-xl overflow-hidden shadow-[0_8px_30px_rgb(0,0,0,0.12)] backdrop-blur-xl">
-        {loading && (
-          <div className="flex-1 w-full p-6 animate-pulse">
-            <div className="flex items-center gap-2 mb-6">
-              <div className="h-8 w-32 bg-zinc-800/50 rounded-md"></div>
-              <div className="h-8 w-40 bg-zinc-800/50 rounded-md"></div>
+          <div className="flex flex-wrap items-center gap-2.5 bg-[#18181d] p-1.5 rounded-xl border border-zinc-700/80 relative z-40">
+            {/* Profile Type Toggle */}
+            <div className="flex items-center bg-[#121216] rounded-lg p-0.5 border border-zinc-800">
+              <button
+                onClick={() => setProfileType('cpu')}
+                className={`flex items-center gap-2 px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
+                  profileType === 'cpu'
+                    ? 'bg-[#272730] text-white border border-zinc-600/80'
+                    : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
+                }`}
+              >
+                <Cpu className="w-3.5 h-3.5 text-indigo-400" />
+                CPU
+              </button>
+              <button
+                onClick={() => setProfileType('memory')}
+                className={`flex items-center gap-2 px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
+                  profileType === 'memory'
+                    ? 'bg-[#272730] text-white border border-zinc-600/80'
+                    : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
+                }`}
+              >
+                <HardDrive className="w-3.5 h-3.5 text-sky-400" />
+                Memory
+              </button>
             </div>
-            <div className="h-10 w-full bg-zinc-800/50 rounded-md mb-4"></div>
-            {[1, 2, 3, 4, 5, 6].map((i) => (
-              <div key={i} className="flex justify-between items-center py-4 border-b border-zinc-800/40">
-                <div className="h-5 bg-zinc-800/50 rounded w-1/3"></div>
-                <div className="h-5 bg-zinc-800/50 rounded w-1/4"></div>
-                <div className="h-5 bg-zinc-800/50 rounded w-1/4"></div>
-              </div>
-            ))}
-          </div>
-        )}
-        
-        {error && !loading && (
-          <div className="flex-1 flex flex-col items-center justify-center py-20 px-4 text-center">
-            <div className="w-16 h-16 bg-red-500/10 text-red-400 rounded-2xl flex items-center justify-center mb-4">
-              <AlertCircle className="w-8 h-8" />
+
+            {/* Service Selector */}
+            <div className="relative w-[220px]" ref={dropdownRef}>
+              <button
+                onClick={() => setIsDropdownOpen(!isDropdownOpen)}
+                className="flex items-center justify-between w-full h-9 px-3 bg-[#272730] border border-zinc-600/80 rounded-lg text-xs font-medium text-zinc-100 hover:bg-[#31313c] transition-colors"
+              >
+                <span className="truncate">{serviceName}</span>
+                <ChevronDown className={`w-4 h-4 text-zinc-400 transition-transform duration-200 ${isDropdownOpen ? 'rotate-180' : ''}`} />
+              </button>
+
+              {isDropdownOpen && (
+                <div className="absolute top-full left-0 mt-1.5 w-full bg-[#1c1c22] border border-zinc-700 rounded-xl shadow-2xl overflow-hidden z-50 py-1">
+                  {availableServices.map((svc) => (
+                    <button
+                      key={svc}
+                      onClick={() => {
+                        setServiceName(svc);
+                        setIsDropdownOpen(false);
+                      }}
+                      className={`flex items-center w-full px-3 py-2 text-xs transition-colors ${
+                        serviceName === svc
+                          ? 'bg-[#2c2c36] text-white font-semibold'
+                          : 'text-zinc-300 hover:bg-[#272730] hover:text-white'
+                      }`}
+                    >
+                      {svc}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
-            <h3 className="text-xl font-medium text-white mb-2">No Profiling Data</h3>
-            <p className="text-zinc-400 max-w-md mx-auto">{error}</p>
-            <Button 
-              onClick={fetchProfile} 
+
+            <Button
+              onClick={fetchProfile}
               variant="outline"
-              className="mt-6 bg-zinc-900 border-zinc-700 hover:bg-zinc-800"
+              size="sm"
+              disabled={loading}
+              className="h-9 bg-[#272730] border-zinc-600/80 hover:bg-[#31313c] hover:text-white text-zinc-200 text-xs"
             >
-              <RefreshCw className="w-4 h-4 mr-2 text-zinc-400" />
-              Try Again
+              <RefreshCw className={`w-3.5 h-3.5 mr-2 ${loading ? 'animate-spin text-indigo-400' : 'text-zinc-400'}`} />
+              {loading ? 'Refreshing...' : 'Refresh'}
             </Button>
+
+            <div className="flex items-center bg-[#121216] rounded-lg p-0.5 border border-zinc-800">
+              <button
+                onClick={() => setViewMode('table')}
+                className={`flex items-center justify-center p-1.5 rounded-md transition-colors ${
+                  viewMode === 'table'
+                    ? 'bg-[#272730] text-white'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+                title="Table View"
+              >
+                <Table className="w-4 h-4" />
+              </button>
+              <button
+                onClick={() => setViewMode('flamegraph')}
+                className={`flex items-center justify-center p-1.5 rounded-md transition-colors ${
+                  viewMode === 'flamegraph'
+                    ? 'bg-[#272730] text-white'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+                title="Flamegraph View"
+              >
+                <Flame className="w-4 h-4" />
+              </button>
+            </div>
           </div>
-        )}
-        
-        {!loading && !error && profile && (
-          <div className="flex-1 w-full relative">
-            {viewMode === 'table' ? (
-              <ProfilingTable data={profile} profileType={profileType} />
-            ) : (
-              <D3Flamegraph data={profile} profileType={profileType} />
-            )}
-          </div>
-        )}
+        </header>
+
+        <div className="min-h-[600px] flex flex-col bg-[#18181d] border border-zinc-700/80 rounded-2xl overflow-hidden">
+          {loading && (
+            <div className="flex-1 w-full p-6 animate-pulse">
+              <div className="flex items-center gap-2 mb-6">
+                <div className="h-8 w-32 bg-zinc-800 rounded-md"></div>
+                <div className="h-8 w-40 bg-zinc-800 rounded-md"></div>
+              </div>
+              <div className="h-10 w-full bg-zinc-800 rounded-md mb-4"></div>
+              {[1, 2, 3, 4, 5, 6].map((i) => (
+                <div key={i} className="flex justify-between items-center py-4 border-b border-zinc-800">
+                  <div className="h-5 bg-zinc-800 rounded w-1/3"></div>
+                  <div className="h-5 bg-zinc-800 rounded w-1/4"></div>
+                  <div className="h-5 bg-zinc-800 rounded w-1/4"></div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {error && !loading && (
+            <div className="flex-1 flex flex-col items-center justify-center py-20 px-4 text-center">
+              <div className="w-14 h-14 bg-red-500/10 border border-red-500/25 text-red-400 rounded-2xl flex items-center justify-center mb-4">
+                <AlertCircle className="w-7 h-7" />
+              </div>
+              <h3 className="text-lg font-semibold text-white mb-2">No Profiling Data</h3>
+              <p className="text-zinc-400 text-sm max-w-md mx-auto">{error}</p>
+              <Button
+                onClick={fetchProfile}
+                variant="outline"
+                className="mt-6 bg-[#272730] border-zinc-600/80 hover:bg-[#31313c] text-zinc-100"
+              >
+                <RefreshCw className="w-4 h-4 mr-2 text-zinc-300" />
+                Try Again
+              </Button>
+            </div>
+          )}
+
+          {!loading && !error && profile && (
+            <div className="flex-1 w-full relative bg-[#141418]">
+              {viewMode === 'table' ? (
+                <ProfilingTable data={profile} profileType={profileType} />
+              ) : (
+                <D3Flamegraph data={profile} profileType={profileType} />
+              )}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

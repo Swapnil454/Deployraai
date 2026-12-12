@@ -25,17 +25,37 @@ export default function SLOWidget({ projectId }: { projectId: string }) {
   useEffect(() => {
     const fetchSLOs = async () => {
       try {
-        const ANALYTICS_API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api/observability";
-        // Assuming the auth token is stored in localStorage
-        const token = localStorage.getItem("token") || "demo-token";
-        const res = await fetch(`${ANALYTICS_API_URL}/slo/${projectId}`, {
-          headers: {
-            "Authorization": `Bearer ${token}`
-          }
+        const apiBase = process.env.NEXT_PUBLIC_API_URL || "";
+        const res = await fetch(`${apiBase}/api/projects/${projectId}/slos`, {
+          credentials: "include",
         });
         if (res.ok) {
-          const data = await res.json();
-          setSlos(data.slos || []);
+          const rows = await res.json();
+          const list = Array.isArray(rows) ? rows : rows?.slos || [];
+          const withStatus = await Promise.all(
+            list.map(async (s: any) => {
+              if (s.budget) return s;
+              const sr = await fetch(`${apiBase}/api/projects/${projectId}/slos/${s.id}/status`, {
+                credentials: "include",
+              });
+              const st = sr.ok ? await sr.json() : null;
+              return {
+                id: s.id,
+                metric: s.name || s.type,
+                target: Number(s.target_percentage || 99.9),
+                windowDays: s.window_days || 30,
+                currentPerformance: Number((st?.actualSuccessPercentage ?? 100).toFixed(2)),
+                isMet: st ? st.isMet : true,
+                budget: {
+                  total: 100,
+                  consumed: Math.max(0, Number(st?.budgetUsedPercentage ?? 0)),
+                  remaining: Math.max(0, Number(st?.budgetRemainingPercentage ?? 100)),
+                  status: st?.hasData ? "active" : "no_data",
+                },
+              };
+            })
+          );
+          setSlos(withStatus);
         }
       } catch (err) {
         console.error("Failed to fetch SLOs", err);
@@ -48,33 +68,33 @@ export default function SLOWidget({ projectId }: { projectId: string }) {
 
   if (loading) {
     return (
-      <div className="flex justify-center items-center h-48 bg-[#0a0a0a] rounded-xl border border-zinc-800">
-        <Loader2 className="h-6 w-6 animate-spin text-zinc-500" />
+      <div className="flex justify-center items-center h-48 bg-[#18181d] rounded-2xl border border-zinc-700/80">
+        <Loader2 className="h-6 w-6 animate-spin text-indigo-400" />
       </div>
     );
   }
 
   if (slos.length === 0) {
     return (
-      <div className="flex flex-col justify-center items-center h-48 bg-[#0a0a0a] rounded-xl border border-zinc-800 p-6 text-center">
-        <Target className="h-8 w-8 text-zinc-600 mb-2" />
-        <h3 className="text-zinc-400 font-medium">No SLOs defined</h3>
-        <p className="text-xs text-zinc-500 mt-1">Configure Service Level Objectives to track error budgets.</p>
+      <div className="flex flex-col justify-center items-center h-48 bg-[#18181d] rounded-2xl border border-zinc-700/80 p-6 text-center">
+        <Target className="h-8 w-8 text-zinc-500 mb-2" />
+        <h3 className="text-zinc-200 font-medium">No SLOs defined</h3>
+        <p className="text-xs text-zinc-400 mt-1">Configure Service Level Objectives to track error budgets.</p>
       </div>
     );
   }
 
   return (
-    <div className="bg-[#0a0a0a] border border-zinc-800 rounded-xl p-6 h-full flex flex-col overflow-y-auto">
-      <h3 className="text-lg font-medium mb-4 flex items-center gap-2">
-        <Target className="h-5 w-5 text-zinc-400" />
+    <div className="bg-[#18181d] border border-zinc-700/80 rounded-2xl p-5 sm:p-6 h-full flex flex-col overflow-y-auto">
+      <h3 className="text-base font-semibold text-white mb-4 flex items-center gap-2">
+        <Target className="h-4 w-4 text-indigo-400" />
         Service Level Objectives
       </h3>
       <div className="space-y-4">
         {slos.map(slo => {
-          const budgetPercent = (slo.budget.remaining / slo.budget.total) * 100;
+          const budgetPercent = slo.budget.total > 0 ? Math.max(0, Math.min(100, (slo.budget.remaining / slo.budget.total) * 100)) : 100;
           return (
-            <div key={slo.id} className="border border-zinc-800 rounded-lg p-4 bg-zinc-900/30">
+            <div key={slo.id} className="border border-zinc-700/80 rounded-xl p-4 bg-[#141418]">
               <div className="flex justify-between items-center mb-2">
                 <span className="font-medium capitalize text-sm">{slo.metric.replace('_', ' ')} (Last {slo.windowDays}d)</span>
                 <span className={`text-xs px-2 py-1 rounded-full ${slo.isMet ? 'bg-emerald-500/10 text-emerald-500' : 'bg-red-500/10 text-red-500'}`}>

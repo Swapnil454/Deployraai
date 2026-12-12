@@ -1,6 +1,6 @@
 {
   "name": "@swapnil454/tracepilot",
-  "version": "0.2.16",
+  "version": "0.2.17",
   "description": "Zero-config OpenTelemetry auto-instrumentation for Next.js and Express",
   "keywords": [
     "opentelemetry",
@@ -55,6 +55,11 @@
       "types": "./dist/react/index.d.ts",
       "import": "./dist/react/index.mjs",
       "require": "./dist/react/index.js"
+    },
+    "./speed-insights": {
+      "types": "./dist/speed-insights/index.d.ts",
+      "import": "./dist/speed-insights/index.mjs",
+      "require": "./dist/speed-insights/index.js"
     }
   },
   "scripts": {

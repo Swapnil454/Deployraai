@@ -88,8 +88,15 @@ export const getMonitorsOverview = async (req, res) => {
       monitorsByProject.get(pid).push(m);
     }
 
-    const overview = projects.map((p) => ({
+    const deployedUrlsList = await Promise.all(
+      projects.map((p) =>
+        resolveProjectDeployUrls(p._id).catch(() => ({ frontendUrl: null, backendUrl: null }))
+      )
+    );
+
+    const overview = projects.map((p, idx) => ({
       ...p,
+      deployedUrls: deployedUrlsList[idx] || { frontendUrl: null, backendUrl: null },
       monitors: monitorsByProject.get(p._id.toString()) || [],
     }));
 

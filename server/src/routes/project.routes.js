@@ -2,6 +2,7 @@ import express from "express";
 import { analyzeProject, createProject, getProjects, getProject, updateProjectConfig, enableAnalytics, disableAnalytics, getAnalyticsSummary, getProjectUsage, getAiUsage, deleteProject } from "../controllers/project.controller.js";
 import { autoInjectAnalytics, autoInjectObservability, autoInjectProfiling, verifyAnalytics, verifyObservability, verifyProfiling, analyzeProjectForAnalytics, analyzeProjectForObservability, analyzeProjectForProfiling } from "../controllers/analytics.controller.js";
 import { getProjectDeployments } from "../controllers/deployment.controller.js";
+import { getSpeedInsightsConfig, setupSpeedInsightsPr } from "../controllers/speedInsightsSetup.controller.js";
 import { requireAuth } from "../middleware/auth.middleware.js";
 
 const router = express.Router();
@@ -35,5 +36,8 @@ router.post("/:projectId/observability/verify", verifyObservability);
 router.post("/:projectId/profiling/analyze", analyzeProjectForProfiling);
 router.post("/:projectId/profiling/auto-inject", autoInjectProfiling);
 router.post("/:projectId/profiling/verify", verifyProfiling);
+
+router.get("/:projectId/speed-insights/config", getSpeedInsightsConfig);
+router.post("/:projectId/speed-insights/setup-pr", setupSpeedInsightsPr);
 
 export default router;

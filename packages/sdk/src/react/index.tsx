@@ -85,14 +85,24 @@ export function TracePilotProvider({
 
     webProvider.register();
 
+    const telemetryIgnoreUrls: RegExp[] = [
+      /\/v1\/(traces|rum|profiles|logs|metrics)/i,
+      /\/api\/observability\//i,
+      /\/api\/analytics\/track/i,
+      ...(ingestorUrl ? [new RegExp(ingestorUrl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')] : []),
+      ...(rumUrl ? [new RegExp(rumUrl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')] : []),
+    ];
+
     registerInstrumentations({
       tracerProvider: webProvider,
       instrumentations: [
         new FetchInstrumentation({
           propagateTraceHeaderCorsUrls: corsUrlsRef.current,
+          ignoreUrls: telemetryIgnoreUrls,
         }),
         new XMLHttpRequestInstrumentation({
           propagateTraceHeaderCorsUrls: corsUrlsRef.current,
+          ignoreUrls: telemetryIgnoreUrls,
         }),
       ],
     });
@@ -117,15 +127,22 @@ export function TracePilotProvider({
     const reportVitals = (metric: any) => {
       // Capture the route at the exact moment the metric fires, not at SDK mount time.
       const currentRoute = typeof window !== 'undefined' ? window.location.pathname : '';
+      const width = typeof window !== 'undefined' ? window.innerWidth : 1280;
+      const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+      const deviceType =
+        /iPad|Tablet/i.test(ua) ? 'tablet' : width <= 767 || /Mobi|Android|iPhone/i.test(ua) ? 'mobile' : 'desktop';
+      const conn = (navigator as any)?.connection?.effectiveType || 'unknown';
       const globalTracer = trace.getTracer('tracepilot-web-vitals');
       globalTracer.startActiveSpan('web-vitals', span => {
         span.setAttribute('web.vital.name', metric.name);
-        // Ensure value is sent as a float64, not a string. Some OTEL encoding paths
-        // may coerce numbers; using parseFloat ensures it's always numeric.
         span.setAttribute('web.vital.value', parseFloat(String(metric.value)));
         span.setAttribute('web.vital.rating', metric.rating);
-        // Use the live pathname at measurement time for correct route breakdown.
         span.setAttribute('http.route', currentRoute);
+        span.setAttribute('device.type', deviceType);
+        span.setAttribute('network.effective_type', String(conn));
+        if (metric.navigationType) {
+          span.setAttribute('navigation.type', String(metric.navigationType));
+        }
         span.setAttribute('session_id', currentSessionId);
         span.end();
       });

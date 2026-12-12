@@ -270,7 +270,7 @@ export default function DomainsPage() {
     const isCloudflareConnected = !!cloudflareKey;
 
     return (
-      <div key={`expanded-${d.id}`} className="bg-[#0a0a0a] border-t border-zinc-800 p-6 animate-in slide-in-from-top-2 duration-200">
+      <div key={`expanded-${d.id}`} className="bg-[#141418] border-t border-zinc-700/80 p-6 animate-in slide-in-from-top-2 duration-200">
         
         {/* Verification Status Banner */}
         {d.status !== 'active' && !d.domain.includes('.vercel.app') && !d.domain.includes('.deployai.app') && (
@@ -299,9 +299,9 @@ export default function DomainsPage() {
 
         {/* DNS Records Table */}
         {d.dnsRecords && d.dnsRecords.length > 0 ? (
-          <div className="mb-8 border border-zinc-800 rounded-lg overflow-hidden bg-black overflow-x-auto">
-            <table className="w-full text-left text-[13px] text-zinc-400 min-w-[900px]">
-              <thead className="bg-[#050505] border-b border-zinc-800 tracking-wider text-[12px] text-zinc-500">
+          <div className="mb-8 border border-zinc-700/80 rounded-xl overflow-hidden bg-[#18181b] overflow-x-auto">
+            <table className="w-full text-left text-[13px] text-zinc-300 min-w-[900px]">
+              <thead className="bg-[#202026] border-b border-zinc-700/75 tracking-wider text-xs text-zinc-400">
                 <tr>
                   <th className="px-4 py-3 font-medium">Domain</th>
                   <th className="px-4 py-3 font-medium">Provider</th>
@@ -358,10 +358,10 @@ export default function DomainsPage() {
                         <div className="flex items-center justify-end gap-2">
                           <button
                             onClick={() => handleCopyRecord(rec.value, rowKey)}
-                            className={`rounded px-2 py-1 text-[12px] font-medium border transition-colors flex items-center gap-1 ${
+                            className={`rounded-md px-2.5 py-1 text-xs font-medium border transition-colors flex items-center gap-1 ${
                               isCopied
-                                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
-                                : 'border-zinc-700 bg-black text-zinc-300 hover:text-white hover:border-zinc-500'
+                                ? 'border-emerald-500/40 bg-[#153624] text-emerald-300'
+                                : 'border-zinc-600/80 bg-[#272730] text-zinc-100 hover:bg-[#32323d]'
                             }`}
                             title={isCopied ? 'Copied!' : 'Copy value'}
                           >
@@ -372,7 +372,7 @@ export default function DomainsPage() {
                           <button 
                             onClick={() => handleVerifyDomain(d.id)}
                             disabled={verifyingDomain === d.id}
-                            className="rounded px-2 py-1 text-[12px] font-medium border border-zinc-700 bg-black text-zinc-300 hover:text-white hover:border-zinc-500 disabled:opacity-50 transition-colors flex items-center gap-1 whitespace-nowrap shrink-0"
+                            className="rounded-md px-2.5 py-1 text-xs font-medium border border-zinc-600/80 bg-[#272730] text-zinc-100 hover:bg-[#32323d] disabled:opacity-50 transition-colors flex items-center gap-1 whitespace-nowrap shrink-0"
                           >
                             {verifyingDomain === d.id && <Loader2 className="h-3 w-3 animate-spin" />}
                             Check DNS
@@ -382,7 +382,7 @@ export default function DomainsPage() {
                             <button 
                               onClick={() => handleCheckHealth(d.id)}
                               disabled={checkingDomainId === d.id || d.status === 'verifying'}
-                              className="rounded px-2 py-1 text-[12px] font-medium border border-zinc-700 bg-black text-zinc-300 hover:text-white hover:border-zinc-500 disabled:opacity-50 transition-colors flex items-center gap-1 whitespace-nowrap shrink-0"
+                              className="rounded-md px-2.5 py-1 text-xs font-medium border border-zinc-600/80 bg-[#272730] text-zinc-100 hover:bg-[#32323d] disabled:opacity-50 transition-colors flex items-center gap-1 whitespace-nowrap shrink-0"
                             >
                               {checkingDomainId === d.id && <Loader2 className="h-3 w-3 animate-spin" />}
                               Check Health
@@ -391,7 +391,7 @@ export default function DomainsPage() {
                             <button 
                               disabled
                               title="Verify DNS first before running health checks."
-                              className="rounded px-2 py-1 text-[12px] font-medium border border-zinc-800 bg-zinc-900 text-zinc-600 cursor-not-allowed flex items-center gap-1 whitespace-nowrap shrink-0"
+                              className="rounded-md px-2.5 py-1 text-xs font-medium border border-zinc-700/80 bg-[#1e1e24] text-zinc-500 cursor-not-allowed flex items-center gap-1 whitespace-nowrap shrink-0"
                             >
                               Check Health
                             </button>
@@ -940,7 +940,7 @@ export default function DomainsPage() {
   const renderAdvancedView = (d: any) => {
     const isCloudflareConnected = integrations?.cloudflare?.connected;
     return (
-      <div className="p-6 bg-[#0a0a0a] border-t border-zinc-800 animate-in slide-in-from-top-2 duration-200">
+      <div className="p-6 bg-[#141418] border-t border-zinc-700/80 animate-in slide-in-from-top-2 duration-200">
         {/* Verification Status Banner */}
         {d.status === 'degraded' && (
           <div className="mb-6 flex items-start gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3">
@@ -1111,22 +1111,22 @@ export default function DomainsPage() {
   
   const renderAnalyticsView = (d: any) => {
     return (
-      <div className="p-6 bg-[#0a0a0a] border-t border-zinc-800 animate-in slide-in-from-top-2 duration-200">
+      <div className="p-6 bg-[#141418] border-t border-zinc-700/80 animate-in slide-in-from-top-2 duration-200">
         {/* Uptime Analytics */}
-          <div className="mt-8 border-t border-zinc-800 pt-8">
-            <h4 className="text-[13px] font-medium text-white mb-4 flex items-center gap-2">
+          <div className="mt-2">
+            <h4 className="text-sm font-semibold text-white mb-4 flex items-center gap-2">
               <Activity className="w-4 h-4 text-emerald-400" />
-              Uptime & Analytics
+              Uptime &amp; Analytics
             </h4>
             
             {loadingSummary && !monitorSummary ? (
-              <div className="flex items-center gap-2 text-zinc-500 text-[13px] mb-8">
+              <div className="flex items-center gap-2 text-zinc-400 text-[13px] mb-8">
                 <Loader2 className="w-4 h-4 animate-spin" /> Loading analytics...
               </div>
             ) : monitorSummary && (monitorSummary.frontendUptime > 0 || monitorSummary.backendUptime > 0) ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
                 {/* Uptime Card */}
-                <div className="bg-[#111] border border-zinc-800 rounded-lg p-4 flex flex-col justify-between">
+                <div className="bg-[#1d1d23] border border-zinc-700/80 rounded-xl p-4 flex flex-col justify-between">
                   <div>
                     <h5 className="text-[12px] font-medium text-zinc-400 uppercase tracking-wider mb-3">Service Uptime</h5>
                     <div className="flex items-baseline gap-2">
@@ -1153,7 +1153,7 @@ export default function DomainsPage() {
                 </div>
 
                 {/* Latency Card */}
-                <div className="bg-[#111] border border-zinc-800 rounded-lg p-4 flex flex-col justify-between">
+                <div className="bg-[#1d1d23] border border-zinc-700/80 rounded-xl p-4 flex flex-col justify-between">
                   <h5 className="text-[12px] font-medium text-zinc-400 uppercase tracking-wider mb-3">Recent Latency</h5>
                   <div className="flex-1 flex items-end gap-1 h-12">
                     {monitorSummary.recentChecks?.slice(0, 20).reverse().map((check: any, idx: number) => {
@@ -1424,8 +1424,8 @@ export default function DomainsPage() {
     };
     
     return (
-      <div key={d.id} className="border-b border-zinc-800 group">
-        <div className="flex items-center justify-between p-4 hover:bg-zinc-900/30 transition-colors">
+      <div key={d.id} className="border-b border-zinc-800/80 last:border-b-0 group">
+        <div className="flex items-center justify-between p-4 hover:bg-[#202026] transition-colors">
           {/* Left Section: Status & Domain */}
           <div className="flex items-start gap-3 flex-1 min-w-[200px]">
             <div className="mt-0.5">
@@ -1455,7 +1455,7 @@ export default function DomainsPage() {
                   <span className="bg-[#0070F3] text-white text-[10px] inline-flex items-center justify-center px-1.5 pt-[3px] pb-[2px] leading-none rounded-full font-semibold uppercase tracking-wide">Redirect</span>
                 )}
                 {!projectId && d.projectName && (
-                  <span className="bg-zinc-900 border border-zinc-800 text-zinc-400 text-[10px] inline-flex items-center justify-center px-1.5 py-0.5 leading-none rounded font-medium">
+                  <span className="bg-[#272730] border border-zinc-600/80 text-zinc-200 text-xs inline-flex items-center justify-center px-2 py-0.5 leading-none rounded-md font-medium">
                     {d.projectName}
                   </span>
                 )}
@@ -1509,7 +1509,7 @@ export default function DomainsPage() {
               <button 
                 onClick={(e) => { e.stopPropagation(); handleCheckHealth(d.id); }}
                 disabled={checkingDomainId === d.id}
-                className="px-3 py-1.5 bg-black border border-zinc-800 rounded-md text-[13px] font-medium text-zinc-300 hover:text-white hover:border-zinc-700 transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 whitespace-nowrap shrink-0"
+                className="px-3 py-1.5 bg-[#272730] border border-zinc-600/80 rounded-lg text-[13px] font-medium text-white hover:bg-[#32323d] hover:border-zinc-500 transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 whitespace-nowrap shrink-0"
               >
                 {checkingDomainId === d.id && <Loader2 className="h-3 w-3 animate-spin" />}
                 Check Health
@@ -1522,7 +1522,7 @@ export default function DomainsPage() {
                   e.stopPropagation();
                   router.push(`/dashboard/domains/${d.id}/analytics?projectId=${d.projectId || projectId}&url=${encodeURIComponent(d.domain)}`);
                 }} 
-                className={`px-3 py-1.5 rounded-md text-[13px] font-medium transition-colors shadow-sm whitespace-nowrap shrink-0 bg-black text-zinc-300 border border-zinc-800 hover:text-white hover:border-zinc-700`}
+                className="px-3 py-1.5 rounded-lg text-[13px] font-medium transition-colors shadow-sm whitespace-nowrap shrink-0 bg-[#272730] text-white border border-zinc-600/80 hover:bg-[#32323d] hover:border-zinc-500"
               >
                 Analytics
               </button>
@@ -1537,12 +1537,12 @@ export default function DomainsPage() {
                   if (typeof editingDomainId !== 'undefined' && editingDomainId) setEditingDomainId(null);
                 }
               }} 
-              className="px-3 py-1.5 bg-black border border-zinc-800 rounded-md text-[13px] font-medium text-zinc-300 hover:text-white hover:border-zinc-700 transition-colors shadow-sm whitespace-nowrap shrink-0"
+              className="px-3 py-1.5 bg-[#272730] border border-zinc-600/80 rounded-lg text-[13px] font-medium text-white hover:bg-[#32323d] hover:border-zinc-500 transition-colors shadow-sm whitespace-nowrap shrink-0"
             >
               {expandedDomainId === d.id ? 'Hide Details' : 'View Details'}
             </button>
             {d.provider === 'third_party' && (
-              <button onClick={() => handleEditClick(d)} className="px-3 py-1.5 bg-black border border-zinc-800 rounded-md text-[13px] font-medium text-zinc-300 hover:text-white hover:border-zinc-700 transition-colors shadow-sm whitespace-nowrap shrink-0">
+              <button onClick={() => handleEditClick(d)} className="px-3 py-1.5 bg-[#272730] border border-zinc-600/80 rounded-lg text-[13px] font-medium text-white hover:bg-[#32323d] hover:border-zinc-500 transition-colors shadow-sm whitespace-nowrap shrink-0">
                 Edit
               </button>
             )}
@@ -1551,7 +1551,7 @@ export default function DomainsPage() {
             <div className="relative">
               <button 
                 onClick={() => setActiveDropdownId(activeDropdownId === d.id ? null : d.id)}
-                className="p-1.5 bg-black border border-zinc-800 rounded-md text-zinc-400 hover:text-white hover:border-zinc-700 transition-colors shadow-sm"
+                className="p-1.5 bg-[#272730] border border-zinc-600/80 rounded-lg text-zinc-200 hover:text-white hover:bg-[#32323d] hover:border-zinc-500 transition-colors shadow-sm"
               >
                 <MoreHorizontal className="h-4 w-4" />
               </button>
@@ -1559,7 +1559,7 @@ export default function DomainsPage() {
               {activeDropdownId === d.id && (
                 <>
                   <div className="fixed inset-0 z-40" onClick={() => setActiveDropdownId(null)} />
-                  <div className="absolute right-0 top-full mt-1 w-48 bg-[#0a0a0a] border border-zinc-800 rounded-md shadow-lg overflow-hidden z-50 py-1">
+                  <div className="absolute right-0 top-full mt-1.5 w-48 bg-[#1c1c22] border border-zinc-700 rounded-xl shadow-2xl overflow-hidden z-50 p-1">
                   {isValid && d.domainRole === 'alias' && !d.isRedirect ? (
                     <button
                       onClick={() => {
@@ -1634,7 +1634,7 @@ export default function DomainsPage() {
 
 
   return (
-    <div className="p-8 w-full mx-auto min-h-screen relative">
+    <div className="p-8 w-full mx-auto min-h-full bg-black relative">
       {/* Toast Notification */}
       {toast && (
         <div className={`fixed top-6 right-16 z-[100] px-4 py-3 rounded-md shadow-2xl flex items-center gap-3 transition-all duration-300 animate-in fade-in slide-in-from-top-4 ${toast.type === 'error' ? 'bg-[#e5484d] text-white' : 'bg-[#30a46c] text-white'}`}>
@@ -1643,38 +1643,52 @@ export default function DomainsPage() {
         </div>
       )}
       <div className="max-w-[1200px] w-full mx-auto">
-        {/* Header Actions */}
+        {/* Page Title Header */}
+        <header className="flex flex-col justify-between gap-4 border-b border-zinc-800 pb-6 mb-6 md:flex-row md:items-end">
+          <div>
+            <p className="mb-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-zinc-400">
+              Domain Routing &amp; SSL
+            </p>
+            <h1 className="flex items-center gap-3 text-[28px] font-bold tracking-tight text-white sm:text-3xl">
+              <span className="grid h-10 w-10 place-items-center rounded-xl border border-zinc-700/80 bg-[#18181b] text-zinc-100 shadow-sm">
+                <Globe className="h-5 w-5" />
+              </span>
+              <span>Domains</span>
+              {loading && <Loader2 className="h-5 w-5 animate-spin text-zinc-400" />}
+            </h1>
+            <p className="mt-2.5 text-[15px] leading-relaxed text-zinc-400">
+              Manage custom domains, DNS verification, redirects, and live SSL health checks across your deployed services.
+            </p>
+          </div>
+          {projectId && (
+            <button
+              onClick={() => setIsAddDomainModalOpen(true)}
+              className="inline-flex h-10 items-center gap-2 rounded-lg bg-white px-4 text-sm font-semibold text-black transition-colors hover:bg-zinc-200 shrink-0"
+            >
+              Add Existing
+            </button>
+          )}
+        </header>
+
+        {/* Search Toolbar */}
         <div className="flex items-center justify-between mb-6">
-          <div className="relative flex-1 max-w-[400px]">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-[15px] w-[15px] text-zinc-500" />
+          <div className="relative flex-1 max-w-[420px]">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
             <input 
               type="text"
               placeholder="Search any domain"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-[#050505] border border-zinc-800 rounded-md pl-9 pr-8 py-2 text-[14px] text-white focus:outline-none focus:border-zinc-700 transition-colors placeholder:text-zinc-600 shadow-sm"
+              className="w-full h-10.5 bg-[#18181b] border border-zinc-700/80 rounded-lg pl-10 pr-8 py-2 text-sm text-white focus:outline-none focus:border-zinc-500 transition-colors placeholder:text-zinc-500 shadow-sm"
             />
             {searchQuery.length > 0 && (
               <button 
                 onClick={() => setSearchQuery("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300 transition-colors"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white transition-colors"
               >
                 <X className="h-4 w-4" />
               </button>
             )}
-          </div>
-          <div className="flex items-center gap-3">
-            {projectId && (
-              <button 
-                onClick={() => setIsAddDomainModalOpen(true)}
-                className="px-3.5 py-1.5 bg-[#0a0a0a] border border-zinc-800 rounded-md text-[13px] font-medium text-zinc-300 hover:text-white hover:border-zinc-700 transition-colors flex items-center gap-1.5 shadow-sm"
-              >
-                Add Existing 
-              </button>
-            )}
-            {/* <button className="px-4 py-1.5 bg-white text-black rounded-md text-[14px] font-medium hover:bg-zinc-200 transition-colors shadow-sm">
-              Buy
-            </button> */}
           </div>
         </div>
 
@@ -1684,32 +1698,42 @@ export default function DomainsPage() {
           </div>
         ) : (
           <div className="flex flex-col gap-8">
-            <div className="border border-zinc-800 rounded-lg bg-black shadow-xl">
+            <div className="border border-zinc-700/80 rounded-xl bg-[#18181b] shadow-[0_12px_28px_-14px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.06)]">
               {/* Frontend Section */}
-              <div className="bg-[#050505] px-4 py-3 border-b border-zinc-800 flex items-center gap-2 rounded-t-lg">
-                 <Globe className="h-4 w-4 text-zinc-400" />
-                 <h3 className="text-[12px] font-semibold text-zinc-300 uppercase tracking-wider">Frontend Domains</h3>
+              <div className="bg-[#202026] px-5 py-3.5 border-b border-zinc-700/75 flex items-center justify-between gap-2 rounded-t-xl">
+                 <div className="flex items-center gap-2.5">
+                   <Globe className="h-4 w-4 text-zinc-300" />
+                   <h3 className="text-xs font-semibold text-zinc-200 uppercase tracking-wider">Frontend Domains</h3>
+                 </div>
+                 <span className="rounded-md border border-zinc-600/80 bg-[#272730] px-2.5 py-0.5 text-xs font-semibold text-zinc-200">
+                   {frontendDomains.length}
+                 </span>
               </div>
               <div className="flex flex-col">
                 {frontendDomains.length > 0 ? (
                   frontendDomains.map(renderDomainRow)
                 ) : (
-                  <div className="p-6 text-center text-zinc-600 text-[13px]">No frontend domains attached.</div>
+                  <div className="p-8 text-center text-zinc-400 text-sm">No frontend domains attached.</div>
                 )}
               </div>
             </div>
 
-            <div className="border border-zinc-800 rounded-lg bg-black shadow-xl">
+            <div className="border border-zinc-700/80 rounded-xl bg-[#18181b] shadow-[0_12px_28px_-14px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.06)]">
               {/* Backend Section */}
-              <div className="bg-[#050505] px-4 py-3 border-b border-zinc-800 flex items-center gap-2 rounded-t-lg">
-                 <Server className="h-4 w-4 text-zinc-400" />
-                 <h3 className="text-[12px] font-semibold text-zinc-300 uppercase tracking-wider">Backend Domains</h3>
+              <div className="bg-[#202026] px-5 py-3.5 border-b border-zinc-700/75 flex items-center justify-between gap-2 rounded-t-xl">
+                 <div className="flex items-center gap-2.5">
+                   <Server className="h-4 w-4 text-zinc-300" />
+                   <h3 className="text-xs font-semibold text-zinc-200 uppercase tracking-wider">Backend Domains</h3>
+                 </div>
+                 <span className="rounded-md border border-zinc-600/80 bg-[#272730] px-2.5 py-0.5 text-xs font-semibold text-zinc-200">
+                   {backendDomains.length}
+                 </span>
               </div>
               <div className="flex flex-col">
                 {backendDomains.length > 0 ? (
                   backendDomains.map(renderDomainRow)
                 ) : (
-                  <div className="p-6 text-center text-zinc-600 text-[13px]">No backend domains attached.</div>
+                  <div className="p-8 text-center text-zinc-400 text-sm">No backend domains attached.</div>
                 )}
               </div>
             </div>

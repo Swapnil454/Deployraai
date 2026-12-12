@@ -54,18 +54,24 @@ const formatXAxis = (dateStr: string) => {
 const CustomTooltip = ({ active, payload, label, unit }: any) => {
   if (active && payload && payload.length) {
     const d = new Date(label);
-    const displayTime = d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+    const displayTime = d.toLocaleString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
     let valueDisplay = payload[0].value;
     if (unit === 'bytes') valueDisplay = formatBytes(valueDisplay);
     else if (unit === 'core') valueDisplay = `${valueDisplay.toFixed(4)} Core-hrs`;
     else valueDisplay = valueDisplay.toLocaleString();
 
     return (
-      <div className="bg-[#0a0a0a] border border-zinc-800 p-3 rounded-lg shadow-xl min-w-[150px]">
-        <p className="text-zinc-400 text-xs mb-2 font-medium">{displayTime}</p>
+      <div className="bg-[#1c1c22] border border-zinc-700 p-3 rounded-lg shadow-xl min-w-[150px]">
+        <p className="text-zinc-300 text-xs mb-2 font-medium">{displayTime}</p>
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-2">
-            <div className="w-2 h-2 rounded-full shadow-[0_0_8px_rgba(255,255,255,0.5)]" style={{ backgroundColor: '#ffffff', boxShadow: `0 0 8px #ffffff` }} />
+            <div className="w-2.5 h-2.5 rounded-full bg-white" />
             <span className="text-sm text-zinc-300 font-medium capitalize">Usage</span>
           </div>
           <span className="text-sm font-semibold text-white">{valueDisplay}</span>
@@ -120,7 +126,7 @@ const ProjectUsageDashboard = ({ project }: { project: any }) => {
 
   if (loading) {
     return (
-      <div className="w-full h-[400px] border border-zinc-800 bg-[#0a0a0a] rounded-xl flex items-center justify-center mb-8">
+      <div className="w-full h-[400px] border border-zinc-700/80 bg-[#18181b] rounded-xl flex items-center justify-center mb-8">
         <Loader2 className="h-8 w-8 animate-spin text-zinc-500" />
       </div>
     );
@@ -130,25 +136,25 @@ const ProjectUsageDashboard = ({ project }: { project: any }) => {
   
   if (isRailway) {
     return (
-      <div className="w-full border border-zinc-800/80 bg-[#0a0a0a] rounded-xl overflow-hidden flex flex-col mb-8">
-        <div className="p-5 border-b border-zinc-800/50 flex items-center justify-between bg-zinc-900/10">
+      <div className="w-full border border-zinc-700/80 bg-[#18181b] rounded-xl overflow-hidden flex flex-col mb-8 shadow-[0_12px_28px_-14px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.06)]">
+        <div className="px-6 py-4 border-b border-zinc-700/75 flex items-center justify-between bg-[#202026]">
           <div className="flex items-center gap-4">
-             <div className="h-10 w-10 flex items-center justify-center rounded-full bg-zinc-900 border border-zinc-800">
-               <Server className="h-5 w-5 text-zinc-400" />
+             <div className="h-10 w-10 flex items-center justify-center rounded-full bg-[#272730] border border-zinc-600/80">
+               <Server className="h-5 w-5 text-zinc-300" />
              </div>
              <div>
                <h2 className="text-lg font-bold text-white">{project.repoName}</h2>
-               <p className="text-sm text-zinc-500 capitalize">{platform} • {project.repoFullName}</p>
+               <p className="text-sm text-zinc-400 capitalize">{platform} • {project.repoFullName}</p>
              </div>
           </div>
-          <a href="https://railway.app/dashboard" target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 px-4 py-2 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 rounded-md text-sm transition-colors border border-zinc-800">
+          <a href="https://railway.app/dashboard" target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 px-4 py-2 bg-[#272730] hover:bg-[#31313c] text-white rounded-lg text-sm font-medium transition-colors border border-zinc-600/80">
             Dashboard <ExternalLink className="h-3.5 w-3.5" />
           </a>
         </div>
-        <div className="h-[200px] w-full flex flex-col items-center justify-center p-6 text-center bg-[#000]">
-           <AlertCircle className="h-8 w-8 text-zinc-600 mb-3" />
-           <p className="text-zinc-300 font-medium mb-1">Time-series data unavailable</p>
-           <p className="text-zinc-500 text-sm max-w-md">{usageData?.usage?.message || 'Railway network usage metrics are primarily available via the Railway CLI or Dashboard.'}</p>
+        <div className="h-[200px] w-full flex flex-col items-center justify-center p-6 text-center bg-[#151519]">
+           <AlertCircle className="h-8 w-8 text-zinc-500 mb-3" />
+           <p className="text-zinc-200 font-medium mb-1">Time-series data unavailable</p>
+           <p className="text-zinc-400 text-sm max-w-md">{usageData?.usage?.message || 'Railway network usage metrics are primarily available via the Railway CLI or Dashboard.'}</p>
         </div>
       </div>
     );
@@ -156,9 +162,9 @@ const ProjectUsageDashboard = ({ project }: { project: any }) => {
 
   if (hasError) {
     return (
-      <div className="w-full h-[200px] border border-zinc-800 bg-[#0a0a0a] rounded-xl flex flex-col items-center justify-center mb-8">
-         <AlertCircle className="h-8 w-8 text-red-500/50 mb-3" />
-         <span className="text-red-400/80 text-sm">{error || 'Error fetching metrics. Check Service ID.'}</span>
+      <div className="w-full h-[200px] border border-zinc-700/80 bg-[#18181b] rounded-xl flex flex-col items-center justify-center mb-8">
+         <AlertCircle className="h-8 w-8 text-red-400/70 mb-3" />
+         <span className="text-red-300 text-sm">{error || 'Error fetching metrics. Check Service ID.'}</span>
       </div>
     );
   }
@@ -194,16 +200,16 @@ const ProjectUsageDashboard = ({ project }: { project: any }) => {
   }
 
   return (
-    <div className="w-full mb-10 border border-zinc-800/80 bg-[#0a0a0a] rounded-xl overflow-hidden flex flex-col shadow-2xl relative">
-      <div className="p-5 border-b border-zinc-800/50 flex flex-col md:flex-row md:items-center justify-between bg-zinc-900/10 gap-4">
+    <div className="w-full mb-10 border border-zinc-700/80 bg-[#18181b] rounded-xl flex flex-col shadow-[0_12px_28px_-14px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.06)] relative">
+      <div className="px-6 py-4 border-b border-zinc-700/75 flex flex-col md:flex-row md:items-center justify-between bg-[#202026] rounded-t-xl gap-4">
         <div className="flex items-center gap-4">
-          <div className="h-10 w-10 flex items-center justify-center rounded-full bg-[#111] border border-zinc-800 shadow-inner">
-            <Server className="h-5 w-5 text-zinc-400" />
+          <div className="h-10 w-10 flex items-center justify-center rounded-full bg-[#272730] border border-zinc-600/80">
+            <Server className="h-5 w-5 text-zinc-300" />
           </div>
           <div>
             <h2 className="text-lg font-bold text-white tracking-tight">{project.repoName}</h2>
-            <p className="text-sm text-zinc-500 capitalize flex items-center gap-2">
-              {platform} <span className="text-zinc-700">•</span> {project.repoFullName}
+            <p className="text-sm text-zinc-400 capitalize flex items-center gap-2">
+              {platform} <span className="text-zinc-600">•</span> {project.repoFullName}
             </p>
           </div>
         </div>
@@ -212,16 +218,16 @@ const ProjectUsageDashboard = ({ project }: { project: any }) => {
           <div className="relative z-20">
             <button 
               onClick={() => setDropdownOpen(!dropdownOpen)}
-              className="flex items-center justify-between w-48 bg-[#0a0a0a] border border-zinc-800 text-zinc-300 text-sm rounded-md px-4 py-2 hover:border-zinc-700 hover:bg-[#111] transition-colors"
+              className="flex items-center justify-between gap-3 min-w-[205px] whitespace-nowrap bg-[#272730] border border-zinc-600/80 text-white text-sm font-medium rounded-lg px-4 py-2 hover:border-zinc-500 hover:bg-[#31313c] transition-colors"
             >
               {CUSTOM_RANGES.find(r => r.value === timeRange)?.label}
-              <ChevronDown className={`w-4 h-4 text-zinc-500 transition-transform ${dropdownOpen ? 'rotate-180' : ''}`} />
+              <ChevronDown className={`w-4 h-4 text-zinc-400 transition-transform ${dropdownOpen ? 'rotate-180 text-white' : ''}`} />
             </button>
             
             {dropdownOpen && (
               <>
                 <div className="fixed inset-0 z-10" onClick={() => setDropdownOpen(false)} />
-                <div className="absolute right-0 mt-2 w-48 bg-[#0a0a0a] border border-zinc-800 rounded-md shadow-2xl z-50 py-1 flex flex-col overflow-hidden">
+                <div className="absolute right-0 mt-2 w-48 bg-[#1c1c22] border border-zinc-700 rounded-xl shadow-2xl z-50 p-1.5 flex flex-col">
                   {CUSTOM_RANGES.map(r => (
                     <button
                       key={r.value}
@@ -229,7 +235,7 @@ const ProjectUsageDashboard = ({ project }: { project: any }) => {
                         setTimeRange(r.value);
                         setDropdownOpen(false);
                       }}
-                      className={`text-left px-4 py-2.5 text-sm transition-colors hover:bg-zinc-800/50 ${timeRange === r.value ? 'text-white bg-zinc-800/30 font-medium' : 'text-zinc-400'}`}
+                      className={`text-left px-3 py-2 rounded-lg text-sm transition-colors ${timeRange === r.value ? 'text-white bg-[#2c2c36] font-semibold' : 'text-zinc-300 hover:bg-[#25252e] hover:text-white'}`}
                     >
                       {r.label}
                     </button>
@@ -238,64 +244,64 @@ const ProjectUsageDashboard = ({ project }: { project: any }) => {
               </>
             )}
           </div>
-          <a href={isRender ? "https://dashboard.render.com" : "https://railway.app/dashboard"} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 px-4 py-2 bg-[#111] hover:bg-zinc-800 text-zinc-300 rounded-md text-sm transition-colors border border-zinc-800">
+          <a href={isRender ? "https://dashboard.render.com" : "https://railway.app/dashboard"} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 px-4 py-2 bg-[#272730] hover:bg-[#31313c] text-white rounded-lg text-sm font-medium transition-colors border border-zinc-600/80">
             Dashboard <ExternalLink className="h-3.5 w-3.5" />
           </a>
         </div>
       </div>
 
-      <div className="flex border-b border-zinc-800/50 bg-[#050505]">
+      <div className="flex border-b border-zinc-700/75 bg-[#1b1b21]">
         <button 
           onClick={() => setActiveTab('bandwidth')} 
-          className={`flex-1 p-4 text-left border-t-2 transition-all duration-300 ${activeTab === 'bandwidth' ? 'border-white bg-zinc-900/20' : 'border-transparent hover:bg-zinc-900/10'}`}
+          className={`flex-1 p-4 px-6 text-left border-t-2 transition-colors duration-200 ${activeTab === 'bandwidth' ? 'border-white bg-[#23232b]' : 'border-transparent hover:bg-[#202027]'}`}
         >
-          <div className="text-xs text-zinc-400 font-medium mb-1 uppercase tracking-wider">Bandwidth</div>
-          <div className={`text-2xl font-bold transition-colors ${activeTab === 'bandwidth' ? 'text-white' : 'text-zinc-300'}`}>{formatBytes(totalBandwidth)}</div>
+          <div className="text-xs text-zinc-400 font-semibold mb-1 uppercase tracking-wider">Bandwidth</div>
+          <div className={`text-2xl font-bold transition-colors tabular-nums ${activeTab === 'bandwidth' ? 'text-white' : 'text-zinc-300'}`}>{formatBytes(totalBandwidth)}</div>
         </button>
-        <div className="w-px bg-zinc-800/50" />
+        <div className="w-px bg-zinc-700/75" />
         <button 
           onClick={() => setActiveTab('cpu')} 
-          className={`flex-1 p-4 text-left border-t-2 transition-all duration-300 ${activeTab === 'cpu' ? 'border-white bg-zinc-900/20' : 'border-transparent hover:bg-zinc-900/10'}`}
+          className={`flex-1 p-4 px-6 text-left border-t-2 transition-colors duration-200 ${activeTab === 'cpu' ? 'border-white bg-[#23232b]' : 'border-transparent hover:bg-[#202027]'}`}
         >
-          <div className="text-xs text-zinc-400 font-medium mb-1 uppercase tracking-wider flex items-center gap-2">
+          <div className="text-xs text-zinc-400 font-semibold mb-1 uppercase tracking-wider flex items-center gap-2">
             CPU Usage
-            {sdkFallback && <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20 normal-case tracking-normal">via SDK</span>}
+            {sdkFallback && <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-[#272730] text-zinc-200 border border-zinc-600/80 normal-case tracking-normal">via SDK</span>}
           </div>
-          <div className={`text-2xl font-bold transition-colors ${activeTab === 'cpu' ? 'text-white' : 'text-zinc-300'}`}>{totalCpu.toFixed(4)} <span className="text-sm font-normal text-zinc-500">Core-hrs</span></div>
+          <div className={`text-2xl font-bold transition-colors tabular-nums ${activeTab === 'cpu' ? 'text-white' : 'text-zinc-300'}`}>{totalCpu.toFixed(4)} <span className="text-sm font-normal text-zinc-400">Core-hrs</span></div>
         </button>
-        <div className="w-px bg-zinc-800/50" />
+        <div className="w-px bg-zinc-700/75" />
         <button 
           onClick={() => setActiveTab('requests')} 
-          className={`flex-1 p-4 text-left border-t-2 transition-all duration-300 ${activeTab === 'requests' ? 'border-white bg-zinc-900/20' : 'border-transparent hover:bg-zinc-900/10'}`}
+          className={`flex-1 p-4 px-6 text-left border-t-2 transition-colors duration-200 ${activeTab === 'requests' ? 'border-white bg-[#23232b]' : 'border-transparent hover:bg-[#202027]'}`}
         >
-          <div className="text-xs text-zinc-400 font-medium mb-1 uppercase tracking-wider flex items-center gap-2">
+          <div className="text-xs text-zinc-400 font-semibold mb-1 uppercase tracking-wider flex items-center gap-2">
             Requests
-            {sdkFallback && <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20 normal-case tracking-normal">via SDK</span>}
+            {sdkFallback && <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-[#272730] text-zinc-200 border border-zinc-600/80 normal-case tracking-normal">via SDK</span>}
           </div>
-          <div className={`text-2xl font-bold transition-colors ${activeTab === 'requests' ? 'text-white' : 'text-zinc-300'}`}>{totalRequests.toLocaleString()}</div>
+          <div className={`text-2xl font-bold transition-colors tabular-nums ${activeTab === 'requests' ? 'text-white' : 'text-zinc-300'}`}>{totalRequests.toLocaleString()}</div>
         </button>
       </div>
 
-      <div className="h-[350px] w-full pt-8 pb-4 pr-4 bg-[#000]">
+      <div className="h-[350px] w-full pt-8 pb-4 pr-4 bg-[#151519] rounded-b-xl">
         {activeData.length === 0 ? (
           <div className="w-full h-full flex flex-col items-center justify-center">
-            <Activity className="h-8 w-8 text-zinc-700 mb-2" />
-            <span className="text-zinc-500 text-sm">No data available for this timeframe</span>
+            <Activity className="h-8 w-8 text-zinc-600 mb-2" />
+            <span className="text-zinc-400 text-sm">No data available for this timeframe</span>
           </div>
         ) : (
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={activeData} margin={{ top: 0, right: 0, left: -10, bottom: 0 }}>
               <defs>
                 <linearGradient id={`grad-${project._id}`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#ffffff" stopOpacity={0.15}/>
+                  <stop offset="5%" stopColor="#ffffff" stopOpacity={0.2}/>
                   <stop offset="95%" stopColor="#ffffff" stopOpacity={0}/>
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#111" />
+              <CartesianGrid strokeDasharray="3 4" vertical={false} stroke="#26262f" />
               <XAxis 
                 dataKey="date" 
                 tickFormatter={formatXAxis}
-                stroke="#444"
+                stroke="#71717a"
                 fontSize={11}
                 tickLine={false}
                 axisLine={false}
@@ -303,13 +309,13 @@ const ProjectUsageDashboard = ({ project }: { project: any }) => {
                 minTickGap={40}
               />
               <YAxis 
-                stroke="#444" 
+                stroke="#71717a" 
                 fontSize={11}
                 tickLine={false}
                 axisLine={false}
                 tickFormatter={(val) => activeUnit === 'bytes' ? formatBytes(val, 0) : val}
               />
-              <Tooltip content={<CustomTooltip unit={activeUnit} />} cursor={{ stroke: '#333', strokeWidth: 1, strokeDasharray: '4 4' }} />
+              <Tooltip content={<CustomTooltip unit={activeUnit} />} cursor={{ stroke: '#52525b', strokeWidth: 1, strokeDasharray: '4 4' }} />
               <Area 
                 type="monotone" 
                 dataKey="value" 
@@ -318,7 +324,7 @@ const ProjectUsageDashboard = ({ project }: { project: any }) => {
                 fillOpacity={1} 
                 fill={`url(#grad-${project._id})`} 
                 animationDuration={1000}
-                activeDot={{ r: 4, strokeWidth: 0, fill: '#ffffff', style: { filter: `drop-shadow(0px 0px 6px #ffffff)` } }}
+                activeDot={{ r: 4.5, strokeWidth: 1.5, stroke: '#151519', fill: '#ffffff' }}
               />
             </AreaChart>
           </ResponsiveContainer>
@@ -369,7 +375,7 @@ function BackendUsageContent() {
   }, [fetchProjects]);
 
   return (
-    <div className="w-full flex flex-col min-h-full">
+    <div className="w-full flex flex-col min-h-full bg-black">
       <div className="p-8 w-full flex-1">
         <div className="max-w-[1440px] w-full mx-auto">
           
@@ -386,11 +392,11 @@ function BackendUsageContent() {
                 <Loader2 className="h-8 w-8 animate-spin text-zinc-600" />
               </div>
             ) : projects.length === 0 ? (
-              <div className="text-center py-20 border border-zinc-800/50 bg-[#0a0a0a] rounded-xl">
-                <Activity className="h-10 w-10 text-zinc-700 mx-auto mb-3" />
+              <div className="text-center py-20 border border-zinc-700/80 bg-[#18181b] rounded-xl">
+                <Activity className="h-10 w-10 text-zinc-600 mx-auto mb-3" />
                 <h3 className="text-lg font-medium text-white mb-1">No Backend Usage Found</h3>
-                <p className="text-zinc-500 text-sm max-w-md mx-auto">
-                  You don't have any projects with supported backend platforms (Render or Railway) connected. Connect a backend deployment to start monitoring metrics.
+                <p className="text-zinc-400 text-sm max-w-md mx-auto">
+                  You don&apos;t have any projects with supported backend platforms (Render or Railway) connected. Connect a backend deployment to start monitoring metrics.
                 </p>
               </div>
             ) : (

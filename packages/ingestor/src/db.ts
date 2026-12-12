@@ -146,6 +146,32 @@ export async function initDb() {
 
     await clickhouse.command({
       query: `
+        CREATE TABLE IF NOT EXISTS web_vitals (
+          project_id LowCardinality(String),
+          deploy_id LowCardinality(String),
+          environment LowCardinality(String),
+          route LowCardinality(String),
+          metric LowCardinality(String),
+          value Float64,
+          rating LowCardinality(String),
+          device LowCardinality(String),
+          os LowCardinality(String),
+          browser LowCardinality(String),
+          country LowCardinality(String),
+          connection LowCardinality(String),
+          navigation_type LowCardinality(String),
+          attribution String,
+          session_id String,
+          timestamp DateTime64(3)
+        ) ENGINE = MergeTree()
+        PARTITION BY toYYYYMMDD(timestamp)
+        ORDER BY (project_id, environment, device, metric, route, timestamp)
+        TTL toDateTime(timestamp) + INTERVAL 90 DAY
+      `
+    });
+
+    await clickhouse.command({
+      query: `
         CREATE TABLE IF NOT EXISTS logs (
           project_id LowCardinality(String),
           deploy_id String,

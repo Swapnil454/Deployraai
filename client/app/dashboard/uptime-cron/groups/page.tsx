@@ -91,41 +91,43 @@ function UptimeGroupsPageInner() {
   }
 
   return (
-    <main className="w-full flex-auto shrink-0 bg-[#09090b] px-6 py-7 text-zinc-100 lg:px-10">
+    <main className="w-full flex-auto shrink-0 bg-black px-6 py-7 text-zinc-100 lg:px-10">
       <div className="mx-auto w-full max-w-7xl">
-        <header className="border-b border-[#1f2026] pb-6">
+        <header className="border-b border-zinc-800 pb-6">
           <p className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.16em] text-zinc-400">
             {workspaceTeamName ? `Uptime Cron Job (${workspaceTeamName}) · ${workspaceRole}` : "Uptime Monitoring"}
           </p>
-          <h1 className="flex items-center gap-2.5 text-2xl font-semibold tracking-tight text-white">
-            <FolderPlus className="h-5 w-5 text-zinc-300" />
+          <h1 className="flex items-center gap-3 text-2xl font-semibold tracking-tight text-white">
+            <span className="grid h-9 w-9 place-items-center rounded-lg border border-zinc-700/80 bg-[#18181b] text-zinc-100 shadow-sm">
+              <FolderPlus className="h-4 w-4" />
+            </span>
             <span>Monitor groups</span>
-            {loading && <Loader2 className="h-4 w-4 animate-spin text-zinc-500" />}
+            {loading && <Loader2 className="h-4 w-4 animate-spin text-zinc-400" />}
           </h1>
-          <p className="mt-1.5 text-[13.5px] text-zinc-400">
+          <p className="mt-2 text-[13.5px] text-zinc-400">
             Organise monitors into logical folders and assign checks to the right group.
           </p>
         </header>
 
         <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-          <section className="overflow-hidden rounded-xl border border-[#1f2026] bg-[#0c0d11]">
-            <div className="flex items-center justify-between border-b border-[#1f2026] bg-[#111217] px-5 py-3.5 text-[13px] font-semibold text-zinc-200">
+          <section className="overflow-hidden rounded-xl border border-zinc-700/75 bg-[#161619] shadow-sm">
+            <div className="flex items-center justify-between border-b border-zinc-700/75 bg-[#202025] px-5 py-3.5 text-[13px] font-semibold text-zinc-100">
               <span>Your groups</span>
-              <span className="font-mono text-[11.5px] font-normal text-zinc-500">
+              <span className="font-mono text-[11.5px] font-normal text-zinc-400">
                 {groups.length} total
               </span>
             </div>
-            <div className="divide-y divide-[#181920]">
+            <div className="divide-y divide-zinc-800/90">
               {groups.map((group) => {
                 const isDefault = group.name === "Monitors (default)";
                 const count = group.monitor_count ?? 0;
                 return (
                   <div
                     key={group.id}
-                    className="flex items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-[#12141a]"
+                    className="flex items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-[#1f1f24]"
                   >
                     <div className="flex min-w-0 items-center gap-3">
-                      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-[#22242c] bg-[#14151a] text-emerald-400">
+                      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-zinc-700/80 bg-[#202025] text-emerald-400">
                         <Folder className="h-4 w-4" />
                       </span>
                       <div className="min-w-0">
@@ -134,12 +136,12 @@ function UptimeGroupsPageInner() {
                             {group.name}
                           </span>
                           {isDefault && (
-                            <span className="rounded bg-[#1b1f2a] px-1.5 py-0.5 font-mono text-[10px] uppercase text-zinc-400">
+                            <span className="rounded bg-[#242429] px-1.5 py-0.5 font-mono text-[10px] uppercase text-zinc-300">
                               Default
                             </span>
                           )}
                         </div>
-                        <p className="text-[11.5px] text-zinc-500">
+                        <p className="text-[11.5px] text-zinc-400">
                           {count} monitor{count === 1 ? "" : "s"}
                         </p>
                       </div>
@@ -164,7 +166,7 @@ function UptimeGroupsPageInner() {
           {canAdmin && (
             <form
               onSubmit={createGroup}
-              className="self-start rounded-xl border border-[#1f2026] bg-[#0c0d11] p-5"
+              className="self-start rounded-xl border border-zinc-700/75 bg-[#18181b] p-5 shadow-sm"
             >
               <h2 className="text-[15px] font-semibold text-white">Add group</h2>
               <p className="mt-1.5 text-[12.5px] leading-relaxed text-zinc-400">
@@ -174,7 +176,7 @@ function UptimeGroupsPageInner() {
                 value={name}
                 onChange={(event) => setName(event.target.value)}
                 placeholder="e.g. Production APIs"
-                className="mt-4 h-10 w-full rounded-lg border border-[#272a34] bg-[#14161c] px-3 text-[13px] text-white outline-none placeholder:text-zinc-500 focus:border-zinc-500"
+                className="mt-4 h-10 w-full rounded-lg border border-zinc-700 bg-[#111114] px-3 text-[13px] text-white outline-none placeholder:text-zinc-500 focus:border-zinc-500"
               />
               {error && <p className="mt-2.5 text-[12px] text-rose-400">{error}</p>}
               <button
@@ -208,7 +210,7 @@ function UptimeGroupsPageInner() {
 
 export default function UptimeGroupsPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#09090b]" />}>
+    <Suspense fallback={<div className="min-h-screen bg-black" />}>
       <UptimeGroupsPageInner />
     </Suspense>
   );

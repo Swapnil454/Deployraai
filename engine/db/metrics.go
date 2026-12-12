@@ -13,7 +13,7 @@ import (
 
 func StartMetricsFlushLoop(ctx context.Context, wg *sync.WaitGroup, pool *pgxpool.Pool) {
 	defer wg.Done()
-	ticker := time.NewTicker(60 * time.Second)
+	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
 
 	for {

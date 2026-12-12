@@ -120,7 +120,7 @@ CREATE TABLE IF NOT EXISTS ${tableName} (
 ) ENGINE = MergeTree()
 PARTITION BY toYYYYMMDD(checked_at)
 ORDER BY (monitor_id, checked_at)
-TTL checked_at + INTERVAL 7 DAY DELETE
+TTL toDateTime(checked_at) + INTERVAL 7 DAY DELETE
 SETTINGS ttl_only_drop_parts = 1,
          min_bytes_for_wide_part = 10485760,
          index_granularity = 8192;
@@ -313,8 +313,7 @@ GROUP BY monitor_id, location, window_start;
 -- alter_sync = 2 guarantees both active replicas apply the metadata swap before returning
 ALTER TABLE ${targetHourlyTable}
 REPLACE PARTITION ${targetDateYYYYMMDD}
-FROM ${stagingTable}
-SETTINGS alter_sync = 2;
+FROM ${stagingTable}${isReplicated ? "\nSETTINGS alter_sync = 2" : ""};
 
 -- 5. Cleanup staging partition (safely executed only after alter_sync=2 confirms all replicas swapped)
 ALTER TABLE ${stagingTable} DROP PARTITION ${targetDateYYYYMMDD};
@@ -369,8 +368,7 @@ GROUP BY monitor_id, location, date;
 -- alter_sync = 2 guarantees both active replicas apply the metadata swap before returning
 ALTER TABLE ${targetDailyTable}
 REPLACE PARTITION ${targetDateYYYYMMDD}
-FROM ${stagingTable}
-SETTINGS alter_sync = 2;
+FROM ${stagingTable}${isReplicated ? "\nSETTINGS alter_sync = 2" : ""};
 
 -- 5. Cleanup staging partition (safely executed only after alter_sync=2 confirms all replicas swapped)
 ALTER TABLE ${stagingTable} DROP PARTITION ${targetDateYYYYMMDD};
@@ -497,7 +495,73 @@ ${groupBy};
 `;
 }
 
-// ── Schema Initialization at Boot ───────────────────────────────────────────
+// ── Schema Initialization & Verification at Boot / Lazy Ensure ──────────────
+
+const verifiedSchemaClients = new WeakSet();
+const pendingSchemaInit = new WeakMap();
+
+async function getExistingTelemetryObjects(client) {
+  const res = await client.query({
+    query: `
+      SELECT name, engine
+      FROM system.tables
+      WHERE database = currentDatabase()
+        AND name IN (
+          '${CLICKHOUSE_TELEMETRY_TABLE}',
+          '${CLICKHOUSE_HOURLY_ROLLUPS_TABLE}',
+          '${CLICKHOUSE_DAILY_ROLLUPS_TABLE}',
+          '${CLICKHOUSE_HOURLY_ROLLUPS_MV}'
+        )
+    `,
+    format: "JSONEachRow"
+  });
+  const rows = await res.json();
+  return new Map(rows.map((r) => [r.name, r.engine]));
+}
+
+async function detectClickHouseCloud(client) {
+  try {
+    const res = await client.query({
+      query: `SELECT name, value FROM system.settings WHERE name IN ('cloud_mode', 'default_table_engine')`,
+      format: "JSONEachRow"
+    });
+    const rows = await res.json();
+    for (const row of rows) {
+      if (row.name === "cloud_mode" && String(row.value) === "1") return true;
+      if (row.name === "default_table_engine" && String(row.value).startsWith("Shared")) return true;
+    }
+  } catch {
+    // Non-fatal: fall through to standard detection
+  }
+  return client === defaultUptimeClickhouse && Boolean(process.env.UPTIMER_CLICKHOUSE_HTTP_URL?.includes(".clickhouse.cloud"));
+}
+
+/**
+ * Returns true when the given ClickHouse table uses Keeper-based Replicated* engine.
+ * ClickHouse Cloud (SharedMergeTree) and standalone MergeTree return false.
+ */
+export async function detectReplicatedTelemetryTable(
+  client = defaultUptimeClickhouse,
+  tableName = CLICKHOUSE_HOURLY_ROLLUPS_TABLE
+) {
+  try {
+    const res = await client.query({
+      query: `
+        SELECT engine
+        FROM system.tables
+        WHERE database = currentDatabase() AND name = {tableName:String}
+        LIMIT 1
+      `,
+      query_params: { tableName },
+      format: "JSONEachRow"
+    });
+    const rows = await res.json();
+    const engine = rows[0]?.engine || "";
+    return engine.startsWith("Replicated");
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Initializes ClickHouse Telemetry & Rollup schemas at server boot.
@@ -505,15 +569,44 @@ ${groupBy};
  * CRITICAL IDEMPOTENCY & MULTI-NODE BOOT RULES:
  * - Boot code is strictly "CREATE IF MISSING". It NEVER auto-migrates or drops tables at boot.
  * - Safe for concurrent multi-node boots (Hub 1 & Hub 2).
- * - Fresh installs: Set CLICKHOUSE_ENABLE_ROLLUP_MV=true in .env to create the MV on initial boot.
- * - Existing upgrades: Left false so the operator migration script creates the MV after raw backfill.
- * - Standalone fallback is strictly gated by CLICKHOUSE_ALLOW_STANDALONE=true.
+ * - ClickHouse Cloud (SharedMergeTree): Automatically uses MergeTree()/AggregatingMergeTree() DDLs
+ *   which Cloud transparently backs with SharedMergeTree/SharedAggregatingMergeTree.
+ * - Fresh installs (raw table didn't exist yet) or CLICKHOUSE_ENABLE_ROLLUP_MV=true create the MV.
+ * - Self-hosted standalone fallback requires CLICKHOUSE_ALLOW_STANDALONE=true.
  */
 export async function initializeClickHouseTelemetrySchema(client = defaultUptimeClickhouse) {
   const allowStandalone = process.env.CLICKHOUSE_ALLOW_STANDALONE === "true" || process.env.CLICKHOUSE_ALLOW_STANDALONE === "1";
-  const enableRollupMV = process.env.CLICKHOUSE_ENABLE_ROLLUP_MV === "true" || process.env.CLICKHOUSE_ENABLE_ROLLUP_MV === "1";
+  const enableRollupMVEnv = process.env.CLICKHOUSE_ENABLE_ROLLUP_MV === "true" || process.env.CLICKHOUSE_ENABLE_ROLLUP_MV === "1";
+
+  let existingObjects = new Map();
+  try {
+    existingObjects = await getExistingTelemetryObjects(client);
+  } catch {
+    // Proceed cleanly even if metadata query fails before creation
+  }
+
+  const rawTableExistedBefore = existingObjects.has(CLICKHOUSE_TELEMETRY_TABLE);
+  const shouldCreateRollupMV = enableRollupMVEnv || !rawTableExistedBefore;
+  const isCloud = await detectClickHouseCloud(client);
+
+  const createStandaloneOrCloudTables = async (modeLabel) => {
+    await client.command({ query: getTelemetryStandaloneDDL(CLICKHOUSE_TELEMETRY_TABLE) });
+    await client.command({ query: getHourlyRollupsStandaloneDDL(CLICKHOUSE_HOURLY_ROLLUPS_TABLE) });
+    await client.command({ query: getDailyRollupsStandaloneDDL(CLICKHOUSE_DAILY_ROLLUPS_TABLE) });
+    if (shouldCreateRollupMV) {
+      await client.command({ query: getHourlyRollupsMVDDL() });
+      console.log(`[ClickHouse] Verified Materialized View ${CLICKHOUSE_HOURLY_ROLLUPS_MV}.`);
+    }
+    console.log(`[ClickHouse] Verified ${modeLabel} telemetry & rollup tables.`);
+  };
 
   try {
+    if (isCloud) {
+      await createStandaloneOrCloudTables("ClickHouse Cloud (SharedMergeTree)");
+      verifiedSchemaClients.add(client);
+      return;
+    }
+
     // 1. Raw Telemetry Table (7-Day Retention)
     await client.command({ query: getTelemetryReplicatedDDL(CLICKHOUSE_TELEMETRY_TABLE) });
     console.log(`[ClickHouse] Verified ReplicatedMergeTree for ${CLICKHOUSE_TELEMETRY_TABLE} (Keeper: /clickhouse/tables/{shard}/${CLICKHOUSE_TELEMETRY_TABLE}_${KEEPER_SCHEMA_VERSION}).`);
@@ -527,31 +620,29 @@ export async function initializeClickHouseTelemetrySchema(client = defaultUptime
     console.log(`[ClickHouse] Verified ReplicatedAggregatingMergeTree for ${CLICKHOUSE_DAILY_ROLLUPS_TABLE} (Keeper: /clickhouse/tables/{shard}/${CLICKHOUSE_DAILY_ROLLUPS_TABLE}_${KEEPER_SCHEMA_VERSION}).`);
 
     // 4. Materialized View (Enabled for fresh installs or when explicitly configured)
-    if (enableRollupMV) {
+    if (shouldCreateRollupMV) {
       await client.command({ query: getHourlyRollupsMVDDL() });
       console.log(`[ClickHouse] Verified Materialized View ${CLICKHOUSE_HOURLY_ROLLUPS_MV}.`);
     } else {
       console.log(`[ClickHouse] Rollup Materialized View creation deferred (enable via CLICKHOUSE_ENABLE_ROLLUP_MV=true or operator migration script).`);
     }
 
+    verifiedSchemaClients.add(client);
   } catch (err) {
-    const isKeeperError = err.message && (
-      err.message.includes("No ZooKeeper") ||
-      err.message.includes("ZooKeeper") ||
-      err.message.includes("Keeper") ||
-      err.message.includes("Coordination")
-    );
+    const msg = err?.message || "";
+    const isKeeperOrCloudError =
+      msg.includes("No ZooKeeper") ||
+      msg.includes("ZooKeeper") ||
+      msg.includes("Keeper") ||
+      msg.includes("Coordination") ||
+      msg.includes("SharedMergeTree") ||
+      msg.includes("replicated_deduplication_window");
 
-    if (isKeeperError && allowStandalone) {
-      console.warn("[ClickHouse] Keeper error encountered, but CLICKHOUSE_ALLOW_STANDALONE=true is set. Falling back to standalone engines for local dev.");
-      await client.command({ query: getTelemetryStandaloneDDL(CLICKHOUSE_TELEMETRY_TABLE) });
-      await client.command({ query: getHourlyRollupsStandaloneDDL(CLICKHOUSE_HOURLY_ROLLUPS_TABLE) });
-      await client.command({ query: getDailyRollupsStandaloneDDL(CLICKHOUSE_DAILY_ROLLUPS_TABLE) });
-      if (enableRollupMV) {
-        await client.command({ query: getHourlyRollupsMVDDL() });
-      }
-      console.log(`[ClickHouse] Initialized standalone tables for local dev.`);
-    } else if (isKeeperError) {
+    if (isKeeperOrCloudError && (allowStandalone || isCloud)) {
+      console.warn(`[ClickHouse] Falling back to standalone/Cloud MergeTree DDL (${err.message}).`);
+      await createStandaloneOrCloudTables(isCloud ? "ClickHouse Cloud" : "standalone");
+      verifiedSchemaClients.add(client);
+    } else if (isKeeperOrCloudError) {
       const errorMsg = `[ClickHouse] FATAL: Replicated table initialization failed due to Keeper session error: "${err.message}". ` +
         `Automatic fallback to standalone MergeTree is DISABLED in production to prevent silent un-replicated split-brain tables. ` +
         `If running local development without Keeper, explicitly set CLICKHOUSE_ALLOW_STANDALONE=true.`;
@@ -562,5 +653,42 @@ export async function initializeClickHouseTelemetrySchema(client = defaultUptime
       throw err;
     }
   }
+}
+
+/**
+ * Concurrency-safe lazy verifier called before ClickHouse reads/writes/reconciliation.
+ * Costs 0 queries once verified for a given client unless force=true.
+ */
+export async function ensureClickHouseTelemetrySchema(
+  client = defaultUptimeClickhouse,
+  { force = false } = {}
+) {
+  if (!force && verifiedSchemaClients.has(client)) return;
+
+  if (!force && pendingSchemaInit.has(client)) {
+    return pendingSchemaInit.get(client);
+  }
+
+  const initPromise = (async () => {
+    try {
+      if (!force) {
+        const existing = await getExistingTelemetryObjects(client);
+        const hasAllTables =
+          existing.has(CLICKHOUSE_TELEMETRY_TABLE) &&
+          existing.has(CLICKHOUSE_HOURLY_ROLLUPS_TABLE) &&
+          existing.has(CLICKHOUSE_DAILY_ROLLUPS_TABLE);
+        if (hasAllTables) {
+          verifiedSchemaClients.add(client);
+          return;
+        }
+      }
+      await initializeClickHouseTelemetrySchema(client);
+    } finally {
+      pendingSchemaInit.delete(client);
+    }
+  })();
+
+  pendingSchemaInit.set(client, initPromise);
+  return initPromise;
 }
 

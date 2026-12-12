@@ -4,6 +4,7 @@ export const ch = createClient({
   url: process.env.UPTIMER_CLICKHOUSE_HTTP_URL || 'http://localhost:8123',
   username: process.env.UPTIMER_CLICKHOUSE_RO_USER || 'default',
   password: process.env.UPTIMER_CLICKHOUSE_RO_PASSWORD || '',
+  database: process.env.UPTIMER_CLICKHOUSE_DB || 'default',
   request_timeout: 10000,
   compression: { response: true },
   clickhouse_settings: {
@@ -18,6 +19,7 @@ export const chWrite = createClient({
   url: process.env.UPTIMER_CLICKHOUSE_HTTP_URL || 'http://localhost:8123',
   username: process.env.UPTIMER_CLICKHOUSE_RW_USER || 'default',
   password: process.env.UPTIMER_CLICKHOUSE_RW_PASSWORD || '',
+  database: process.env.UPTIMER_CLICKHOUSE_DB || 'default',
   request_timeout: 10000,
   compression: { request: true },
   clickhouse_settings: {

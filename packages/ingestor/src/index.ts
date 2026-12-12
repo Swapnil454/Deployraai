@@ -14,6 +14,7 @@ import { adminRouter } from './routes/admin.js';
 import { rumRouter } from './routes/rum.js';
 import { profilesRouter } from './routes/profiles.js';
 import { metricsRouter } from './routes/metrics.js';
+import { vitalsRouter } from './routes/vitals.js';
 
 const app = Fastify({
   logger: true,
@@ -24,7 +25,8 @@ const app = Fastify({
 app.register(cors, {
   origin: '*',
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'x-rum-key', 'x-tracepilot-project-id', 'x-yourplatform-project', 'x-yourplatform-deploy', 'x-deploy-id', 'x-project-id', 'x-service-name', 'x-profile-type'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'x-rum-key', 'x-tracepilot-project-id', 'x-yourplatform-project', 'x-yourplatform-deploy', 'x-deploy-id', 'x-project-id', 'x-service-name', 'x-profile-type', 'traceparent', 'tracestate', 'baggage'],
+  maxAge: 86400,
 });
 
 // Decompress gzip OTLP payloads sent by Go / Python OpenTelemetry exporters
@@ -71,6 +73,7 @@ app.register(rumRouter, { prefix: '/v1/rum' });
 app.register(adminRouter, { prefix: '/admin' });
 app.register(profilesRouter, { prefix: '/v1/profiles' });
 app.register(metricsRouter, { prefix: '/v1/metrics' });
+app.register(vitalsRouter, { prefix: '/v1/vitals' });
 
 import { sourcemapsRouter } from './routes/sourcemaps.js';
 app.register(sourcemapsRouter, { prefix: '/v1/sourcemaps' });

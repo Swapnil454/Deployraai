@@ -2,7 +2,7 @@ import { uptimeDb } from "./db.js";
 import { validateMonitorPayload } from "./validation.js";
 import { isMonitorUnderMaintenance } from "./maintenanceEvaluation.js";
 import { ch } from "../utils/clickhouse.js";
-import { deleteMonitorsAndClearData, getProberSystemStatus, setAutoNativeProber } from "./service.js";
+import { deleteMonitorsAndClearData, getProberSystemStatus, setAutoNativeProber, nudgeUptimeScheduler } from "./service.js";
 import { ensureTeamSchema, requireUptimeAccess } from "./teamController.js";
 import { ensureIntegrationsSchema, syncMonitorIntegrations } from "./integrationController.js";
 
@@ -113,7 +113,10 @@ export async function listMonitors(req, res) {
       COALESCE(hs.status, m.status) AS status,
       COALESCE(hs.last_ping_at, m.last_ping_at) AS last_ping_at,
       COALESCE(hs.next_expected_at, m.next_expected_at) AS next_expected_at,
-      COALESCE(hs.last_ping_at, m.last_checked_at) AS last_checked_at,
+      GREATEST(
+        COALESCE(hs.last_ping_at, m.last_checked_at, latest_check.checked_at),
+        COALESCE(latest_check.checked_at, hs.last_ping_at, m.last_checked_at)
+      ) AS last_checked_at,
       g.name AS group_name,
       COALESCE(
         (SELECT ARRAY_AGG(mn.member_id) FROM uptime_monitor_notifications mn WHERE mn.monitor_id = m.id),
@@ -365,6 +368,16 @@ export async function getMonitorDashboard(req, res) {
       }
     } catch (pgErr) {
       console.warn("[getMonitorDashboard] PostgreSQL chart fallback also failed:", pgErr.message);
+    }
+  }
+
+  if (checksForChart.length > 0 && checksForChart[0]?.checked_at) {
+    const latestTs = new Date(checksForChart[0].checked_at);
+    if (!Number.isNaN(latestTs.getTime())) {
+      const existingTs = monitor.last_checked_at ? new Date(monitor.last_checked_at).getTime() : 0;
+      if (latestTs.getTime() > existingTs) {
+        monitor.last_checked_at = latestTs.toISOString();
+      }
     }
   }
 
@@ -653,6 +666,7 @@ export async function createMonitor(req, res) {
         req.body.notification_integration_ids
       );
     }
+    nudgeUptimeScheduler();
     res.status(201).json({ monitor: { ...rows[0], notification_member_ids, notification_integration_ids } });
   } catch (error) {
     res.status(400).json({ error: error.message || "Invalid monitor configuration." });
@@ -686,6 +700,9 @@ export async function pauseMonitor(req, res) {
     );
   }
 
+  if (!isPaused) {
+    nudgeUptimeScheduler();
+  }
   res.json({ monitor: rows[0] });
 }
 
@@ -831,6 +848,7 @@ export async function updateMonitor(req, res) {
         req.body.notification_integration_ids
       );
     }
+    nudgeUptimeScheduler();
     res.json({
       monitor: {
         ...rows[0],

@@ -9,6 +9,10 @@ import {
 } from "lucide-react";
 import { ProjectAvatar } from "@/components/dashboard/ProjectAvatar";
 import QRCode from "react-qr-code";
+import { DeploymentResourcesTab } from "@/components/deployments/DeploymentResourcesTab";
+import { DeploymentSourceTab } from "@/components/deployments/DeploymentSourceTab";
+import { DeploymentOpenGraphTab } from "@/components/deployments/DeploymentOpenGraphTab";
+import { DeploymentLogsTab } from "@/components/deployments/DeploymentLogsTab";
 
 const TreeLine = ({ isLast }: { isLast?: boolean }) => (
   <svg width="16" height="24" viewBox="0 0 16 24" fill="none" className="absolute left-[-16px] top-[-12px] text-zinc-700">
@@ -81,9 +85,9 @@ function LiveMonitorWidget({ deployment, primaryDomain }: { deployment: any, pri
     : null;
 
   return (
-    <div className="w-full aspect-[16/10] rounded-lg border border-zinc-800 bg-[#0d0d0d] overflow-hidden flex flex-col">
+    <div className="w-full aspect-[16/10] rounded-xl border border-zinc-800 bg-[#18181d] overflow-hidden flex flex-col">
       {/* Header bar */}
-      <div className="flex items-center justify-between px-4 py-2.5 border-b border-zinc-800 bg-[#111]">
+      <div className="flex items-center justify-between px-4 py-2.5 border-b border-zinc-800 bg-[#21212a]">
         <div className="flex items-center gap-2">
           <div className={`h-2 w-2 rounded-full ${statusColor}`} />
           <span className="text-[13px] font-semibold text-white">Live Monitor</span>
@@ -207,6 +211,26 @@ export default function DeploymentDetailsPage() {
   const [showToast, setShowToast] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  const [activeTab, setActiveTab] = useState<'deployment' | 'logs' | 'resources' | 'source' | 'og'>('deployment');
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const tabParam = new URLSearchParams(window.location.search).get('tab');
+    if (tabParam === 'logs' || tabParam === 'resources' || tabParam === 'source' || tabParam === 'og') {
+      setActiveTab(tabParam);
+    }
+  }, []);
+
+  const selectTab = (tab: 'deployment' | 'logs' | 'resources' | 'source' | 'og') => {
+    setActiveTab(tab);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (tab === 'deployment') url.searchParams.delete('tab');
+      else url.searchParams.set('tab', tab);
+      window.history.replaceState({}, '', url.toString());
+    }
+  };
 
   const allDomainsToShow = useMemo(() => {
     if (!deployment) return [];
@@ -476,7 +500,7 @@ export default function DeploymentDetailsPage() {
   };
 
   if (loading || !deployment) {
-    return <div className="flex min-h-[calc(100vh-64px)] items-center justify-center bg-[#0a0a0a]"><Loader2 className="h-8 w-8 animate-spin text-zinc-500" /></div>;
+    return <div className="flex flex-1 min-h-[calc(100vh-64px)] items-center justify-center bg-black"><Loader2 className="h-8 w-8 animate-spin text-zinc-500" /></div>;
   }
 
   const isFailed = deployment.status === 'failed' || deployment.status === 'warning';
@@ -508,66 +532,126 @@ export default function DeploymentDetailsPage() {
   const shortId = deploymentId.substring(deploymentId.length - 9);
 
   return (
-    <div className="min-h-[calc(100vh-64px)] bg-[#0a0a0a] text-zinc-200 font-sans pb-20">
+    <div className="flex-1 bg-black text-zinc-200 font-sans pb-20">
       
       {/* VERCEL HEADER */}
-      <div className="border-b border-zinc-800 bg-[#0a0a0a] sticky top-0 z-10 px-6 pt-4">
-        <div className="max-w-[1400px] mx-auto">
+      <div className="border-b border-zinc-800 bg-black sticky top-0 z-10 px-6 pt-3.5">
+        <div className="max-w-[1560px] mx-auto">
 
           {/* Action Row */}
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center justify-between">
             {/* Tabs */}
-            <div className="flex items-center gap-6">
-              <button className="text-white text-[14px] font-medium border-b-2 border-white pb-1.5 -mb-[18px]">Deployment</button>
-              <button className="text-zinc-400 hover:text-zinc-200 text-[14px] font-medium pb-1.5 -mb-[18px] transition-colors" onClick={() => router.push(`/dashboard/logs/${deployment?.projectId?._id || deployment?.projectId}/${deploymentId}`)}>Logs</button>
-              <button className="text-zinc-400 hover:text-zinc-200 text-[14px] font-medium pb-1.5 -mb-[18px] transition-colors">Resources</button>
-              <button className="text-zinc-400 hover:text-zinc-200 text-[14px] font-medium pb-1.5 -mb-[18px] transition-colors">Source</button>
-              <button className="text-zinc-400 hover:text-zinc-200 text-[14px] font-medium pb-1.5 -mb-[18px] transition-colors">Open Graph</button>
+            <div className="flex items-center gap-7">
+              <button
+                type="button"
+                onClick={() => selectTab('deployment')}
+                className={`text-[15px] pb-3.5 border-b-2 transition-colors ${
+                  activeTab === 'deployment'
+                    ? 'text-white font-semibold border-white'
+                    : 'text-zinc-400 hover:text-zinc-200 font-medium border-transparent'
+                }`}
+              >
+                Deployment
+              </button>
+              <button
+                type="button"
+                onClick={() => selectTab('logs')}
+                className={`text-[15px] pb-3.5 border-b-2 transition-colors ${
+                  activeTab === 'logs'
+                    ? 'text-white font-semibold border-white'
+                    : 'text-zinc-400 hover:text-zinc-200 font-medium border-transparent'
+                }`}
+              >
+                Logs
+              </button>
+              <button
+                type="button"
+                onClick={() => selectTab('resources')}
+                className={`text-[15px] pb-3.5 border-b-2 transition-colors ${
+                  activeTab === 'resources'
+                    ? 'text-white font-semibold border-white'
+                    : 'text-zinc-400 hover:text-zinc-200 font-medium border-transparent'
+                }`}
+              >
+                Resources
+              </button>
+              <button
+                type="button"
+                onClick={() => selectTab('source')}
+                className={`text-[15px] pb-3.5 border-b-2 transition-colors ${
+                  activeTab === 'source'
+                    ? 'text-white font-semibold border-white'
+                    : 'text-zinc-400 hover:text-zinc-200 font-medium border-transparent'
+                }`}
+              >
+                Source
+              </button>
+              <button
+                type="button"
+                onClick={() => selectTab('og')}
+                className={`text-[15px] pb-3.5 border-b-2 transition-colors ${
+                  activeTab === 'og'
+                    ? 'text-white font-semibold border-white'
+                    : 'text-zinc-400 hover:text-zinc-200 font-medium border-transparent'
+                }`}
+              >
+                Open Graph
+              </button>
             </div>
           </div>
         </div>
       </div>
 
-      <div className="max-w-[1400px] mx-auto px-6 py-8">
+      <div className="max-w-[1560px] mx-auto px-6 py-8">
+        {activeTab === 'logs' ? (
+          <DeploymentLogsTab deployment={deployment} onRefresh={fetchDeployment} />
+        ) : activeTab === 'resources' ? (
+          <DeploymentResourcesTab deploymentId={deploymentId} />
+        ) : activeTab === 'source' ? (
+          <DeploymentSourceTab deploymentId={deploymentId} />
+        ) : activeTab === 'og' ? (
+          <DeploymentOpenGraphTab deploymentId={deploymentId} baseUrl={allDomainsToShow[0]} />
+        ) : (
+        <>
         {/* Main Details Card */}
-        <div className="border border-zinc-800 rounded-lg bg-[#0a0a0a] mb-6 relative">
-          <div className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between rounded-t-lg">
-            <h2 className="text-[15px] font-semibold text-white">Deployment Details</h2>
-            <div className="flex items-center gap-2">
+        <div className="border border-zinc-800 rounded-2xl bg-[#141417] mb-6 relative">
+          <div className="px-6 py-5 bg-[#1a1a20] border-b border-zinc-800 flex items-center justify-between rounded-t-2xl">
+            <h2 className="text-lg font-semibold text-white">Deployment Details</h2>
+            <div className="flex items-center gap-2.5">
               <button 
                 onClick={handleShare}
                 disabled={!isSuccess}
-                className={`flex items-center gap-2 px-3 py-1.5 rounded-md border border-zinc-800 text-[13px] font-medium transition-colors ${!isSuccess ? 'text-zinc-600 cursor-not-allowed opacity-60' : 'hover:bg-zinc-900 text-zinc-300'}`}
+                className={`flex items-center gap-2 px-3.5 py-2 rounded-lg border border-zinc-700 text-sm font-medium transition-colors ${!isSuccess ? 'bg-[#1a1a20] text-zinc-600 cursor-not-allowed opacity-60' : 'bg-[#232329] hover:bg-[#2d2d35] text-zinc-100'}`}
               >
                 {copied ? <CheckCircle2 className="h-4 w-4 text-green-500" /> : <Share className="h-4 w-4" />} 
                 {copied ? 'Copied' : 'Share'}
               </button>
               
-              <button onClick={() => router.push(`/dashboard/logs/${deployment?.projectId?._id || deployment?.projectId}/${deploymentId}`)} className="flex items-center gap-2 px-3 py-1.5 rounded-md border border-zinc-800 hover:bg-zinc-900 text-[13px] font-medium text-zinc-300 transition-colors">
+              <button onClick={() => selectTab('logs')} className="flex items-center gap-2 px-3.5 py-2 rounded-lg border border-zinc-700 bg-[#232329] hover:bg-[#2d2d35] text-sm font-medium text-zinc-100 transition-colors">
                 <List className="h-4 w-4" /> Logs
               </button>
 
-              <div className="relative flex rounded-md border border-zinc-800 divide-x divide-zinc-800 overflow-visible">
+              <div className="relative flex rounded-lg border border-zinc-700 divide-x divide-zinc-700 overflow-visible">
                 <button 
                   disabled={!isSuccess}
                   onClick={() => {
                     const url = getVisitUrl();
                     if (url !== '#') window.open(url.startsWith('http') ? url : `https://${url}`, '_blank');
                   }}
-                  className={`flex items-center gap-2 px-3 py-1.5 text-[13px] font-medium transition-colors rounded-l-[5px] ${!isSuccess ? 'bg-zinc-800 text-zinc-500 cursor-not-allowed opacity-60' : 'bg-white hover:bg-zinc-200 text-black'}`}
+                  className={`flex items-center gap-2 px-4 py-2 text-sm font-semibold transition-colors rounded-l-[7px] ${!isSuccess ? 'bg-zinc-800 text-zinc-500 cursor-not-allowed opacity-60' : 'bg-white hover:bg-zinc-200 text-black'}`}
                 >
                   Visit
                 </button>
                 <button 
                   disabled={!isSuccess}
                   onClick={() => setOpenQR(!openQR)}
-                  className={`flex items-center px-2 py-1.5 transition-colors rounded-r-[5px] ${!isSuccess ? 'bg-zinc-800 text-zinc-500 cursor-not-allowed opacity-60' : 'bg-white hover:bg-zinc-200 text-black'}`}
+                  className={`flex items-center px-2.5 py-2 transition-colors rounded-r-[7px] ${!isSuccess ? 'bg-zinc-800 text-zinc-500 cursor-not-allowed opacity-60' : 'bg-white hover:bg-zinc-200 text-black'}`}
                 >
                   <ChevronDown className="h-4 w-4" />
                 </button>
 
                 {openQR && (
-                  <div className="absolute top-[calc(100%+8px)] right-0 w-[280px] bg-[#0a0a0a] border border-zinc-800 rounded-xl shadow-2xl z-50 overflow-hidden">
+                  <div className="absolute top-[calc(100%+8px)] right-0 w-[280px] bg-[#1a1a20] border border-zinc-700 rounded-xl shadow-2xl z-50 overflow-hidden">
                     <div className="px-4 py-3 border-b border-zinc-800 flex items-center gap-2">
                        <Smartphone className="h-4 w-4 text-zinc-400" />
                        <span className="text-[13px] font-medium text-white">Visit with Toolbar</span>
@@ -595,13 +679,13 @@ export default function DeploymentDetailsPage() {
               <div className="relative ml-1">
                 <button 
                   onClick={() => setOpenMore(!openMore)}
-                  className="flex items-center px-2 py-1.5 rounded-md border border-zinc-800 hover:bg-zinc-900 text-zinc-300 transition-colors"
+                  className="flex items-center px-2.5 py-2 rounded-lg border border-zinc-700 bg-[#232329] hover:bg-[#2d2d35] text-zinc-200 transition-colors"
                 >
                   <MoreHorizontal className="h-4 w-4" />
                 </button>
                 
                 {openMore && (
-                  <div className="absolute top-[calc(100%+8px)] right-0 w-[240px] bg-[#0a0a0a] border border-zinc-800 rounded-xl shadow-2xl z-50 py-1.5">
+                  <div className="absolute top-[calc(100%+8px)] right-0 w-[240px] bg-[#1a1a20] border border-zinc-700 rounded-xl shadow-2xl z-50 py-1.5">
                     {isSuccess && isProd && !deployment.isLatest ? (
                       <button 
                         onClick={handleInstantRollback}
@@ -750,65 +834,65 @@ export default function DeploymentDetailsPage() {
                 
                 {/* Created */}
                 <div>
-                  <div className="text-[13px] text-zinc-500 mb-2">Created</div>
-                  <div className="flex items-center gap-2 text-[14px]">
+                  <div className="text-sm text-zinc-400 mb-2">Created</div>
+                  <div className="flex items-center gap-2 text-[15px]">
                     <img 
                       src={`https://github.com/${owner}.png`} 
                       alt={owner} 
-                      className="w-5 h-5 rounded-full border border-zinc-800 object-cover"
+                      className="w-5 h-5 rounded-full border border-zinc-700 object-cover"
                       onError={(e: any) => { e.currentTarget.style.display = 'none'; }}
                     />
-                    <span className="text-zinc-200">{owner}</span>
-                    <span className="text-zinc-500 ml-1">{timeAgo}</span>
+                    <span className="text-zinc-100 font-medium">{owner}</span>
+                    <span className="text-zinc-400 ml-1 text-sm">{timeAgo}</span>
                   </div>
                 </div>
 
                 {/* Status */}
                 <div>
-                  <div className="text-[13px] text-zinc-500 mb-2">Status</div>
-                  <div className="flex items-center gap-2 text-[14px]">
+                  <div className="text-sm text-zinc-400 mb-2">Status</div>
+                  <div className="flex items-center gap-2 text-[15px]">
                     {isSuccess ? (
-                      <div className="h-2 w-2 rounded-full bg-[#55c786]"></div>
+                      <div className="h-2.5 w-2.5 rounded-full bg-[#55c786]"></div>
                     ) : isFailed ? (
-                      <div className="h-2 w-2 rounded-full bg-[#f85149]"></div>
+                      <div className="h-2.5 w-2.5 rounded-full bg-[#f85149]"></div>
                     ) : isRunning ? (
-                      <div className="h-2 w-2 rounded-full bg-yellow-500"></div>
+                      <div className="h-2.5 w-2.5 rounded-full bg-yellow-500"></div>
                     ) : (
-                      <CircleDashed className="h-3 w-3 text-zinc-500" />
+                      <CircleDashed className="h-3.5 w-3.5 text-zinc-500" />
                     )}
-                    <span className="text-zinc-200 font-medium capitalize">{deployment.status === 'success' ? 'Ready' : deployment.status}</span>
-                    {deployment.isLatest && <span className="text-zinc-500 ml-1 text-[13px]">Latest</span>}
-                    {!deployment.isLatest && deployment.isLatestFrontend && <span className="text-zinc-500 ml-1 text-[13px]">Latest Frontend</span>}
-                    {!deployment.isLatest && deployment.isLatestBackend && <span className="text-zinc-500 ml-1 text-[13px]">Latest Backend</span>}
+                    <span className="text-zinc-100 font-medium capitalize">{deployment.status === 'success' ? 'Ready' : deployment.status}</span>
+                    {deployment.isLatest && <span className="text-zinc-400 ml-1 text-sm">Latest</span>}
+                    {!deployment.isLatest && deployment.isLatestFrontend && <span className="text-zinc-400 ml-1 text-sm">Latest Frontend</span>}
+                    {!deployment.isLatest && deployment.isLatestBackend && <span className="text-zinc-400 ml-1 text-sm">Latest Backend</span>}
                   </div>
                 </div>
 
                 {/* Duration */}
                 <div>
-                  <div className="text-[13px] text-zinc-500 mb-2">Duration</div>
-                  <div className="flex items-center gap-1.5 text-[14px]">
-                    <Clock className="h-3.5 w-3.5 text-zinc-400" />
-                    <span className="text-zinc-200 font-mono">{durationSec !== null ? `${durationSec}s` : '—'}</span>
-                    <span className="text-zinc-500 ml-1">{timeAgo}</span>
+                  <div className="text-sm text-zinc-400 mb-2">Duration</div>
+                  <div className="flex items-center gap-1.5 text-[15px]">
+                    <Clock className="h-4 w-4 text-zinc-400" />
+                    <span className="text-zinc-100 font-medium">{durationSec !== null ? `${durationSec}s` : '—'}</span>
+                    <span className="text-zinc-400 ml-1 text-sm">{timeAgo}</span>
                   </div>
                 </div>
 
                 {/* Environment */}
                 <div>
-                  <div className="text-[13px] text-zinc-500 mb-2">Environment</div>
+                  <div className="text-sm text-zinc-400 mb-2">Environment</div>
                   <div className="flex items-center gap-2">
-                    <span className={`inline-flex items-center gap-1.5 text-[14px] ${isProd ? 'text-zinc-200' : 'text-zinc-300'}`}>
+                    <span className={`inline-flex items-center gap-1.5 text-[15px] font-medium ${isProd ? 'text-zinc-100' : 'text-zinc-200'}`}>
                       <ArrowUpCircle className="h-4 w-4 text-zinc-400" />
                       {isProd ? 'Production' : 'Preview'}
                     </span>
                     {isProd && deployment.isLatest && (
-                      <span className="bg-[#1f3a5f] text-blue-400 text-[10px] font-semibold px-2 py-0.5 rounded-full">CURRENT</span>
+                      <span className="bg-blue-600 text-white text-[11px] font-semibold px-2 py-0.5 rounded-md">CURRENT</span>
                     )}
                     {isProd && !deployment.isLatest && deployment.isLatestFrontend && (
-                      <span className="bg-[#1f3a5f] text-blue-400 text-[10px] font-semibold px-2 py-0.5 rounded-full">CURRENT FRONTEND</span>
+                      <span className="bg-blue-600 text-white text-[11px] font-semibold px-2 py-0.5 rounded-md">CURRENT FRONTEND</span>
                     )}
                     {isProd && !deployment.isLatest && deployment.isLatestBackend && (
-                      <span className="bg-[#1f3a5f] text-blue-400 text-[10px] font-semibold px-2 py-0.5 rounded-full">CURRENT BACKEND</span>
+                      <span className="bg-blue-600 text-white text-[11px] font-semibold px-2 py-0.5 rounded-md">CURRENT BACKEND</span>
                     )}
                   </div>
                 </div>
@@ -817,20 +901,20 @@ export default function DeploymentDetailsPage() {
 
               {/* Domains */}
               <div className="mb-6">
-                <div className="text-[13px] text-zinc-500 mb-2">Domains</div>
-                <div className="text-[14px] ml-1">
+                <div className="text-sm text-zinc-400 mb-2">Domains</div>
+                <div className="text-[15px] ml-1">
                   {allDomainsToShow.length > 0 ? (
                     <>
                       {/* Parent Domain */}
-                      <div className="flex items-center gap-2 group relative z-10 bg-[#0a0a0a] py-0.5">
-                        <Globe className="h-4 w-4 text-zinc-500" />
-                        <a href={allDomainsToShow[0].startsWith('http') ? allDomainsToShow[0] : `https://${allDomainsToShow[0]}`} target="_blank" rel="noopener noreferrer" className="text-zinc-200 hover:underline font-medium">
+                      <div className="flex items-center gap-2 group relative z-10 bg-[#141417] py-0.5">
+                        <Globe className="h-4 w-4 text-zinc-400" />
+                        <a href={allDomainsToShow[0].startsWith('http') ? allDomainsToShow[0] : `https://${allDomainsToShow[0]}`} target="_blank" rel="noopener noreferrer" className="text-zinc-100 hover:underline font-medium">
                           {allDomainsToShow[0].replace('https://', '').replace('http://', '')}
                         </a>
                         {allDomainsToShow.length > 1 && (
-                          <span className="bg-zinc-800 text-zinc-300 text-[11px] font-medium px-1.5 py-0.5 rounded ml-1">+{allDomainsToShow.length - 1}</span>
+                          <span className="bg-zinc-800 text-zinc-200 text-xs font-medium px-2 py-0.5 rounded ml-1">+{allDomainsToShow.length - 1}</span>
                         )}
-                        <ExternalLink className="h-3.5 w-3.5 text-zinc-600 opacity-0 group-hover:opacity-100 transition-opacity" />
+                        <ExternalLink className="h-3.5 w-3.5 text-zinc-500 opacity-0 group-hover:opacity-100 transition-opacity" />
                       </div>
                       
                       {/* Children Domains */}
@@ -839,7 +923,7 @@ export default function DeploymentDetailsPage() {
                           {allDomainsToShow.slice(1).map((domainStr: string, idx: number) => (
                             <div key={idx} className="flex items-center gap-2 relative py-1">
                               <TreeLine isLast={idx === allDomainsToShow.length - 2} />
-                              <a href={domainStr.startsWith('http') ? domainStr : `https://${domainStr}`} target="_blank" rel="noopener noreferrer" className="text-zinc-400 hover:text-zinc-200 hover:underline truncate max-w-[300px] text-[13px] z-10">
+                              <a href={domainStr.startsWith('http') ? domainStr : `https://${domainStr}`} target="_blank" rel="noopener noreferrer" className="text-zinc-300 hover:text-white hover:underline truncate max-w-[320px] text-sm z-10">
                                 {domainStr.replace('https://', '').replace('http://', '')}
                               </a>
                             </div>
@@ -855,18 +939,18 @@ export default function DeploymentDetailsPage() {
 
               {/* Source */}
               <div>
-                <div className="text-[13px] text-zinc-500 mb-2">Source</div>
-                <div className="text-[14px] ml-1">
-                  <div className="flex items-center gap-2 group relative z-10 bg-[#0a0a0a] py-0.5">
-                    <GitBranch className="h-4 w-4 text-zinc-500" />
-                    <span className="text-zinc-200 font-mono text-[13px] font-medium">{deployment.source?.branch || 'main'}</span>
+                <div className="text-sm text-zinc-400 mb-2">Source</div>
+                <div className="text-[15px] ml-1">
+                  <div className="flex items-center gap-2 group relative z-10 bg-[#141417] py-0.5">
+                    <GitBranch className="h-4 w-4 text-zinc-400" />
+                    <span className="text-zinc-100 text-[15px] font-medium">{deployment.source?.branch || 'main'}</span>
                   </div>
                   <div className="pl-6 mt-1">
-                    <div className="flex items-center gap-2 text-zinc-400 relative py-1">
+                    <div className="flex items-center gap-2 text-zinc-300 relative py-1">
                       <TreeLine isLast={true} />
-                      <GitCommit className="h-4 w-4 text-zinc-500 z-10" />
-                      <span className="font-mono text-zinc-300 text-[13px] z-10">{shortCommitSha}</span>
-                      <span className="truncate max-w-[300px] text-[13px] text-zinc-400 z-10">{deployment.source?.commitMessage || 'Manual deployment'}</span>
+                      <GitCommit className="h-4 w-4 text-zinc-400 z-10" />
+                      <span className="text-zinc-200 text-sm font-medium z-10">{shortCommitSha}</span>
+                      <span className="truncate max-w-[340px] text-sm text-zinc-300 z-10">{deployment.source?.commitMessage || 'Manual deployment'}</span>
                     </div>
                   </div>
                 </div>
@@ -882,27 +966,27 @@ export default function DeploymentDetailsPage() {
           {/* Settings */}
           <AccordionItem 
             title="Deployment Settings" 
-            badge="3 Recommendations" badgeColor="bg-blue-500/20 text-blue-400"
+            badge="3 Recommendations" badgeColor="bg-blue-600 text-white"
             isOpen={openSettings} 
             toggle={() => setOpenSettings(!openSettings)}
           >
-            <div className="p-4 text-[14px] text-zinc-400">
-              <div className="grid grid-cols-2 gap-4">
+            <div className="p-5 bg-[#101013] text-[14px] text-zinc-300">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <span className="font-medium text-zinc-300">Build Command: </span> 
-                  <code className="bg-zinc-900 px-1.5 py-0.5 rounded font-mono text-xs">{deployment.configSnapshot?.buildCommand || 'npm run build'}</code>
+                  <span className="font-medium text-zinc-400">Build Command: </span> 
+                  <code className="bg-[#232329] border border-zinc-700 px-2 py-0.5 rounded font-mono text-xs text-zinc-100">{deployment.configSnapshot?.buildCommand || 'npm run build'}</code>
                 </div>
                 <div>
-                  <span className="font-medium text-zinc-300">Install Command: </span> 
-                  <code className="bg-zinc-900 px-1.5 py-0.5 rounded font-mono text-xs">{deployment.configSnapshot?.installCommand || 'npm install'}</code>
+                  <span className="font-medium text-zinc-400">Install Command: </span> 
+                  <code className="bg-[#232329] border border-zinc-700 px-2 py-0.5 rounded font-mono text-xs text-zinc-100">{deployment.configSnapshot?.installCommand || 'npm install'}</code>
                 </div>
                 <div>
-                  <span className="font-medium text-zinc-300">Output Directory: </span> 
-                  <code className="bg-zinc-900 px-1.5 py-0.5 rounded font-mono text-xs">{deployment.configSnapshot?.outputDirectory || 'dist'}</code>
+                  <span className="font-medium text-zinc-400">Output Directory: </span> 
+                  <code className="bg-[#232329] border border-zinc-700 px-2 py-0.5 rounded font-mono text-xs text-zinc-100">{deployment.configSnapshot?.outputDirectory || 'dist'}</code>
                 </div>
                 <div>
-                  <span className="font-medium text-zinc-300">Node Version: </span> 
-                  <span className="text-zinc-400">18.x</span>
+                  <span className="font-medium text-zinc-400">Node Version: </span> 
+                  <span className="text-zinc-200 font-medium">18.x</span>
                 </div>
               </div>
             </div>
@@ -914,17 +998,17 @@ export default function DeploymentDetailsPage() {
             rightContent={
               <div className="flex items-center gap-4">
                 {isFailed && <span className="flex items-center gap-1.5 text-red-400 text-[13px] font-medium"><AlertTriangle className="h-4 w-4" /> 1</span>}
-                <span className="text-zinc-400 text-[14px] font-mono">{durationSec ? `${durationSec}s` : ''}</span>
-                {isSuccess ? <div className="h-5 w-5 rounded-full bg-blue-500 flex items-center justify-center"><CheckCircle2 className="h-3 w-3 text-white" /></div> : 
-                 isFailed ? <div className="h-5 w-5 rounded-full bg-red-500 flex items-center justify-center"><AlertTriangle className="h-3 w-3 text-white" /></div> :
-                 <Loader2 className="h-4 w-4 text-zinc-500 animate-spin" />}
+                <span className="text-zinc-300 text-[13px] font-semibold">{durationSec ? `${durationSec}s` : ''}</span>
+                {isSuccess ? <div className="h-5 w-5 rounded-full bg-blue-600 flex items-center justify-center"><CheckCircle2 className="h-3 w-3 text-white" /></div> : 
+                 isFailed ? <div className="h-5 w-5 rounded-full bg-rose-600 flex items-center justify-center"><AlertTriangle className="h-3 w-3 text-white" /></div> :
+                 <Loader2 className="h-4 w-4 text-zinc-400 animate-spin" />}
               </div>
             }
             isOpen={openLogs} 
             toggle={() => setOpenLogs(!openLogs)}
           >
-            <div className="p-4 bg-[#050505]">
-              <div className="bg-[#050505] rounded-lg p-2 max-h-[400px] overflow-y-auto font-mono text-[13px] space-y-1.5">
+            <div className="p-4 bg-[#101013]">
+              <div className="bg-[#141417] border border-zinc-800 rounded-xl p-4 max-h-[420px] overflow-y-auto font-mono text-[14px] leading-6 space-y-1.5">
                 {deployment.logs && deployment.logs.length > 0 ? deployment.logs.map((log: any, idx: number) => (
                   <div key={idx} className="flex gap-4 group">
                     <span className="text-zinc-600 select-none w-16 shrink-0">{new Date(log.timestamp).toLocaleTimeString([], {hour12: false, hour: '2-digit', minute:'2-digit', second:'2-digit'})}</span>
@@ -1148,10 +1232,10 @@ export default function DeploymentDetailsPage() {
               <p className="mb-4">Domains are automatically assigned upon successful deployment.</p>
               <div className="space-y-2">
                 {allDomainsToShow.length > 0 ? allDomainsToShow.map((domainStr: string, idx: number) => (
-                  <div key={idx} className="flex items-center gap-3 p-3 bg-zinc-900/50 rounded-lg border border-zinc-800">
+                  <div key={idx} className="flex items-center gap-3 p-3 bg-[#18181d] rounded-xl border border-zinc-800">
                     <Globe className="h-4 w-4 text-emerald-400" />
-                    <span className="text-zinc-200">{domainStr}</span>
-                    <span className="ml-auto text-[12px] bg-emerald-500/10 text-emerald-400 px-2 py-0.5 rounded-full border border-emerald-500/20">Assigned</span>
+                    <span className="text-zinc-100 font-medium">{domainStr}</span>
+                    <span className="ml-auto text-xs bg-emerald-600 text-white font-semibold px-2.5 py-0.5 rounded-md">Assigned</span>
                   </div>
                 )) : (
                   isSuccess && <span className="text-zinc-500 italic">No domains configured.</span>
@@ -1161,11 +1245,13 @@ export default function DeploymentDetailsPage() {
           </AccordionItem>
 
         </div>
+        </>
+        )}
       </div>
 
       {/* Toast Notification */}
       {showToast && (
-        <div className="fixed bottom-6 right-6 bg-[#0a0a0a] border border-zinc-800 text-white px-4 py-3 rounded-lg shadow-2xl flex items-center gap-3 z-50 animate-in fade-in slide-in-from-bottom-5">
+        <div className="fixed bottom-6 right-6 bg-[#1a1a20] border border-zinc-700 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 z-50 animate-in fade-in slide-in-from-bottom-5">
           <CheckCircle2 className="h-4 w-4 text-emerald-500" />
           <span className="text-[13px] font-medium">Link copied to clipboard</span>
         </div>
@@ -1174,12 +1260,12 @@ export default function DeploymentDetailsPage() {
       {/* Delete Modal */}
       {showDeleteModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm animate-in fade-in">
-          <div className="w-full max-w-[500px] bg-[#0a0a0a] border border-zinc-800 rounded-xl overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200">
+          <div className="w-full max-w-[500px] bg-[#141417] border border-zinc-700 rounded-2xl overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200">
             <div className="p-6">
               <h2 className="text-[18px] font-semibold text-white mb-6">Delete Deployment</h2>
-              <div className="text-[14px] text-zinc-400 space-y-4 leading-relaxed">
+              <div className="text-[14px] text-zinc-300 space-y-4 leading-relaxed">
                 <p>
-                  <strong className="text-zinc-200">NOTE:</strong> Deployments that are not actively receiving any traffic do not generate any costs nor count towards any limits.
+                  <strong className="text-white">NOTE:</strong> Deployments that are not actively receiving any traffic do not generate any costs nor count towards any limits.
                 </p>
                 <p>
                   Deleting this deployment will prevent you from instantly reverting and might break links used in integrations, such as the ones in the pull requests of your Git provider.
@@ -1187,18 +1273,18 @@ export default function DeploymentDetailsPage() {
                 <p className="text-white font-medium">Are you sure you want to continue?</p>
               </div>
             </div>
-            <div className="px-6 py-4 border-t border-zinc-800 bg-[#0f0f0f] flex items-center justify-between">
+            <div className="px-6 py-4 border-t border-zinc-800 bg-[#1a1a20] flex items-center justify-between">
               <button 
                 onClick={() => setShowDeleteModal(false)}
                 disabled={isDeleting}
-                className="px-4 py-2 text-[14px] font-medium text-zinc-300 hover:text-white transition-colors disabled:opacity-50 border border-zinc-700 hover:bg-zinc-800 rounded-md"
+                className="px-4 py-2 text-[14px] font-medium text-zinc-200 hover:text-white transition-colors disabled:opacity-50 border border-zinc-700 bg-[#232329] hover:bg-[#2d2d35] rounded-lg"
               >
                 Cancel
               </button>
               <button 
                 onClick={handleDelete}
                 disabled={isDeleting}
-                className="px-4 py-2 text-[14px] font-medium bg-white hover:bg-zinc-200 text-black rounded-md flex items-center gap-2 transition-colors disabled:opacity-50"
+                className="px-4 py-2 text-[14px] font-medium bg-white hover:bg-zinc-200 text-black rounded-lg flex items-center gap-2 transition-colors disabled:opacity-50"
               >
                 {isDeleting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                 Delete
@@ -1213,16 +1299,16 @@ export default function DeploymentDetailsPage() {
 
 function AccordionItem({ title, badge, badgeColor, rightContent, children, isOpen, toggle }: any) {
   return (
-    <div className="border border-zinc-800 rounded-lg bg-[#0a0a0a] overflow-hidden">
+    <div className="border border-zinc-800 rounded-2xl bg-[#141417] overflow-hidden">
       <button 
         onClick={toggle}
-        className="w-full flex items-center justify-between px-5 py-4 bg-[#0f0f0f] hover:bg-zinc-900/80 transition-colors text-left"
+        className="w-full flex items-center justify-between px-6 py-5 bg-[#1a1a20] hover:bg-[#232329] transition-colors text-left"
       >
         <div className="flex items-center gap-3">
-          <ChevronRight className={`h-4 w-4 text-zinc-500 transition-transform duration-200 ${isOpen ? 'rotate-90' : ''}`} />
-          <span className="text-[15px] font-medium text-white">{title}</span>
+          <ChevronRight className={`h-4 w-4 text-zinc-400 transition-transform duration-200 ${isOpen ? 'rotate-90' : ''}`} />
+          <span className="text-[17px] font-semibold text-white">{title}</span>
           {badge && (
-            <span className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${badgeColor}`}>
+            <span className={`px-2.5 py-0.5 rounded-md text-xs font-semibold ${badgeColor}`}>
               {badge}
             </span>
           )}
@@ -1230,7 +1316,7 @@ function AccordionItem({ title, badge, badgeColor, rightContent, children, isOpe
         {rightContent && <div>{rightContent}</div>}
       </button>
       {isOpen && (
-        <div className="border-t border-zinc-800">
+        <div className="border-t border-zinc-800 bg-[#101013]">
           {children}
         </div>
       )}

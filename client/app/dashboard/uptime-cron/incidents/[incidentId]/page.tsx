@@ -174,23 +174,23 @@ function ResponsePanel({
   return (
     <div className="space-y-5">
       {/* Request card */}
-      <section className="overflow-hidden rounded-lg border border-[#1f2026] bg-[#0c0d11]">
-        <div className="border-b border-[#1f2026] bg-[#111217] px-4 py-2.5">
+      <section className="overflow-hidden rounded-xl border border-zinc-700/75 bg-[#161619] shadow-sm">
+        <div className="border-b border-zinc-700/75 bg-[#202025] px-4 py-3">
           <h3 className="text-[13px] font-semibold text-white">Request</h3>
         </div>
         <div className="p-4">
-          <div className="flex items-center gap-2 rounded-lg border border-[#23252d] bg-[#090a0d] px-3 py-2 text-xs font-mono">
-            <span className="shrink-0 rounded border border-[#272a34] bg-[#161820] px-2 py-0.5 text-[11px] font-semibold text-zinc-200">
+          <div className="flex items-center gap-2 rounded-lg border border-zinc-700/80 bg-[#111114] px-3 py-2 text-xs font-mono">
+            <span className="shrink-0 rounded border border-zinc-700/80 bg-[#242429] px-2 py-0.5 text-[11px] font-semibold text-zinc-200">
               {protocolLabel}
             </span>
-            <span className="min-w-0 flex-1 truncate text-zinc-300" title={url}>
+            <span className="min-w-0 flex-1 truncate text-zinc-200" title={url}>
               {url}
             </span>
             <button
               type="button"
               onClick={copyUrl}
               title="Copy target"
-              className="shrink-0 rounded p-1 text-zinc-500 transition-colors hover:bg-[#1a1d26] hover:text-zinc-200"
+              className="shrink-0 rounded p-1 text-zinc-400 transition-colors hover:bg-[#242429] hover:text-zinc-100"
             >
               {copiedUrl ? (
                 <Check className="h-3.5 w-3.5 text-emerald-400" />
@@ -203,14 +203,14 @@ function ResponsePanel({
       </section>
 
       {/* Response Headers card */}
-      <section className="overflow-hidden rounded-lg border border-[#1f2026] bg-[#0c0d11]">
-        <div className="flex items-center justify-between border-b border-[#1f2026] bg-[#111217] px-4 py-2.5">
+      <section className="overflow-hidden rounded-xl border border-zinc-700/75 bg-[#161619] shadow-sm">
+        <div className="flex items-center justify-between border-b border-zinc-700/75 bg-[#202025] px-4 py-3">
           <h3 className="text-[13px] font-semibold text-white">Response Headers</h3>
           {Object.keys(headers).length > 0 && (
             <button
               type="button"
               onClick={copyHeaders}
-              className="inline-flex items-center gap-1 rounded border border-[#272a34] bg-[#161820] px-2 py-0.5 text-[11px] font-medium text-zinc-300 transition-colors hover:bg-[#1f222d] hover:text-white"
+              className="inline-flex items-center gap-1 rounded border border-zinc-700/80 bg-[#242429] px-2 py-0.5 text-[11px] font-medium text-zinc-200 transition-colors hover:border-zinc-600 hover:text-white"
             >
               {copiedHeaders ? (
                 <Check className="h-3 w-3 text-emerald-400" />
@@ -223,11 +223,11 @@ function ResponsePanel({
         </div>
         <div className="p-4">
           {Object.keys(headers).length === 0 ? (
-            <p className="text-[12.5px] text-zinc-500">
+            <p className="text-[12.5px] text-zinc-400">
               No response headers were captured for this check.
             </p>
           ) : (
-            <div className="max-h-72 overflow-y-auto rounded-lg border border-[#23252d] bg-[#090a0d] p-3">
+            <div className="max-h-72 overflow-y-auto rounded-lg border border-zinc-700/80 bg-[#111114] p-3">
               <pre className="whitespace-pre-wrap break-all font-mono text-[11px] leading-5 text-zinc-300">
                 {JSON.stringify(headers, null, 2)}
               </pre>
@@ -304,7 +304,7 @@ function IncidentDetailPageInner() {
 
   if (loading) {
     return (
-      <div className="flex w-full flex-auto shrink-0 items-center justify-center bg-[#09090b]">
+      <div className="flex w-full flex-auto shrink-0 items-center justify-center bg-black">
         <Loader2 className="h-6 w-6 animate-spin text-zinc-500" />
       </div>
     );
@@ -312,12 +312,12 @@ function IncidentDetailPageInner() {
 
   if (error || !data) {
     return (
-      <div className="flex w-full flex-auto shrink-0 flex-col items-center justify-center gap-4 bg-[#09090b] px-6 text-zinc-400">
+      <div className="flex w-full flex-auto shrink-0 flex-col items-center justify-center gap-4 bg-black px-6 text-zinc-400">
         <AlertCircle className="h-9 w-9 text-red-400" />
         <p className="text-[13.5px] text-zinc-300">{error ?? "Incident not found"}</p>
         <Link
           href={appendWorkspaceQuery("/dashboard/uptime-cron/incidents", workspaceId)}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#23252d] bg-[#111217] px-4 text-[13px] font-medium text-zinc-200 hover:bg-[#191b22]"
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-zinc-700/80 bg-[#18181b] px-4 text-[13px] font-medium text-zinc-200 hover:bg-[#242429]"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           Back to incidents
@@ -338,19 +338,19 @@ function IncidentDetailPageInner() {
   const regions = distinctRegions.length > 0 ? distinctRegions : ["Default Region"];
 
   return (
-    <main className="w-full min-w-0 flex-auto shrink-0 bg-[#09090b] px-6 py-7 pb-16 text-zinc-100 lg:px-10">
+    <main className="w-full min-w-0 flex-auto shrink-0 bg-black px-6 py-7 pb-16 text-zinc-100 lg:px-10">
       <div className="mx-auto w-full max-w-7xl space-y-6">
         {/* ── Header ── */}
         <div>
           <Link
             href={appendWorkspaceQuery("/dashboard/uptime-cron/incidents", workspaceId)}
-            className="mb-4 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-zinc-500 transition-colors hover:text-zinc-200"
+            className="mb-4 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-zinc-400 transition-colors hover:text-zinc-100"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Back to incidents</span>
           </Link>
 
-          <header className="flex flex-col justify-between gap-4 border-b border-[#1f2026] pb-6 md:flex-row md:items-end">
+          <header className="flex flex-col justify-between gap-4 border-b border-zinc-800 pb-6 md:flex-row md:items-end">
             <div className="min-w-0 space-y-2">
               <div className="flex flex-wrap items-center gap-2">
                 {isOngoing ? (
@@ -364,7 +364,7 @@ function IncidentDetailPageInner() {
                     Resolved Incident
                   </span>
                 )}
-                <span className="rounded border border-[#23252d] bg-[#14161c] px-2 py-0.5 font-mono text-[11px] font-medium text-zinc-300">
+                <span className="rounded border border-zinc-700/80 bg-[#242429] px-2 py-0.5 font-mono text-[11px] font-medium text-zinc-200">
                   {protocolLabel}
                 </span>
               </div>
@@ -389,7 +389,7 @@ function IncidentDetailPageInner() {
                 type="button"
                 onClick={() => void handleRefresh()}
                 disabled={refreshing}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#23252d] bg-[#111217] px-3.5 text-[13px] font-medium text-zinc-300 transition-colors hover:border-[#323540] hover:text-white disabled:opacity-50"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-zinc-700/80 bg-[#18181b] px-3.5 text-[13px] font-medium text-zinc-200 transition-colors hover:border-zinc-600 hover:bg-[#242429] hover:text-white disabled:opacity-50"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
                 <span>Refresh</span>
@@ -413,10 +413,10 @@ function IncidentDetailPageInner() {
           {/* Left column */}
           <div className="min-w-0 space-y-5">
             {/* Root cause card */}
-            <section className="overflow-hidden rounded-lg border border-[#1f2026] bg-[#0c0d11]">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1f2026] bg-[#111217] px-5 py-3">
+            <section className="overflow-hidden rounded-xl border border-zinc-700/75 bg-[#161619] shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-700/75 bg-[#202025] px-5 py-3">
                 <h2 className="text-[13.5px] font-semibold text-white">Root cause</h2>
-                <span className="inline-flex items-center gap-1.5 rounded-md border border-[#23252d] bg-[#161820] px-2.5 py-0.5 text-[11px] font-medium text-zinc-300">
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-zinc-700/80 bg-[#242429] px-2.5 py-0.5 text-[11px] font-medium text-zinc-200">
                   <Globe className="h-3 w-3 text-zinc-400" />
                   {regions[0]}
                 </span>
@@ -433,9 +433,9 @@ function IncidentDetailPageInner() {
             </section>
 
             {/* Key metrics grid */}
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <div className="rounded-lg border border-[#1f2026] bg-[#0c0d11] p-4">
-                <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="rounded-xl border border-zinc-700/75 bg-[#18181b] p-4 shadow-sm">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
                   Status
                 </p>
                 <p
@@ -450,8 +450,8 @@ function IncidentDetailPageInner() {
                 </p>
               </div>
 
-              <div className="rounded-lg border border-[#1f2026] bg-[#0c0d11] p-4">
-                <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+              <div className="rounded-xl border border-zinc-700/75 bg-[#18181b] p-4 shadow-sm">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
                   Duration
                 </p>
                 <p className="mt-1.5 text-lg font-semibold tabular-nums text-white">
@@ -466,8 +466,8 @@ function IncidentDetailPageInner() {
                 </p>
               </div>
 
-              <div className="rounded-lg border border-[#1f2026] bg-[#0c0d11] p-4">
-                <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+              <div className="rounded-xl border border-zinc-700/75 bg-[#18181b] p-4 shadow-sm">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
                   Affected Region
                 </p>
                 <div className="mt-2 flex flex-wrap gap-1.5">
@@ -493,20 +493,20 @@ function IncidentDetailPageInner() {
             </div>
 
             {/* Activity log */}
-            <section className="overflow-hidden rounded-lg border border-[#1f2026] bg-[#0c0d11]">
-              <div className="flex items-center justify-between border-b border-[#1f2026] bg-[#111217] px-5 py-3">
+            <section className="overflow-hidden rounded-xl border border-zinc-700/75 bg-[#161619] shadow-sm">
+              <div className="flex items-center justify-between border-b border-zinc-700/75 bg-[#202025] px-5 py-3">
                 <h2 className="text-[13.5px] font-semibold text-white">Activity log</h2>
-                <span className="text-[11.5px] text-zinc-500 tabular-nums">
+                <span className="text-[11.5px] text-zinc-400 tabular-nums">
                   {activity.length} {activity.length === 1 ? "entry" : "entries"}
                 </span>
               </div>
 
               {activity.length === 0 ? (
-                <div className="py-10 text-center text-[13px] text-zinc-500">
+                <div className="py-10 text-center text-[13px] text-zinc-400">
                   No activity recorded yet.
                 </div>
               ) : (
-                <div className="divide-y divide-[#181920]">
+                <div className="divide-y divide-zinc-800/90">
                   {activity.map((entry) => {
                     const meta = EVENT_META[entry.event_type] ?? {
                       label: entry.event_type.replace(/_/g, " "),
@@ -534,7 +534,7 @@ function IncidentDetailPageInner() {
                                 {meta.label}
                               </span>
                               {entry.status_code !== null && (
-                                <span className="rounded border border-[#23252d] bg-[#14161c] px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-zinc-300">
+                                <span className="rounded border border-zinc-700/80 bg-[#242429] px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-zinc-200">
                                   HTTP {entry.status_code}
                                 </span>
                               )}
@@ -572,11 +572,11 @@ function IncidentDetailPageInner() {
               headers={response_headers}
             />
 
-            <section className="overflow-hidden rounded-lg border border-[#1f2026] bg-[#0c0d11]">
-              <div className="border-b border-[#1f2026] bg-[#111217] px-4 py-2.5">
+            <section className="overflow-hidden rounded-xl border border-zinc-700/75 bg-[#161619] shadow-sm">
+              <div className="border-b border-zinc-700/75 bg-[#202025] px-4 py-3">
                 <h3 className="text-[13px] font-semibold text-white">Stats</h3>
               </div>
-              <div className="divide-y divide-[#181920] px-4 text-[13px]">
+              <div className="divide-y divide-zinc-800/90 px-4 text-[13px]">
                 <div className="flex items-center justify-between py-2.5">
                   <span className="text-zinc-400">Failed checks</span>
                   <span className="font-semibold text-red-400 tabular-nums">
@@ -608,7 +608,7 @@ function IncidentDetailPageInner() {
 
 export default function IncidentDetailPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#09090b]" />}>
+    <Suspense fallback={<div className="min-h-screen bg-black" />}>
       <IncidentDetailPageInner />
     </Suspense>
   );

@@ -288,14 +288,14 @@ export default function MonitoringPage() {
   const allStopped = hasAnyMonitors && monitors.every((m) => m.status === "stopped");
 
   const getBadgeStyle = (monitor: MonitorDoc | null, totalChecks = 0) => {
-    if (!monitor) return { label: "NOT DEPLOYED", cls: "bg-zinc-500/10 text-zinc-400 border-zinc-500/20" };
-    if (monitor.status === "paused") return { label: "PAUSED", cls: "bg-amber-500/10 text-amber-400 border-amber-500/20" };
-    if (monitor.status === "stopped") return { label: "STOPPED", cls: "bg-red-500/10 text-red-400 border-red-500/20" };
-    if (monitor.status === "offline") return { label: "OFFLINE", cls: "bg-red-500/10 text-red-400 border-red-500/20" };
-    if (monitor.status === "degraded") return { label: "DEGRADED", cls: "bg-amber-500/10 text-amber-400 border-amber-500/20" };
+    if (!monitor) return { label: "NOT DEPLOYED", cls: "bg-zinc-800 text-zinc-200 border-zinc-700" };
+    if (monitor.status === "paused") return { label: "PAUSED", cls: "bg-amber-600 text-white border-amber-500" };
+    if (monitor.status === "stopped") return { label: "STOPPED", cls: "bg-rose-600 text-white border-rose-500" };
+    if (monitor.status === "offline") return { label: "OFFLINE", cls: "bg-rose-600 text-white border-rose-500" };
+    if (monitor.status === "degraded") return { label: "DEGRADED", cls: "bg-amber-600 text-white border-amber-500" };
     if (monitor.status === "online" || totalChecks > 0)
-      return { label: "MONITORED (30M)", cls: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20" };
-    return { label: "CHECKING", cls: "bg-indigo-500/10 text-indigo-400 border-indigo-500/20" };
+      return { label: "MONITORED (30M)", cls: "bg-emerald-600 text-white border-emerald-500" };
+    return { label: "CHECKING", cls: "bg-indigo-600 text-white border-indigo-500" };
   };
 
   const renderServiceCard = (
@@ -315,16 +315,9 @@ export default function MonitoringPage() {
     return (
       <div
         key={monitor._id}
-        className="rounded-xl border border-zinc-800/60 bg-gradient-to-b from-zinc-800/40 to-zinc-900/80 backdrop-blur-xl p-5 shadow-xl relative overflow-hidden group"
+        className="rounded-2xl border border-zinc-800 bg-[#141417] p-5"
       >
-        <div
-          className={`absolute top-0 right-0 w-32 h-32 ${
-            isFrontend
-              ? "bg-emerald-500/5 group-hover:bg-emerald-500/10"
-              : "bg-blue-500/5 group-hover:bg-blue-500/10"
-          } rounded-full blur-3xl -mr-10 -mt-10 transition-all duration-700`}
-        ></div>
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-2 relative z-10">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
           <h3 className="text-zinc-400 text-xs font-semibold uppercase tracking-wider flex items-center gap-2">
             {isFrontend ? "Frontend Availability" : "Backend Availability"}
             <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${badge.cls}`}>
@@ -462,8 +455,8 @@ export default function MonitoringPage() {
   };
 
   return (
-    <div className="min-h-screen bg-black px-6 py-8 lg:px-10">
-      <div className="mx-auto w-full max-w-7xl">
+    <div className="w-full flex-1 bg-black px-6 py-8 lg:px-10">
+      <div className="mx-auto w-full max-w-[1440px]">
         <div className="mb-8 flex flex-col justify-between gap-4 border-b border-zinc-800 pb-8 md:flex-row md:items-end">
           <div>
             <div className="flex flex-wrap items-center gap-3 mb-2">
@@ -638,7 +631,7 @@ export default function MonitoringPage() {
 
         {/* Uptime Overview — adapts automatically to frontend-only, backend-only, or both */}
         {!hasAnyMonitors ? (
-          <div className="rounded-xl border border-zinc-800/70 bg-zinc-900/40 p-10 text-center mb-8">
+          <div className="rounded-2xl border border-zinc-700/80 bg-[#18181d] p-10 text-center mb-8">
             <Activity className="h-10 w-10 text-zinc-600 mx-auto mb-3" />
             <h3 className="text-lg font-semibold text-white mb-1">No Deployed Services Monitored Yet</h3>
             <p className="text-sm text-zinc-400 max-w-lg mx-auto mb-4">
@@ -704,19 +697,19 @@ export default function MonitoringPage() {
         )}
 
         {/* Recent Checks */}
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900 overflow-hidden">
-          <div className="border-b border-zinc-800 bg-black/40 px-6 py-4">
+        <div className="rounded-2xl border border-zinc-800 bg-[#141417] overflow-hidden">
+          <div className="border-b border-zinc-800 bg-[#1a1a20] px-6 py-4">
             <h3 className="text-sm font-semibold text-white flex items-center gap-2">
-              <Clock className="h-4 w-4" /> Checks in {summary?.rangeLabel || "the selected period"}
+              <Clock className="h-4 w-4 text-indigo-400" /> Checks in {summary?.rangeLabel || "the selected period"}
             </h3>
-            <p className="mt-1 text-xs text-zinc-500">
+            <p className="mt-1 text-xs text-zinc-400">
               Showing 20 checks per page from {checksPagination.totalChecks} checks in this range.
             </p>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm text-zinc-400">
-              <thead className="bg-zinc-900 text-xs uppercase text-zinc-500">
+          <div className="overflow-x-auto bg-[#141418]">
+            <table className="w-full text-left text-sm text-zinc-300">
+              <thead className="bg-[#1b1b22] text-xs uppercase text-zinc-400 border-b border-zinc-800">
                 <tr>
                   <th className="px-6 py-3">Time</th>
                   <th className="px-6 py-3">Service</th>
@@ -726,7 +719,7 @@ export default function MonitoringPage() {
                   <th className="px-6 py-3 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-800 bg-black/20">
+              <tbody className="divide-y divide-zinc-800/80 bg-[#141418]">
                 {summary?.recentChecks && summary.recentChecks.length > 0 ? (
                   summary.recentChecks.map((check, i) => (
                     <React.Fragment key={check._id || i}>

@@ -158,6 +158,43 @@ export const getVercelProject = async (token, projectId) => {
   return vercelAPI(token, 'GET', `/v9/projects/${projectId}`);
 };
 
+export const getVercelDeployment = async (token, deploymentId) => {
+  return vercelAPI(token, 'GET', `/v13/deployments/${encodeURIComponent(deploymentId)}`);
+};
+
+export const getVercelDeploymentFiles = async (token, deploymentId) => {
+  return vercelAPI(token, 'GET', `/v6/deployments/${encodeURIComponent(deploymentId)}/files`);
+};
+
+export const getVercelDeploymentFileContent = async (token, deploymentId, fileId, filePath = '') => {
+  const qs = filePath ? `?path=${encodeURIComponent(filePath)}` : '';
+  const url = `https://api.vercel.com/v8/deployments/${encodeURIComponent(deploymentId)}/files/${encodeURIComponent(fileId)}${qs}`;
+  const response = await fetch(url, {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+    signal: AbortSignal.timeout(15000),
+  });
+
+  if (!response.ok) {
+    const errText = await response.text().catch(() => '');
+    throw new Error(`Vercel File API HTTP ${response.status}: ${errText.slice(0, 140)}`);
+  }
+
+  const contentType = response.headers.get('content-type') || '';
+  if (contentType.includes('application/json')) {
+    const json = await response.json();
+    if (typeof json?.data === 'string') {
+      return Buffer.from(json.data, 'base64').toString('utf8');
+    }
+    return JSON.stringify(json, null, 2);
+  }
+
+  const buf = Buffer.from(await response.arrayBuffer());
+  return buf.toString('utf8');
+};
+
 export const assignVercelAlias = async (token, deploymentId, alias) => {
   return vercelAPI(token, 'POST', `/v2/deployments/${deploymentId}/aliases`, { alias });
 };

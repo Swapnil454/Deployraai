@@ -196,33 +196,23 @@ export default function RumDashboard() {
 
   if (loading && !vitals.length && !project) {
     return (
-      <div className="flex flex-col min-h-[calc(100vh-64px)] bg-[#050505] pb-20 font-sans">
-        {/* HEADER SKELETON */}
-        <div className="sticky top-0 z-20 bg-[#050505]/80 backdrop-blur-xl pt-6">
-          <div className="max-w-[1400px] mx-auto px-8 border-b border-white/10 pb-4 flex items-center justify-between">
-            <div>
-              <div className="h-8 w-64 bg-zinc-800/50 rounded animate-pulse mb-2" />
-              <div className="h-4 w-96 bg-zinc-800/30 rounded animate-pulse" />
-            </div>
-            <div className="h-8 w-48 bg-zinc-800/50 rounded-lg animate-pulse" />
+      <div className="flex flex-col min-h-[calc(100vh-64px)] bg-black pb-20 font-sans p-4 sm:p-8 space-y-6">
+        <div className="border-b border-zinc-800/80 pb-5 flex items-center justify-between">
+          <div>
+            <div className="h-8 w-64 bg-zinc-800/60 rounded-lg animate-pulse mb-2" />
+            <div className="h-4 w-96 bg-zinc-800/40 rounded animate-pulse" />
           </div>
+          <div className="h-9 w-48 bg-zinc-800/60 rounded-xl animate-pulse" />
         </div>
 
-        {/* CONTENT SKELETON */}
-        <div className="max-w-[1400px] mx-auto w-full px-6 mt-8 space-y-6">
-          {/* Vitals Cards Skeleton */}
-          <div className="grid grid-cols-4 gap-4">
-            {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="h-[120px] bg-[#0a0a0a] border border-white/5 rounded-xl animate-pulse" />
-            ))}
-          </div>
-          
-          {/* Chart Skeleton */}
-          <div className="h-[400px] bg-[#0a0a0a] border border-white/5 rounded-xl animate-pulse" />
-          
-          {/* Table Skeleton */}
-          <div className="h-[300px] bg-[#0a0a0a] border border-white/5 rounded-xl animate-pulse" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+          {[1, 2, 3, 4, 5].map((i) => (
+            <div key={i} className="h-[148px] bg-[#18181d] border border-zinc-700/80 rounded-2xl animate-pulse" />
+          ))}
         </div>
+
+        <div className="h-[360px] bg-[#18181d] border border-zinc-700/80 rounded-2xl animate-pulse" />
+        <div className="h-[280px] bg-[#18181d] border border-zinc-700/80 rounded-2xl animate-pulse" />
       </div>
     );
   }
@@ -232,7 +222,7 @@ export default function RumDashboard() {
   const hasAnyData = vitals.length > 0 || sessions.length > 0;
   if (project && !project.observability?.verified && !hasAnyData && !loading) {
     return (
-      <div className="shrink-0 min-h-[calc(100vh-64px)] bg-[#050505] text-zinc-200 font-sans p-6 pt-10 pb-24">
+      <div className="shrink-0 min-h-[calc(100vh-64px)] bg-black text-zinc-200 font-sans p-4 sm:p-8 pb-24">
         <ObservabilitySetup project={project} onVerified={fetchData} />
       </div>
     );
@@ -240,43 +230,47 @@ export default function RumDashboard() {
 
   if (error) {
     return (
-      <div className="flex flex-col h-[calc(100vh-64px)] items-center justify-center bg-[#050505] text-zinc-400 gap-4">
-        <AlertTriangle className="h-10 w-10 text-red-500/50" />
+      <div className="flex flex-col h-[calc(100vh-64px)] items-center justify-center bg-black text-zinc-400 gap-4">
+        <AlertTriangle className="h-10 w-10 text-red-500/60" />
         <p className="text-sm">Database connection failed. Please ensure your PostgreSQL database is running.</p>
-        {error && <p className="text-xs text-red-400/80 font-mono bg-red-500/10 px-3 py-1.5 rounded">{error}</p>}
+        {error && <p className="text-xs text-red-400/90 font-mono bg-red-500/10 border border-red-500/25 px-3 py-1.5 rounded-lg">{error}</p>}
       </div>
     );
   }
 
-  // Using the new WebVitalsDashboard instead of inline cards
-
   return (
-    <div className="shrink-0 w-full min-h-[calc(100vh-64px)] bg-[#050505] text-zinc-200 font-sans p-6 pb-24">
+    <div className="shrink-0 w-full min-h-[calc(100vh-64px)] bg-black text-zinc-100 font-sans p-4 sm:p-8 pb-24">
       
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-800/80 pb-5 mb-6">
         <div>
-          <h1 className="text-2xl font-semibold text-white tracking-tight flex items-center gap-2">
-            <MonitorPlay className="h-6 w-6 text-white" /> Real User Monitoring
+          <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-zinc-400">
+            Browser Telemetry
+          </span>
+          <h1 className="text-2xl font-bold text-white tracking-tight flex items-center gap-3 mt-1.5">
+            <span className="w-9 h-9 rounded-lg bg-[#18181b] border border-zinc-700/80 flex items-center justify-center shrink-0">
+              <MonitorPlay className="h-4 w-4 text-zinc-100" />
+            </span>
+            Real User Monitoring
           </h1>
-          <p className="text-sm text-zinc-500 mt-1">Web Vitals and Session Replays for your application.</p>
+          <p className="text-sm text-zinc-400 mt-1.5">Core Web Vitals (p75), route experience scores, and session replays.</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 bg-[#18181d] p-1.5 rounded-xl border border-zinc-700/80 self-start sm:self-auto">
           <button
             onClick={fetchData}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md bg-[#0f0f11] border border-zinc-800/60 text-zinc-300 hover:text-white hover:bg-zinc-900 transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-[#272730] border border-zinc-600/80 text-zinc-200 hover:text-white hover:bg-[#31313c] transition-colors"
           >
-            <RefreshCw className="h-3.5 w-3.5" />
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin text-indigo-400' : 'text-zinc-400'}`} />
             Refresh
           </button>
-          <div className="flex items-center gap-1 bg-[#0f0f11] border border-zinc-800/60 rounded-md p-1">
+          <div className="flex items-center gap-1 bg-[#121216] border border-zinc-800 rounded-lg p-0.5">
             {['1h', '24h', '7d'].map((w) => (
               <button
                 key={w}
                 onClick={() => setTimeWindow(w)}
-                className={`px-3 py-1 text-xs font-medium rounded-md transition-all ${
+                className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${
                   timeWindow === w 
-                    ? 'bg-zinc-800 text-white shadow-sm' 
-                    : 'text-zinc-500 hover:text-zinc-300'
+                    ? 'bg-[#272730] text-white border border-zinc-600/80' 
+                    : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
                 }`}
               >
                 {w}
@@ -284,21 +278,24 @@ export default function RumDashboard() {
             ))}
           </div>
         </div>
-      </div>
+      </header>
 
       <WebVitalsDashboard vitals={vitals} routeVitals={routeVitals} timeseries={timeseries} />
 
-      <div className="bg-[#0a0a0a] border border-zinc-800/60 rounded-xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-zinc-800/60 flex items-center justify-between">
+      <div className="bg-[#18181d] border border-zinc-700/80 rounded-2xl overflow-hidden">
+        <div className="px-5 py-4 bg-[#21212a] border-b border-zinc-700/75 flex items-center justify-between">
           <div>
-            <h2 className="text-sm font-semibold text-white">Recent User Sessions</h2>
-            <p className="text-xs text-zinc-500 mt-0.5">{sessions.length} session{sessions.length !== 1 ? 's' : ''} in this window</p>
+            <h2 className="text-base font-semibold text-white">Recent User Sessions</h2>
+            <p className="text-xs text-zinc-400 mt-0.5">{sessions.length} session{sessions.length !== 1 ? 's' : ''} in this window</p>
           </div>
+          <span className="px-2.5 py-1 rounded-md bg-[#272730] border border-zinc-600/80 text-[11px] font-mono text-zinc-300">
+            rrweb replay
+          </span>
         </div>
-        <div className="divide-y divide-zinc-800/40">
+        <div className="divide-y divide-zinc-800/80 bg-[#141418]">
           {sessions.length === 0 ? (
-            <div className="py-16 flex flex-col items-center justify-center gap-3 text-zinc-600">
-              <MonitorPlay className="h-8 w-8 opacity-30" />
+            <div className="py-16 flex flex-col items-center justify-center gap-3 text-zinc-500">
+              <MonitorPlay className="h-8 w-8 opacity-40" />
               <p className="text-sm">No sessions recorded in this window.</p>
             </div>
           ) : (
@@ -309,37 +306,37 @@ export default function RumDashboard() {
                 <div
                   key={session.session_id}
                   className={`group px-5 py-3.5 flex items-center justify-between transition-colors ${
-                    isActive ? 'bg-white/[0.03]' : 'hover:bg-zinc-900/40'
+                    isActive ? 'bg-[#21212a]' : 'hover:bg-[#1f1f27]'
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     {/* Session avatar */}
-                    <div className="h-8 w-8 shrink-0 rounded-lg bg-zinc-800/80 flex items-center justify-center text-[11px] font-semibold text-zinc-400 border border-zinc-700/50">
+                    <div className="h-8 w-8 shrink-0 rounded-lg bg-[#272730] flex items-center justify-center text-[11px] font-semibold text-zinc-300 border border-zinc-600/80">
                       {i + 1}
                     </div>
                     <div className="min-w-0">
-                      <div className="text-[13px] font-mono text-zinc-200 truncate max-w-[340px]">
+                      <div className="text-[13px] font-mono text-zinc-200 truncate max-w-[340px] sm:max-w-[560px]">
                         {session.url ? `${session.url} · ${session.session_id}` : session.session_id}
                       </div>
                       <div className="flex items-center gap-2 mt-0.5">
-                        <span className="text-[11px] text-zinc-500">{new Date(session.start_time).toLocaleString()}</span>
-                        <span className="text-zinc-700">·</span>
-                        <span className="text-[11px] text-zinc-500">{session.event_count ?? 0} events</span>
+                        <span className="text-[11px] text-zinc-400">{new Date(session.start_time).toLocaleString()}</span>
+                        <span className="text-zinc-600">·</span>
+                        <span className="text-[11px] text-zinc-400">{session.event_count ?? 0} events</span>
                         {durationSec > 0 && (
-                          <><span className="text-zinc-700">·</span>
-                          <span className="text-[11px] text-zinc-500">{durationSec}s</span></>
+                          <><span className="text-zinc-600">·</span>
+                          <span className="text-[11px] text-zinc-400">{durationSec}s</span></>
                         )}
                         {(session.error_count ?? 0) > 0 && (
-                          <span className="text-[10px] font-medium text-rose-400 bg-rose-500/10 px-1.5 py-0.5 rounded">{session.error_count} error{session.error_count > 1 ? 's' : ''}</span>
+                          <span className="text-[10px] font-medium text-rose-400 bg-rose-500/10 border border-rose-500/20 px-1.5 py-0.5 rounded">{session.error_count} error{session.error_count > 1 ? 's' : ''}</span>
                         )}
                       </div>
                     </div>
                   </div>
                   <button
                     onClick={() => loadSession(session.session_id)}
-                    className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-zinc-300 bg-zinc-800/60 hover:bg-zinc-700/60 border border-zinc-700/50 hover:border-zinc-600 rounded-lg transition-all opacity-90 group-hover:opacity-100 focus:opacity-100"
+                    className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-zinc-100 bg-[#272730] hover:bg-[#31313c] border border-zinc-600/80 rounded-lg transition-colors"
                   >
-                    <MonitorPlay className="h-3.5 w-3.5" />
+                    <MonitorPlay className="h-3.5 w-3.5 text-zinc-300" />
                     Replay
                   </button>
                 </div>

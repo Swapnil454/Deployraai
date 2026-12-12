@@ -53,27 +53,27 @@ function TimeAgoWithTooltip({ dateString }: { dateString: string }) {
 
       {hovered && (
         <div className="absolute z-50 right-[calc(100%+12px)] top-1/2 -translate-y-1/2 pointer-events-none">
-          <div className="bg-[#0a0a0a] border border-zinc-800 text-zinc-300 rounded-lg shadow-2xl p-3.5 text-[13px] whitespace-nowrap min-w-[320px]">
-            <div className="text-zinc-400 mb-4">{fullRelative}</div>
+          <div className="bg-[#1a1a20] border border-zinc-700 text-zinc-200 rounded-xl shadow-2xl p-3.5 text-xs whitespace-nowrap min-w-[300px]">
+            <div className="text-zinc-400 mb-3 font-medium">{fullRelative}</div>
             
-            <div className="flex items-center justify-between mb-3 gap-4">
+            <div className="flex items-center justify-between mb-2.5 gap-4">
               <div className="flex items-center gap-3">
-                <span className="bg-zinc-800/80 text-zinc-400 px-1.5 py-0.5 rounded text-[11px] font-medium tracking-wide w-[72px] text-center">UTC</span>
-                <span className="text-zinc-200 font-medium">{utcDate}</span>
+                <span className="bg-[#232329] border border-zinc-700 text-zinc-300 px-2 py-0.5 rounded text-[11px] font-semibold tracking-wide w-[72px] text-center">UTC</span>
+                <span className="text-zinc-100 font-medium">{utcDate}</span>
               </div>
-              <span className="text-zinc-400 font-mono text-[12px]">{utcTime}</span>
+              <span className="text-zinc-400 text-xs">{utcTime}</span>
             </div>
 
             <div className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-3">
-                <span className="bg-zinc-800/80 text-zinc-400 px-1.5 py-0.5 rounded text-[11px] font-medium tracking-wide w-[72px] text-center">{tzString}</span>
-                <span className="text-zinc-200 font-medium">{localDate}</span>
+                <span className="bg-[#232329] border border-zinc-700 text-zinc-300 px-2 py-0.5 rounded text-[11px] font-semibold tracking-wide w-[72px] text-center">{tzString}</span>
+                <span className="text-zinc-100 font-medium">{localDate}</span>
               </div>
-              <span className="text-zinc-400 font-mono text-[12px]">{localTime}</span>
+              <span className="text-zinc-400 text-xs">{localTime}</span>
             </div>
           </div>
-          <div className="absolute right-[-6px] top-1/2 -translate-y-1/2 w-0 h-0 border-y-[6px] border-y-transparent border-l-[6px] border-l-zinc-800">
-            <div className="absolute right-[1px] top-1/2 -translate-y-1/2 w-0 h-0 border-y-[5px] border-y-transparent border-l-[5px] border-l-[#0a0a0a]" />
+          <div className="absolute right-[-6px] top-1/2 -translate-y-1/2 w-0 h-0 border-y-[6px] border-y-transparent border-l-[6px] border-l-zinc-700">
+            <div className="absolute right-[1px] top-1/2 -translate-y-1/2 w-0 h-0 border-y-[5px] border-y-transparent border-l-[5px] border-l-[#1a1a20]" />
           </div>
         </div>
       )}
@@ -228,10 +228,40 @@ function ProjectLogsContent() {
   }, [fetchDeployments, page]);
 
   return (
-    <div className="w-full flex flex-col min-h-full bg-black text-white">
-      {/* Filter Toolbar */}
-      <div className="w-full mt-4">
-        <div className="max-w-[1440px] w-full mx-auto px-8 mb-6">
+    <div className="w-full flex flex-col flex-1 bg-black text-white px-5 sm:px-8 py-8">
+      <div className="max-w-7xl w-full mx-auto space-y-6">
+        {/* Header */}
+        <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-800 pb-6">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-zinc-800 bg-[#141417]">
+              <FileText className="h-5 w-5 text-white" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-2xl font-bold text-white tracking-tight">Deployment Logs</h1>
+              <p className="text-sm text-zinc-400 mt-0.5">
+                Inspect build and deployment log streams across branches and environments.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5 shrink-0">
+            <span className="inline-flex items-center h-9 px-3 rounded-lg border border-zinc-800 bg-[#141417] text-xs font-semibold text-zinc-200">
+              {deployments.length} {deployments.length === 1 ? "deployment" : "deployments"}
+            </span>
+            <button
+              type="button"
+              onClick={() => fetchDeployments(1, false)}
+              disabled={loading}
+              className="inline-flex items-center gap-2 h-9 px-3.5 rounded-lg border border-zinc-700 bg-[#232329] hover:bg-[#2d2d35] text-xs font-semibold text-white transition-colors disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+              Refresh
+            </button>
+          </div>
+        </header>
+
+        {/* Filter Toolbar */}
+        <div className="w-full">
           <DeploymentFilterBar 
             dateRange={dateRange} setDateRange={setDateRange}
             customStart={customStart} setCustomStart={setCustomStart}
@@ -245,106 +275,121 @@ function ProjectLogsContent() {
             onRefresh={() => fetchDeployments(1, false)}
           />
         </div>
-      </div>
 
-      {/* Main Content List */}
-      <div className="px-8 pb-8 w-full flex-1">
-        <div className="max-w-[1440px] w-full mx-auto">
+        {/* Main Content List */}
+        <div className="w-full flex-1">
           <div className="w-full">
             {loading ? (
-              <div className="flex justify-center items-center py-20">
-                <Loader2 className="h-8 w-8 animate-spin text-zinc-500" />
+              <div className="space-y-3">
+                {[1, 2, 3, 4].map((i) => (
+                  <div key={i} className="h-20 rounded-2xl border border-zinc-800 bg-[#141417] animate-pulse" />
+                ))}
               </div>
             ) : deployments.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-20 text-center border border-zinc-800 rounded-lg border-dashed bg-black">
-                <div className="h-12 w-12 rounded-full bg-zinc-900 flex items-center justify-center mb-4">
-                  <Activity className="h-6 w-6 text-zinc-500" />
+              <div className="flex flex-col items-center justify-center py-20 text-center border border-zinc-800 rounded-2xl bg-[#141417]">
+                <div className="h-12 w-12 rounded-xl border border-zinc-700 bg-[#1d1d24] flex items-center justify-center mb-4">
+                  <Activity className="h-6 w-6 text-zinc-400" />
                 </div>
-                <h3 className="text-lg font-medium text-white mb-2">No deployments found</h3>
-                <p className="text-zinc-400 max-w-sm">
+                <h3 className="text-lg font-semibold text-white mb-1.5">No deployments found</h3>
+                <p className="text-sm text-zinc-400 max-w-sm">
                   Try adjusting your filters or triggering a new deployment.
                 </p>
               </div>
             ) : (
-              <div className="flex flex-col border border-zinc-800 rounded-xl overflow-visible bg-[#0a0a0a]">
+              <div className="flex flex-col border border-zinc-800 rounded-2xl overflow-visible bg-[#141417]">
+                <div className="hidden md:flex items-center gap-4 px-5 py-3 bg-[#1a1a20] border-b border-zinc-800 rounded-t-2xl text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                  <div className="flex-1 min-w-0">Deployment &amp; Commit</div>
+                  <div className="w-[110px] shrink-0">Status</div>
+                  <div className="w-[110px] shrink-0">Platform</div>
+                  <div className="w-[120px] shrink-0">Branch</div>
+                  <div className="w-[130px] shrink-0 text-right">Created</div>
+                </div>
+
                 {deployments.map((dep: any) => {
                   const isSuccess = dep.status === 'success' || dep.status === 'completed';
                   const isRunning = dep.status === 'running';
-                  const owner = dep.source?.repoOwner || dep.projectId?.repoFullName?.split('/')[0] || project?.repoFullName?.split('/')[0] || 'github';
 
                   return (
                     <div 
                       key={dep._id} 
                       onClick={() => router.push(`/dashboard/logs/${projectId}/${dep._id}`)}
-                      className="flex items-center gap-4 pl-4 pr-2 py-[14px] hover:bg-zinc-800/20 transition-colors min-w-0 border-b border-zinc-800/60 last:border-b-0 cursor-pointer"
+                      className="flex flex-wrap md:flex-nowrap items-center gap-4 px-5 py-4 hover:bg-[#1a1a20] transition-colors min-w-0 border-b border-zinc-800 last:border-b-0 last:rounded-b-2xl cursor-pointer"
                     >
                       {/* Deployment / Type / Message */}
-                      <div className="flex items-center gap-3 shrink-0 flex-1 min-w-0 pr-4">
-                        <div className="h-8 w-8 rounded-md bg-zinc-900 border border-zinc-800 flex items-center justify-center shrink-0">
-                          <FileText className="h-4 w-4 text-zinc-500 transition-colors" />
+                      <div className="flex items-center gap-3.5 shrink-0 flex-1 min-w-0 pr-2">
+                        <div className="h-10 w-10 rounded-xl bg-[#1d1d24] border border-zinc-700 flex items-center justify-center shrink-0">
+                          <FileText className="h-4 w-4 text-zinc-300" />
                         </div>
-                        <div className="min-w-0 w-full" style={{maxWidth: '500px'}}>
-                          <p className="text-[14px] font-medium text-zinc-300 truncate mb-0.5">
-                            <span className="capitalize">{dep.serviceName || dep.type || 'Deployment'}</span> · {dep._id.slice(-8)}
-                          </p>
-                          <div className="flex items-center gap-2 text-[12px] text-zinc-500 truncate w-full">
-                            <span className="truncate flex-1">{dep.source?.commitMessage || dep.source?.commitSha || `Manual deploy`}</span>
-                            <span className="text-zinc-600 shrink-0">•</span>
-                            <span className="shrink-0">{dep.logs?.length || 0} log entries</span>
+                        <div className="min-w-0 w-full max-w-[520px]">
+                          <div className="flex items-center gap-2 mb-0.5">
+                            <p className="text-[15px] font-semibold text-white truncate">
+                              <span className="capitalize">{dep.serviceName || dep.type || 'Deployment'}</span> · {dep._id.slice(-8)}
+                            </p>
+                            <span className="shrink-0 text-xs font-semibold px-2 py-0.5 rounded-md border border-zinc-700 bg-[#232329] text-zinc-200">
+                              {dep.logs?.length || 0} logs
+                            </span>
                           </div>
+                          <p className="text-xs text-zinc-400 truncate">
+                            {dep.source?.commitMessage || dep.source?.commitSha || 'Manual deploy'}
+                          </p>
                         </div>
                       </div>
 
-                      {/* Status dot + text */}
-                      <div className="flex items-center gap-2 shrink-0 w-[100px]">
+                      {/* Status badge */}
+                      <div className="flex items-center shrink-0 w-[110px]">
                         {isSuccess ? (
-                          <div className="h-2.5 w-2.5 rounded-full bg-[#55c786]"></div>
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-emerald-600 text-white text-xs font-semibold">
+                            Ready
+                          </span>
                         ) : isRunning ? (
-                          <div className="h-2.5 w-2.5 rounded-full bg-[#0070F3] animate-pulse"></div>
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-indigo-600 text-white text-xs font-semibold">
+                            Building
+                          </span>
                         ) : (
-                          <div className="h-2.5 w-2.5 rounded-full bg-[#c34370]"></div>
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-rose-600 text-white text-xs font-semibold">
+                            Failed
+                          </span>
                         )}
-                        <span className="font-medium text-zinc-100 text-[14px] capitalize">
-                          {isSuccess ? 'Ready' : isRunning ? 'Building' : 'Failed'}
-                        </span>
                       </div>
 
                       {/* Platform */}
-                      <div className="flex items-center gap-2 shrink-0 w-[100px]">
-                        <span className="text-[14px] text-zinc-400 capitalize">{dep.platform || 'Vercel'}</span>
+                      <div className="flex items-center shrink-0 w-[110px]">
+                        <span className="text-xs font-semibold px-2.5 py-0.5 rounded-md border border-zinc-700 bg-[#232329] text-zinc-200 capitalize">
+                          {dep.platform || 'Vercel'}
+                        </span>
                       </div>
 
                       {/* Branch */}
-                      <div className="flex items-center gap-1.5 text-zinc-400 font-mono text-[14px] shrink-0 w-[100px]">
-                        <GitBranch className="h-4 w-4 text-zinc-500" />
+                      <div className="flex items-center gap-1.5 text-zinc-200 text-sm font-medium shrink-0 w-[120px]">
+                        <GitBranch className="h-4 w-4 text-zinc-400 shrink-0" />
                         <span className="truncate">
                           {dep.source?.branch || 'main'}
                         </span>
                       </div>
 
                       {/* Time ago + Action Dots */}
-                      <div className="flex items-center gap-3 shrink-0 ml-auto text-zinc-400 text-[14px] whitespace-nowrap w-[120px] justify-end">
+                      <div className="flex items-center gap-3 shrink-0 ml-auto text-zinc-300 text-sm font-medium whitespace-nowrap w-[130px] justify-end">
                         <TimeAgoWithTooltip dateString={dep.createdAt} />
                         <div className="relative">
                           <button 
-                            className="flex items-center justify-center h-8 w-8 rounded hover:bg-zinc-800 transition-colors text-zinc-400 hover:text-white"
+                            className="flex items-center justify-center h-8 w-8 rounded-lg border border-zinc-700 bg-[#232329] hover:bg-[#2d2d35] transition-colors text-zinc-200 hover:text-white"
                             onClick={(e) => { 
                               e.stopPropagation(); 
                               e.nativeEvent.stopPropagation();
                               setOpenActionId(openActionId === dep._id ? null : dep._id);
                             }}
                           >
-                            <MoreHorizontal className="h-[18px] w-[18px]" />
+                            <MoreHorizontal className="h-4 w-4" />
                           </button>
 
                           {openActionId === dep._id && (
                             <div 
-                              className="absolute right-0 top-full mt-1 w-[160px] bg-[#0a0a0a] border border-zinc-800 rounded-lg shadow-2xl py-1.5 z-50 text-[13px] font-medium"
+                              className="absolute right-0 top-full mt-1.5 w-[160px] bg-[#1a1a20] border border-zinc-700 rounded-xl shadow-2xl p-1 z-50 text-xs font-semibold"
                               onClick={(e) => e.stopPropagation()}
                             >
                               <button 
                                 onClick={() => { setOpenActionId(null); router.push(`/dashboard/logs/${projectId}/${dep._id}`); }}
-                                className="w-full flex items-center px-3 py-1.5 text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors"
+                                className="w-full flex items-center px-3 py-2 rounded-lg text-zinc-200 hover:bg-[#27272e] hover:text-white transition-colors"
                               >
                                 View Logs
                               </button>
@@ -364,10 +409,10 @@ function ProjectLogsContent() {
               <button 
                 onClick={() => setPage(p => p + 1)}
                 disabled={loadingMore}
-                className="w-full py-2.5 bg-[#0a0a0a] hover:bg-zinc-900 border border-zinc-800 text-zinc-300 rounded-lg transition-colors text-[13px] font-medium flex justify-center items-center gap-2"
+                className="w-full py-3 bg-[#1a1a20] hover:bg-[#232329] border border-zinc-700 text-white rounded-xl transition-colors text-sm font-semibold flex justify-center items-center gap-2"
               >
-                {loadingMore && <Loader2 className="h-4 w-4 animate-spin text-zinc-500" />}
-                Load More
+                {loadingMore && <Loader2 className="h-4 w-4 animate-spin text-zinc-400" />}
+                Load More Deployments
               </button>
             </div>
           )}

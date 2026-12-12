@@ -478,11 +478,11 @@ ${goMiddlewareHint}`;
   };
 
   return (
-    <div className="bg-black border border-zinc-800 rounded-lg overflow-x-clip shrink-0 w-full">
-      <div className="border-b border-zinc-800 bg-[#111] p-6 lg:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="bg-[#18181d] border border-zinc-700/80 rounded-2xl overflow-x-clip shrink-0 w-full">
+      <div className="border-b border-zinc-700/75 bg-[#21212a] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h3 className="text-xl font-semibold text-white mb-1.5">Setup Observability SDK</h3>
-          <p className="text-zinc-400 text-[14px]">
+          <h3 className="text-lg sm:text-xl font-semibold text-white mb-1">Setup Observability SDK</h3>
+          <p className="text-zinc-400 text-xs sm:text-sm">
             Install the Tracepilot SDK to collect Traces, Logs, Browser RUM, and Infrastructure telemetry.
           </p>
         </div>
@@ -490,14 +490,14 @@ ${goMiddlewareHint}`;
         {/* Detected Stack Indicator */}
         <div className="shrink-0">
           {fastDetecting ? (
-            <div className="inline-flex items-center gap-2 rounded-full border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-400">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            <div className="inline-flex items-center gap-2 rounded-xl border border-zinc-700/80 bg-[#18181d] px-3.5 py-2 text-xs text-zinc-300">
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-400" />
               Scanning repository...
             </div>
           ) : detectedMeta?.framework && detectedMeta.framework !== 'unknown' ? (
-            <div className="inline-flex items-center gap-2 rounded-full border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-200">
+            <div className="inline-flex items-center gap-2 rounded-xl border border-zinc-600/80 bg-[#272730] px-3.5 py-2 text-xs text-zinc-100">
               {detectedMeta.isFrontendOnly ? (
-                <Globe className="h-3.5 w-3.5 text-blue-400" />
+                <Globe className="h-3.5 w-3.5 text-sky-400" />
               ) : (
                 <Cpu className="h-3.5 w-3.5 text-emerald-400" />
               )}
@@ -510,16 +510,16 @@ ${goMiddlewareHint}`;
         </div>
       </div>
 
-      <div className="p-6 lg:p-8 space-y-8">
+      <div className="p-5 sm:p-6 bg-[#141418] space-y-8">
         {/* Manual Setup Section */}
         <div>
           <div className="mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-2 text-zinc-400 text-[13px] font-medium">
-              <Terminal className="h-4 w-4" />
-              MANUAL SETUP
+            <div className="flex items-center gap-2 text-zinc-300 text-xs font-semibold uppercase tracking-wider">
+              <Terminal className="h-4 w-4 text-indigo-400" />
+              Manual Setup
             </div>
 
-            <div className="flex flex-wrap bg-zinc-900 rounded-md p-1 border border-zinc-800 gap-1">
+            <div className="flex flex-wrap bg-[#121216] rounded-xl p-1 border border-zinc-700/80 gap-1">
               {[
                 { id: 'next', label: 'Next.js' },
                 { id: 'express', label: 'Node.js / Express' },
@@ -530,10 +530,10 @@ ${goMiddlewareHint}`;
                 <button
                   key={t.id}
                   onClick={() => setActiveTab(t.id as MainTab)}
-                  className={`px-3.5 py-1.5 text-xs font-medium rounded-sm transition-colors ${
+                  className={`px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors ${
                     activeTab === t.id
-                      ? 'bg-zinc-800 text-white shadow-sm'
-                      : 'text-zinc-400 hover:text-zinc-200'
+                      ? 'bg-[#272730] text-white border border-zinc-600/80'
+                      : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
                   }`}
                 >
                   {t.label}
@@ -542,16 +542,16 @@ ${goMiddlewareHint}`;
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
             {/* Step 1: Install SDK */}
-            <div className="bg-[#111] border border-zinc-800 rounded-lg p-6 flex flex-col min-w-0">
-              <div className="flex items-center gap-3 mb-4">
-                <div className="h-6 w-6 rounded-full bg-white text-black flex items-center justify-center text-sm font-bold shrink-0">
+            <div className="bg-[#18181d] border border-zinc-700/80 rounded-2xl p-5 flex flex-col min-w-0">
+              <div className="flex items-center gap-3 mb-3">
+                <div className="h-7 w-7 rounded-lg bg-[#272730] border border-zinc-600/80 text-white flex items-center justify-center text-xs font-bold shrink-0">
                   1
                 </div>
-                <h4 className="text-white font-medium">Install SDK</h4>
+                <h4 className="text-white font-semibold text-sm">Install SDK</h4>
               </div>
-              <p className="text-[13px] text-zinc-400 mb-4 flex-1">
+              <p className="text-xs sm:text-[13px] text-zinc-400 mb-4 flex-1 leading-relaxed">
                 {activeTab === 'react'
                   ? "Open your frontend project's root directory terminal and install the TracePilot browser SDK."
                   : activeTab === 'next'
@@ -559,9 +559,9 @@ ${goMiddlewareHint}`;
                     : 'Open your backend service root terminal and install the OpenTelemetry / TracePilot dependencies.'}
               </p>
 
-              <div className="bg-black border border-zinc-800 rounded-md overflow-hidden mt-auto">
-                <div className="flex items-center bg-[#1a1a1a] px-3 py-2 border-b border-zinc-800">
-                  <span className="text-[12px] text-zinc-400 font-medium bg-zinc-800/50 px-2 py-0.5 rounded">
+              <div className="bg-[#121216] border border-zinc-700/80 rounded-xl overflow-hidden mt-auto">
+                <div className="flex items-center bg-[#21212a] px-3 py-2 border-b border-zinc-700/75">
+                  <span className="text-[11px] text-zinc-300 font-medium bg-[#272730] border border-zinc-600/80 px-2 py-0.5 rounded">
                     {activeTab === 'react' ? 'Frontend Root Terminal' : 'Service Root Terminal'}
                   </span>
                   <button
@@ -576,31 +576,31 @@ ${goMiddlewareHint}`;
                     )}
                   </button>
                 </div>
-                <pre className="p-3 overflow-x-auto text-[12px] font-mono text-zinc-300 whitespace-pre">
+                <pre className="p-3 overflow-x-auto text-[12px] font-mono text-zinc-200 whitespace-pre">
                   {getInstallCommand()}
                 </pre>
               </div>
             </div>
 
             {/* Step 2: Configure SDK */}
-            <div className="bg-[#111] border border-zinc-800 rounded-lg p-6 flex flex-col min-w-0">
+            <div className="bg-[#18181d] border border-zinc-700/80 rounded-2xl p-5 flex flex-col min-w-0">
               <div className="flex items-center justify-between gap-2 mb-3">
                 <div className="flex items-center gap-3">
-                  <div className="h-6 w-6 rounded-full bg-white text-black flex items-center justify-center text-sm font-bold shrink-0">
+                  <div className="h-7 w-7 rounded-lg bg-[#272730] border border-zinc-600/80 text-white flex items-center justify-center text-xs font-bold shrink-0">
                     2
                   </div>
-                  <h4 className="text-white font-medium">Configure SDK</h4>
+                  <h4 className="text-white font-semibold text-sm">Configure SDK</h4>
                 </div>
 
                 {/* Variant Switchers */}
                 {activeTab === 'express' && (
-                  <div className="flex bg-black border border-zinc-800 rounded p-0.5 text-[11px]">
+                  <div className="flex bg-[#121216] border border-zinc-700/80 rounded-lg p-0.5 text-[11px]">
                     {(['esm', 'cjs'] as const).map((m) => (
                       <button
                         key={m}
                         onClick={() => setNodeModuleMode(m)}
                         className={`px-2 py-0.5 rounded uppercase ${
-                          nodeModuleMode === m ? 'bg-zinc-800 text-white' : 'text-zinc-500'
+                          nodeModuleMode === m ? 'bg-[#272730] text-white' : 'text-zinc-400'
                         }`}
                       >
                         {m}
@@ -609,7 +609,7 @@ ${goMiddlewareHint}`;
                   </div>
                 )}
                 {activeTab === 'react' && (
-                  <div className="flex bg-black border border-zinc-800 rounded p-0.5 text-[11px]">
+                  <div className="flex bg-[#121216] border border-zinc-700/80 rounded-lg p-0.5 text-[11px]">
                     {[
                       { id: 'react', label: 'React' },
                       { id: 'vue', label: 'Vue/Svelte' },
@@ -619,7 +619,7 @@ ${goMiddlewareHint}`;
                         key={v.id}
                         onClick={() => setSpaVariant(v.id as any)}
                         className={`px-2 py-0.5 rounded ${
-                          spaVariant === v.id ? 'bg-zinc-800 text-white' : 'text-zinc-500'
+                          spaVariant === v.id ? 'bg-[#272730] text-white' : 'text-zinc-400'
                         }`}
                       >
                         {v.label}
@@ -628,13 +628,13 @@ ${goMiddlewareHint}`;
                   </div>
                 )}
                 {activeTab === 'python' && (
-                  <div className="flex bg-black border border-zinc-800 rounded p-0.5 text-[11px]">
+                  <div className="flex bg-[#121216] border border-zinc-700/80 rounded-lg p-0.5 text-[11px]">
                     {(['fastapi', 'flask', 'django'] as const).map((v) => (
                       <button
                         key={v}
                         onClick={() => setPyVariant(v)}
                         className={`px-2 py-0.5 rounded capitalize ${
-                          pyVariant === v ? 'bg-zinc-800 text-white' : 'text-zinc-500'
+                          pyVariant === v ? 'bg-[#272730] text-white' : 'text-zinc-400'
                         }`}
                       >
                         {v}
@@ -643,7 +643,7 @@ ${goMiddlewareHint}`;
                   </div>
                 )}
                 {activeTab === 'go' && (
-                  <div className="flex bg-black border border-zinc-800 rounded p-0.5 text-[11px]">
+                  <div className="flex bg-[#121216] border border-zinc-700/80 rounded-lg p-0.5 text-[11px]">
                     {[
                       { id: 'http', label: 'net/http' },
                       { id: 'gin', label: 'Gin' },
@@ -652,7 +652,7 @@ ${goMiddlewareHint}`;
                         key={v.id}
                         onClick={() => setGoVariant(v.id as any)}
                         className={`px-2 py-0.5 rounded ${
-                          goVariant === v.id ? 'bg-zinc-800 text-white' : 'text-zinc-500'
+                          goVariant === v.id ? 'bg-[#272730] text-white' : 'text-zinc-400'
                         }`}
                       >
                         {v.label}
@@ -662,13 +662,13 @@ ${goMiddlewareHint}`;
                 )}
               </div>
 
-              <p className="text-[13px] text-zinc-400 mb-3">
-                Add initialization in <code className="text-zinc-300">{getConfigFileLabel()}</code>:
+              <p className="text-xs sm:text-[13px] text-zinc-400 mb-3">
+                Add initialization in <code className="text-zinc-200 font-mono">{getConfigFileLabel()}</code>:
               </p>
 
-              <div className="bg-black border border-zinc-800 rounded-md overflow-hidden mt-auto">
-                <div className="flex items-center bg-[#1a1a1a] px-3 py-1.5 border-b border-zinc-800">
-                  <span className="text-[11px] text-purple-400 font-mono truncate">
+              <div className="bg-[#121216] border border-zinc-700/80 rounded-xl overflow-hidden mt-auto">
+                <div className="flex items-center bg-[#21212a] px-3 py-2 border-b border-zinc-700/75">
+                  <span className="text-[11px] text-indigo-300 font-mono truncate">
                     {getConfigFileLabel()}
                   </span>
                   <button
@@ -683,28 +683,28 @@ ${goMiddlewareHint}`;
                     )}
                   </button>
                 </div>
-                <pre className="p-3 overflow-x-auto max-h-[240px] text-[11px] font-mono text-zinc-300 leading-relaxed whitespace-pre">
+                <pre className="p-3 overflow-x-auto max-h-[240px] text-[11px] font-mono text-zinc-200 leading-relaxed whitespace-pre">
                   {getConfigCode()}
                 </pre>
               </div>
             </div>
 
             {/* Step 3: Deploy & Verify */}
-            <div className="bg-[#111] border border-zinc-800 rounded-lg p-6 flex flex-col min-w-0">
-              <div className="flex items-center gap-3 mb-4">
-                <div className="h-6 w-6 rounded-full bg-white text-black flex items-center justify-center text-sm font-bold shrink-0">
+            <div className="bg-[#18181d] border border-zinc-700/80 rounded-2xl p-5 flex flex-col min-w-0">
+              <div className="flex items-center gap-3 mb-3">
+                <div className="h-7 w-7 rounded-lg bg-[#272730] border border-zinc-600/80 text-white flex items-center justify-center text-xs font-bold shrink-0">
                   3
                 </div>
-                <h4 className="text-white font-medium">Deploy &amp; Verify</h4>
+                <h4 className="text-white font-semibold text-sm">Deploy &amp; Verify</h4>
               </div>
-              <p className="text-[13px] text-zinc-400 leading-relaxed mb-4">
+              <p className="text-xs sm:text-[13px] text-zinc-400 leading-relaxed mb-4">
                 Commit and deploy your changes, visit your live deployment (or hit a backend route), then run deep multi-pipeline verification.
               </p>
 
               {/* Environment Quick Copy */}
-              <div className="bg-black border border-zinc-800 rounded-md overflow-hidden mb-4">
-                <div className="flex items-center bg-[#1a1a1a] px-3 py-1.5 border-b border-zinc-800">
-                  <span className="text-[11px] text-zinc-400 font-mono">
+              <div className="bg-[#121216] border border-zinc-700/80 rounded-xl overflow-hidden mb-4">
+                <div className="flex items-center bg-[#21212a] px-3 py-2 border-b border-zinc-700/75">
+                  <span className="text-[11px] text-zinc-300 font-mono">
                     Recommended Env Vars
                   </span>
                   <button
@@ -719,7 +719,7 @@ ${goMiddlewareHint}`;
                     )}
                   </button>
                 </div>
-                <pre className="p-2.5 overflow-x-auto text-[11px] font-mono text-zinc-400 whitespace-pre">
+                <pre className="p-2.5 overflow-x-auto text-[11px] font-mono text-zinc-300 whitespace-pre">
                   {envSnippet}
                 </pre>
               </div>
@@ -728,7 +728,7 @@ ${goMiddlewareHint}`;
                 <button
                   onClick={handleVerify}
                   disabled={verifying}
-                  className="w-full flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-medium py-2.5 rounded-md transition-colors text-[13px] disabled:opacity-60"
+                  className="w-full flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-2.5 rounded-lg transition-colors text-xs disabled:opacity-60"
                 >
                   {verifying ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -744,16 +744,16 @@ ${goMiddlewareHint}`;
         </div>
 
         {/* AI Agent Setup */}
-        <div className="pt-8 border-t border-zinc-800/50">
+        <div className="pt-6 border-t border-zinc-800/80">
           <div className="flex items-center justify-between gap-2 mb-4">
-            <div className="flex items-center gap-2 text-zinc-400 text-[13px] font-medium">
-              <img src="/ai-icon.svg" alt="AI" className="w-4 h-4 object-contain opacity-60" />
-              AI AGENT SETUP (AUTOMATED PR)
+            <div className="flex items-center gap-2 text-zinc-300 text-xs font-semibold uppercase tracking-wider">
+              <img src="/ai-icon.svg" alt="AI" className="w-4 h-4 object-contain opacity-80" />
+              AI Agent Setup (Automated PR)
             </div>
             {aiState === 'review' && (
               <button
                 onClick={handleAnalyze}
-                className="inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-white transition-colors"
+                className="inline-flex items-center gap-1.5 text-xs text-zinc-300 hover:text-white transition-colors"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 Re-run Deep AI Scan
@@ -761,23 +761,23 @@ ${goMiddlewareHint}`;
             )}
           </div>
 
-          <div className="bg-[#111] border border-zinc-800 rounded-lg overflow-hidden flex flex-col">
+          <div className="bg-[#18181d] border border-zinc-700/80 rounded-2xl overflow-hidden flex flex-col">
             {aiState === 'idle' && (
-              <div className="p-8 flex flex-col items-center justify-center min-h-[240px]">
+              <div className="p-8 flex flex-col items-center justify-center min-h-[220px]">
                 <button
                   onClick={handleAnalyze}
-                  className="bg-zinc-900 border border-zinc-700 hover:bg-zinc-800 text-white font-medium px-5 py-2.5 rounded-md transition-colors flex items-center gap-2.5"
+                  className="bg-[#272730] border border-zinc-600/80 hover:bg-[#31313c] text-white font-semibold px-5 py-2.5 rounded-xl transition-colors flex items-center gap-2.5"
                 >
                   <img src="/ai-icon.svg" alt="AI" className="w-5 h-5 object-contain" />
-                  <span className="text-[13px]">Run Deep AI Analysis</span>
+                  <span className="text-xs sm:text-sm">Run Deep AI Analysis</span>
                 </button>
-                <p className="text-[13px] text-zinc-400 mt-5 max-w-lg text-center leading-relaxed">
+                <p className="text-xs sm:text-[13px] text-zinc-400 mt-4 max-w-lg text-center leading-relaxed">
                   {isFrontendOnly
                     ? 'Inspect your repository tree, confirm your frontend framework & entry file, inject browser RUM + trace instrumentation, and open a ready-to-merge GitHub PR.'
                     : 'Scan your entire repository (Next.js, Express, Fastify, NestJS, React/Vue/Svelte, Python FastAPI/Flask/Django, Go Gin/Fiber, or fullstack monorepos), verify entry files, and open a production Pull Request.'}
                 </p>
                 {aiError && (
-                  <div className="mt-4 text-red-400 text-[13px] bg-red-500/10 p-3 px-5 rounded-md border border-red-500/20 text-center max-w-lg">
+                  <div className="mt-4 text-red-400 text-[13px] bg-red-500/10 p-3 px-5 rounded-xl border border-red-500/25 text-center max-w-lg">
                     {aiError}
                   </div>
                 )}

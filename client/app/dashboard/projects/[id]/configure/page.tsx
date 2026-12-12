@@ -3,9 +3,53 @@
 import React, { useState, useEffect, useRef, CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { useRouter, useParams, useSearchParams } from "next/navigation";
-import { ArrowLeft, Loader2, Save, Plus, Trash2, Upload, Eye, EyeOff, CheckCircle2, AlertCircle, Edit2, Server, Settings, Key, ChevronDown, Check } from "lucide-react";
+import { ArrowLeft, Loader2, Save, Plus, Trash2, Upload, Eye, EyeOff, CheckCircle2, AlertCircle, Edit2, Server, Settings, Key, ChevronDown, Check, Globe, GitBranch, FolderGit2, Layers, Cpu, Database } from "lucide-react";
 
-function CustomDropdown({ value, onChange, options, label }: { value: string, onChange: (v: string) => void, options: {value: string, label: string, disabled?: boolean, rightElement?: React.ReactNode}[], label: string }) {
+function PlatformIcon({ platform, size = "sm" }: { platform?: string | null; size?: "xs" | "sm" }) {
+  const key = (platform || "").toLowerCase().trim();
+  const dim = size === "xs" ? "h-3.5 w-3.5" : "h-4 w-4";
+
+  switch (key) {
+    case "vercel":
+      return (
+        <svg viewBox="0 0 1155 1000" fill="none" aria-label="Vercel" className={`${dim} shrink-0 text-white`}>
+          <path d="m577.3 0 577.4 1000H0z" fill="currentColor" />
+        </svg>
+      );
+    case "render":
+      return (
+        <svg viewBox="0 0 21 21" fill="currentColor" aria-label="Render" className={`${dim} shrink-0 text-white`}>
+          <path d="M15.6491 0.00582604C12.9679 -0.120371 10.7133 1.81847 10.3286 4.373C10.3134 4.49154 10.2905 4.60627 10.2715 4.72099C9.67356 7.90268 6.88955 10.3119 3.5457 10.3119C2.35364 10.3119 1.23395 10.006 0.258977 9.47058C0.140914 9.40557 0 9.4897 0 9.62354V10.3081V20.6218H10.2677V12.8894C10.2677 11.4668 11.4178 10.3119 12.8346 10.3119H15.4015C18.3074 10.3119 20.6458 7.89121 20.5315 4.94662C20.4287 2.29649 18.2884 0.132023 15.6491 0.00582604Z" />
+        </svg>
+      );
+    case "railway":
+      return (
+        <svg viewBox="67 15 144 144" fill="none" aria-label="Railway" className={`${dim} shrink-0 text-white`}>
+          <path d="M204.443 116.854C193.075 141.7 168.049 158.997 138.924 158.997C90.2988 158.262 73.4029 117.029 73.3311 116.854H204.443Z" fill="currentColor" />
+          <path d="M138.924 15C178.732 15.0003 211.001 47.2522 211 87.0293C210.993 94.7072 209.756 102.334 207.332 109.62H70.835C69.9423 106.835 69.3467 104.312 69.3467 104.312H169.343C175.731 104.311 181.006 101.043 183.458 95.5635C186.122 89.6007 184.994 83.3758 181.076 77.9619C176.838 72.1086 169.728 63.8922 164.805 60.1699C155.733 53.3073 144.205 52.3 134.825 51.9873L132.133 51.8877C127.784 51.7062 126.956 51.6064 104.693 51.6064V51.6152C104.693 51.6152 85.856 51.6272 76.1846 51.6475C88.5599 29.7872 111.994 15 138.924 15Z" fill="currentColor" />
+          <path d="M177.241 91.1748C176.416 94.3667 173.877 96.9404 169.343 96.9404H67.6152C67.3529 95.0449 67.171 93.1222 67.0557 91.1748H177.241Z" fill="currentColor" />
+          <path d="M104.673 58.8369C123.768 58.8369 127.022 58.915 131.819 59.1123C146.208 59.726 156.269 57.6306 174.968 81.7881C175.485 82.4465 175.998 83.122 176.38 83.8682H67C67.1026 81.4421 67.325 79.0211 67.668 76.6172H125.163V69.3164H69.1123C69.77 66.3355 71.1219 62.6702 72.5225 58.8896C83.342 58.8608 94.4528 58.8369 104.673 58.8369Z" fill="currentColor" />
+        </svg>
+      );
+    case "netlify":
+      return (
+        <svg viewBox="0 0 165 209" fill="none" aria-label="Netlify" className={`${dim} shrink-0`}>
+          <path d="M135.454 131.681L134.361 130.587L134.368 98.9172C134.368 93.4541 132.22 89.2182 125.625 89.0806C122.234 88.9926 118.354 89.0729 114.209 89.2488L113.59 89.8834L113.598 130.587L112.504 131.681H99.3913L98.2979 130.587V77.5388L99.3913 76.4454L128.901 76.1778C143.685 76.1778 149.668 86.3356 149.668 97.8009V130.587L148.575 131.681H135.454Z" fill="#FFFFFF" />
+          <g stroke="#2FE3E3" strokeWidth="14" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M124 7V48" />
+            <path d="M124 161V202" />
+            <path d="M65 43L82 60" />
+            <path d="M65 166L82 149" />
+            <path d="M7 104H69" />
+          </g>
+        </svg>
+      );
+    default:
+      return <Globe className={`${dim} shrink-0 text-zinc-400`} />;
+  }
+}
+
+function CustomDropdown({ value, onChange, options, label }: { value: string, onChange: (v: string) => void, options: {value: string, label: string, disabled?: boolean, leftIcon?: React.ReactNode, rightElement?: React.ReactNode}[], label: string }) {
   const [open, setOpen] = useState(false);
   const [dropdownStyle, setDropdownStyle] = useState<CSSProperties>({});
   const triggerRef = useRef<HTMLDivElement>(null);
@@ -47,44 +91,50 @@ function CustomDropdown({ value, onChange, options, label }: { value: string, on
 
   return (
     <div className="relative">
-      <label className="mb-2 block text-[10px] font-bold text-zinc-500 uppercase tracking-wider">{label}</label>
+      <label className="mb-2 block text-xs font-bold text-zinc-400 uppercase tracking-wider">{label}</label>
       <div
         ref={triggerRef}
         onClick={handleOpen}
-        className={`flex w-full items-center justify-between rounded-xl border bg-zinc-950 p-3 text-sm font-medium cursor-pointer select-none transition-all ${
-          open ? "border-zinc-600 text-white" : "border-zinc-800 text-zinc-300 hover:border-zinc-600 hover:text-white"
+        className={`flex w-full items-center justify-between rounded-xl border bg-[#101013] px-4 py-3 text-[15px] font-medium cursor-pointer select-none transition-colors ${
+          open ? "border-indigo-500 text-white" : "border-zinc-700 text-zinc-100 hover:border-zinc-500 hover:text-white"
         }`}
       >
-        <span>{selected?.label || "None"}</span>
-        <ChevronDown className={`h-4 w-4 text-zinc-500 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
+        <div className="flex items-center gap-2.5">
+          {selected?.leftIcon}
+          <span>{selected?.label || "None"}</span>
+        </div>
+        <ChevronDown className={`h-4 w-4 text-zinc-400 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
       </div>
 
       {open && typeof window !== "undefined" && createPortal(
         <div
           ref={dropdownRef}
           style={dropdownStyle}
-          className="rounded-xl border border-zinc-700/80 bg-zinc-950 shadow-[0_20px_60px_rgba(0,0,0,0.8)] overflow-hidden"
+          className="rounded-xl border border-zinc-700 bg-[#141417] overflow-hidden shadow-2xl"
         >
           {options.map((opt) => (
             <div
               key={opt.value}
-              onClick={(e) => { 
+              onClick={() => { 
                 if (opt.disabled) return;
                 onChange(opt.value); 
                 setOpen(false); 
               }}
-              className={`flex items-center justify-between px-3 py-2.5 text-sm transition-colors ${
+              className={`flex items-center justify-between px-4 py-3 text-[15px] transition-colors ${
                 opt.disabled
-                  ? "cursor-default text-zinc-600"
+                  ? "cursor-default text-zinc-500"
                   : value === opt.value
-                    ? "bg-zinc-800 text-white font-semibold cursor-pointer"
-                    : "text-zinc-400 hover:bg-zinc-800/70 hover:text-white cursor-pointer"
+                    ? "bg-[#232329] text-white font-semibold cursor-pointer"
+                    : "text-zinc-300 hover:bg-[#1a1a20] hover:text-white cursor-pointer"
               }`}
             >
-              <span className={opt.disabled ? "opacity-50" : ""}>{opt.label}</span>
+              <div className={`flex items-center gap-2.5 ${opt.disabled ? "opacity-50" : ""}`}>
+                {opt.leftIcon}
+                <span>{opt.label}</span>
+              </div>
               <div className="flex items-center gap-2">
                 {opt.rightElement}
-                {!opt.disabled && value === opt.value && <Check className="h-3.5 w-3.5 text-zinc-300" />}
+                {!opt.disabled && value === opt.value && <Check className="h-3.5 w-3.5 text-indigo-400" />}
               </div>
             </div>
           ))}
@@ -428,58 +478,52 @@ export default function ConfigureProjectPage() {
   const showBackend = isFullstack || (!isFullstack && isBackend && !isFrontend);
 
   return (
-    <div className="relative flex min-h-[calc(100vh-64px)] flex-col bg-black px-4 sm:px-6 lg:px-8 py-6 overflow-x-hidden">
-      {/* Page Ambient Glows */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-blue-900/20 via-transparent to-transparent pointer-events-none" />
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_bottom_left,_var(--tw-gradient-stops))] from-indigo-900/20 via-transparent to-transparent pointer-events-none" />
-
+    <div className="flex-1 bg-black px-6 sm:px-8 lg:px-10 py-7 pb-24 text-white">
       {/* Toast Notification */}
       {toast && (
-        <div className={`fixed bottom-6 right-6 px-4 py-3 rounded-lg shadow-lg flex items-center gap-2 text-sm font-medium z-50 transition-all ${toast.type === "success" ? "bg-emerald-500/90 text-white border border-emerald-400" : "bg-red-500/90 text-white border border-red-400"}`}>
+        <div className={`fixed bottom-6 right-6 px-4 py-3 rounded-xl border flex items-center gap-2 text-sm font-semibold z-50 ${toast.type === "success" ? "bg-emerald-600 text-white border-emerald-500" : "bg-rose-600 text-white border-rose-500"}`}>
           {toast.type === "success" ? <CheckCircle2 className="h-4 w-4" /> : <AlertCircle className="h-4 w-4" />}
           {toast.message}
         </div>
       )}
       
-      <div className="relative z-10 mx-auto w-full max-w-4xl">
+      <div className="w-full max-w-[1600px] mx-auto">
         
         {configFixSuggestion && (
-          <div className="mb-6 relative group rounded-3xl border border-orange-500/30 bg-orange-500/10 p-6 shadow-[0_0_40px_rgba(249,115,22,0.15)] overflow-hidden backdrop-blur-sm">
-            <div className="absolute inset-0 bg-gradient-to-br from-orange-500/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-            <div className="relative">
-              <div className="flex items-center gap-3 mb-5">
-                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-orange-500/20 border border-orange-500/30">
-                  <AlertCircle className="h-5 w-5 text-orange-400" />
+          <div className="mb-7 rounded-2xl border border-amber-700/70 bg-[#141417] overflow-hidden">
+            <div className="flex items-center justify-between gap-4 border-b border-zinc-800 bg-[#1a1a20] px-6 py-4">
+              <div className="flex items-center gap-3">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-600 text-white">
+                  <AlertCircle className="h-5 w-5" />
                 </div>
-                <h2 className="text-lg font-bold text-white">Suggested Configuration Fix</h2>
+                <div>
+                  <h2 className="text-base font-bold text-white">Suggested Configuration Fix</h2>
+                  <p className="text-xs text-zinc-400 mt-0.5">Recommended update detected from recent deployment diagnostics.</p>
+                </div>
               </div>
-              
-              <div className="space-y-4">
-                <p className="text-sm text-zinc-300 bg-black/50 p-4 rounded-2xl border border-zinc-800/50 leading-relaxed shadow-inner">
-                  <span className="font-bold text-white block mb-1 text-[13px]">Issue Detected:</span>
-                  {configFixSuggestion.reason}
-                </p>
+              <button
+                onClick={handleApplyConfigFix}
+                disabled={applyingFix}
+                className="flex items-center gap-2 rounded-lg bg-amber-600 hover:bg-amber-500 px-4 py-2 text-xs font-semibold text-white transition-colors disabled:opacity-50 shrink-0"
+              >
+                {applyingFix ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Edit2 className="h-3.5 w-3.5" />}
+                Apply Fix Automatically
+              </button>
+            </div>
+            <div className="p-6 space-y-4">
+              <div className="rounded-xl border border-zinc-800 bg-[#18181d] p-4 text-sm text-zinc-200 leading-relaxed">
+                <span className="font-bold text-white block mb-1 text-xs uppercase tracking-wider">Issue Detected</span>
+                {configFixSuggestion.reason}
+              </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="bg-red-500/5 border border-red-500/20 p-4 rounded-2xl shadow-inner">
-                    <p className="text-[11px] text-red-500/70 font-bold mb-1.5 uppercase tracking-widest">Current Value</p>
-                    <code className="text-red-400 text-xs font-mono">{configFixSuggestion.currentValue || 'None'}</code>
-                  </div>
-                  <div className="bg-emerald-500/5 border border-emerald-500/20 p-4 rounded-2xl shadow-inner">
-                    <p className="text-[11px] text-emerald-500/70 font-bold mb-1.5 uppercase tracking-widest">Suggested Value</p>
-                    <code className="text-emerald-400 text-xs font-mono">{configFixSuggestion.suggestedValue || 'None'}</code>
-                  </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="rounded-xl border border-rose-800/70 bg-[#18181d] p-4">
+                  <p className="text-[11px] text-rose-400 font-bold mb-1.5 uppercase tracking-wider">Current Value</p>
+                  <code className="text-rose-300 text-xs font-mono break-all">{configFixSuggestion.currentValue || 'None'}</code>
                 </div>
-
-                <div className="pt-3 flex justify-end">
-                  <button
-                    onClick={handleApplyConfigFix}
-                    disabled={applyingFix}
-                    className="flex items-center gap-2 rounded-xl bg-orange-500 px-5 py-2.5 text-sm font-bold text-white transition-all hover:bg-orange-400 hover:scale-105 active:scale-95 disabled:opacity-50 shadow-[0_0_20px_rgba(249,115,22,0.4)]"
-                  >
-                    {applyingFix ? <Loader2 className="h-4 w-4 animate-spin" /> : <Edit2 className="h-4 w-4" />}
-                    Apply Fix Automatically
-                  </button>
+                <div className="rounded-xl border border-emerald-800/70 bg-[#18181d] p-4">
+                  <p className="text-[11px] text-emerald-400 font-bold mb-1.5 uppercase tracking-wider">Suggested Value</p>
+                  <code className="text-emerald-300 text-xs font-mono break-all">{configFixSuggestion.suggestedValue || 'None'}</code>
                 </div>
               </div>
             </div>
@@ -487,53 +531,89 @@ export default function ConfigureProjectPage() {
         )}
 
         {/* Header */}
-        <div className="mb-8 flex items-center gap-4">
-          <button 
-            onClick={() => router.push('/dashboard')}
-            className="group flex h-10 w-10 items-center justify-center rounded-full border border-zinc-800 bg-zinc-900/50 text-zinc-400 transition-all hover:bg-zinc-800 hover:text-white hover:shadow-[0_0_15px_rgba(255,255,255,0.05)] active:scale-95"
-          >
-            <ArrowLeft className="h-5 w-5 transition-transform group-hover:-translate-x-0.5" />
-          </button>
-          <div>
-            <h1 className="text-2xl font-extrabold text-white tracking-tight">Configure Deployment</h1>
-            <p className="text-xs text-zinc-400 mt-1 font-medium flex items-center gap-2">
-              <span className="text-zinc-300">{project.repoFullName}</span>
-              <span className="w-1.5 h-1.5 rounded-full bg-zinc-700"></span>
-              <span className="text-white font-mono">{project.selectedBranch}</span>
-            </p>
+        <div className="mb-7 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-zinc-800/80 pb-6">
+          <div className="flex items-start sm:items-center gap-4">
+            <button 
+              onClick={() => router.push('/dashboard')}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-zinc-700 bg-[#141417] text-zinc-300 hover:bg-[#232329] hover:text-white transition-colors"
+              title="Back to dashboard"
+            >
+              <ArrowLeft className="h-5 w-5" />
+            </button>
+            <div>
+              <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">Configure Deployment</h1>
+              <div className="text-sm text-zinc-400 mt-1.5 font-medium flex flex-wrap items-center gap-2.5">
+                <span className="inline-flex items-center gap-1.5 text-zinc-200">
+                  <FolderGit2 className="h-4 w-4 text-zinc-400" />
+                  {project.repoFullName}
+                </span>
+                <span className="h-1 w-1 rounded-full bg-zinc-600"></span>
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-zinc-700 bg-[#141417] px-2.5 py-0.5 text-xs font-semibold text-zinc-100">
+                  <GitBranch className="h-3.5 w-3.5 text-indigo-400" />
+                  {project.selectedBranch}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              onClick={() => router.push(`/dashboard/projects/${projectId}/deploy`)}
+              className="rounded-lg border border-zinc-700 bg-[#232329] hover:bg-[#2d2d35] px-4 py-2.5 text-sm font-semibold text-zinc-100 transition-colors"
+            >
+              View Deployment Hub
+            </button>
+            <button
+              onClick={handleSave}
+              disabled={saving}
+              className="flex items-center gap-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 px-5 py-2.5 text-sm font-semibold text-white transition-colors disabled:opacity-50"
+            >
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+              Save &amp; Deploy
+            </button>
           </div>
         </div>
 
-        {/* Stack Overview - 3D Cards */}
-        <div className="mb-8 grid grid-cols-2 sm:grid-cols-4 gap-4">
+        {/* Stack Overview - Solid Cards */}
+        <div className="mb-7 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {[
-            { label: "Architecture", value: project.analysis?.isMonorepo ? "Monorepo" : "Single App" },
-            { label: "Frontend", value: project.analysis?.frontend?.framework || "Not detected" },
-            { label: "Backend", value: project.analysis?.backend?.framework || "Not detected" },
-            { label: "Database", value: project.analysis?.database?.type || "Not detected" }
-          ].map((stat, i) => (
-            <div key={i} className="relative group rounded-2xl border-t border-t-zinc-700 border-x border-x-zinc-800/80 border-b border-b-black bg-gradient-to-b from-zinc-800/50 to-zinc-900/40 p-4 transition-all duration-300 hover:-translate-y-1 hover:border-t-white/30 hover:from-zinc-700/40 hover:to-zinc-900/80 hover:shadow-[0_10px_30px_rgba(0,0,0,0.6)] shadow-[0_5px_15px_rgba(0,0,0,0.5)] overflow-hidden backdrop-blur-sm">
-               <div className="absolute inset-0 bg-gradient-to-br from-white/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-               <div className="relative">
-                 <p className="text-[10px] text-zinc-500 uppercase font-bold tracking-widest mb-1">{stat.label}</p>
-                 <p className="text-white font-semibold text-sm">{stat.value}</p>
-               </div>
-            </div>
-          ))}
+            { label: "Architecture", value: project.analysis?.isMonorepo ? "Monorepo" : "Single App", icon: Layers },
+            { label: "Frontend", value: project.analysis?.frontend?.framework || "Not detected", icon: Globe },
+            { label: "Backend", value: project.analysis?.backend?.framework || "Not detected", icon: Cpu },
+            { label: "Database", value: project.analysis?.database?.type || "Not detected", icon: Database }
+          ].map((stat, i) => {
+            const Icon = stat.icon;
+            return (
+              <div key={i} className="rounded-2xl border border-zinc-800 bg-[#141417] hover:border-zinc-700 transition-colors p-5 flex items-center gap-4">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-zinc-700 bg-[#1a1a20] text-zinc-200">
+                  <Icon className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs text-zinc-400 uppercase font-bold tracking-wider mb-0.5">{stat.label}</p>
+                  <p className="text-white font-bold text-lg truncate">{stat.value}</p>
+                </div>
+              </div>
+            );
+          })}
         </div>
 
         <div className="space-y-6">
           {/* Section 1: Platforms */}
-          <section className="relative rounded-2xl border border-zinc-800/60 bg-zinc-900/30 p-6 shadow-xl backdrop-blur-sm">
-            <div className="mb-6 flex items-center gap-3">
-               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/5 border border-zinc-700 text-zinc-300">
-                 <Server className="h-4 w-4" />
-               </div>
-               <h2 className="text-lg font-bold text-white tracking-tight">Platform Selection</h2>
+          <section className="rounded-2xl border border-zinc-800 bg-[#141417]">
+            <div className="flex items-center justify-between gap-3 border-b border-zinc-800 bg-[#1a1a20] px-6 py-4 rounded-t-2xl">
+              <div className="flex items-center gap-3.5">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-zinc-700 bg-[#232329] text-zinc-200">
+                  <Server className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold text-white tracking-tight">Platform Selection</h2>
+                  <p className="text-sm text-zinc-400 mt-0.5">Choose target hosting providers for each runtime service.</p>
+                </div>
+              </div>
             </div>
-            <div className={`grid gap-6 ${showFrontend && showBackend ? 'sm:grid-cols-2' : 'sm:grid-cols-1'}`}>
+            <div className={`p-6 grid gap-6 ${showFrontend && showBackend ? 'sm:grid-cols-2' : 'sm:grid-cols-1'}`}>
               {showFrontend && (
-              <div className="flex flex-col gap-2">
+              <div className="flex flex-col gap-2.5 rounded-xl border border-zinc-800 bg-[#18181d] p-5">
                 <CustomDropdown 
                   label="Frontend Hosting"
                   value={config.frontendPlatform}
@@ -543,30 +623,32 @@ export default function ConfigureProjectPage() {
                     { 
                       value: "vercel", 
                       label: "Vercel (Recommended)",
+                      leftIcon: <PlatformIcon platform="vercel" />,
                       disabled: integrations && !integrations.vercel?.connected,
-                      rightElement: integrations && !integrations.vercel?.connected ? <button onClick={(e) => { e.stopPropagation(); router.push('/dashboard/settings'); }} className="text-[10px] bg-zinc-700/80 hover:bg-zinc-600 px-2.5 py-1 rounded text-white font-bold tracking-wide shadow-sm border border-zinc-600 cursor-pointer">Connect</button> : null
+                      rightElement: integrations && !integrations.vercel?.connected ? <button onClick={(e) => { e.stopPropagation(); router.push('/dashboard/settings'); }} className="text-[10px] bg-[#232329] hover:bg-[#2d2d35] px-2.5 py-1 rounded text-white font-semibold border border-zinc-700 cursor-pointer">Connect</button> : null
                     },
                     { 
                       value: "netlify", 
                       label: "Netlify",
+                      leftIcon: <PlatformIcon platform="netlify" />,
                       disabled: integrations && !integrations.netlify?.connected,
-                      rightElement: integrations && !integrations.netlify?.connected ? <button onClick={(e) => { e.stopPropagation(); router.push('/dashboard/settings'); }} className="text-[10px] bg-zinc-700/80 hover:bg-zinc-600 px-2.5 py-1 rounded text-white font-bold tracking-wide shadow-sm border border-zinc-600 cursor-pointer">Connect</button> : null
+                      rightElement: integrations && !integrations.netlify?.connected ? <button onClick={(e) => { e.stopPropagation(); router.push('/dashboard/settings'); }} className="text-[10px] bg-[#232329] hover:bg-[#2d2d35] px-2.5 py-1 rounded text-white font-semibold border border-zinc-700 cursor-pointer">Connect</button> : null
                     }
                   ]}
                 />
                 {config.frontendPlatform !== "none" && integrations && !integrations[config.frontendPlatform]?.connected && (
-                  <div className="text-[11px] text-red-400 font-bold bg-red-500/10 border border-red-500/20 px-3 py-2 rounded-lg flex items-center justify-between">
+                  <div className="text-xs text-rose-200 font-semibold bg-rose-950/50 border border-rose-800 px-3.5 py-2.5 rounded-xl flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                      <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" />
                       <span className="capitalize">{config.frontendPlatform} is not connected.</span>
                     </div>
-                    <button onClick={(e) => { e.preventDefault(); router.push('/dashboard/settings'); }} className="underline hover:text-red-300 whitespace-nowrap">Connect</button>
+                    <button onClick={(e) => { e.preventDefault(); router.push('/dashboard/settings'); }} className="underline hover:text-white whitespace-nowrap">Connect</button>
                   </div>
                 )}
               </div>
               )}
               {showBackend && (
-              <div className="flex flex-col gap-2">
+              <div className="flex flex-col gap-2.5 rounded-xl border border-zinc-800 bg-[#18181d] p-5">
                 <CustomDropdown 
                   label="Backend Hosting"
                   value={config.backendPlatform}
@@ -576,24 +658,26 @@ export default function ConfigureProjectPage() {
                     { 
                       value: "render", 
                       label: "Render (Recommended)",
+                      leftIcon: <PlatformIcon platform="render" />,
                       disabled: integrations && !integrations.render?.connected,
-                      rightElement: integrations && !integrations.render?.connected ? <button onClick={(e) => { e.stopPropagation(); router.push('/dashboard/settings'); }} className="text-[10px] bg-zinc-700/80 hover:bg-zinc-600 px-2.5 py-1 rounded text-white font-bold tracking-wide shadow-sm border border-zinc-600 cursor-pointer">Connect</button> : null
+                      rightElement: integrations && !integrations.render?.connected ? <button onClick={(e) => { e.stopPropagation(); router.push('/dashboard/settings'); }} className="text-[10px] bg-[#232329] hover:bg-[#2d2d35] px-2.5 py-1 rounded text-white font-semibold border border-zinc-700 cursor-pointer">Connect</button> : null
                     },
                     { 
                       value: "railway", 
                       label: "Railway",
+                      leftIcon: <PlatformIcon platform="railway" />,
                       disabled: integrations && !integrations.railway?.connected,
-                      rightElement: integrations && !integrations.railway?.connected ? <button onClick={(e) => { e.stopPropagation(); router.push('/dashboard/settings'); }} className="text-[10px] bg-zinc-700/80 hover:bg-zinc-600 px-2.5 py-1 rounded text-white font-bold tracking-wide shadow-sm border border-zinc-600 cursor-pointer">Connect</button> : null
+                      rightElement: integrations && !integrations.railway?.connected ? <button onClick={(e) => { e.stopPropagation(); router.push('/dashboard/settings'); }} className="text-[10px] bg-[#232329] hover:bg-[#2d2d35] px-2.5 py-1 rounded text-white font-semibold border border-zinc-700 cursor-pointer">Connect</button> : null
                     }
                   ]}
                 />
                 {config.backendPlatform !== "none" && integrations && !integrations[config.backendPlatform]?.connected && (
-                  <div className="text-[11px] text-red-400 font-bold bg-red-500/10 border border-red-500/20 px-3 py-2 rounded-lg flex items-center justify-between">
+                  <div className="text-xs text-rose-200 font-semibold bg-rose-950/50 border border-rose-800 px-3.5 py-2.5 rounded-xl flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                      <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" />
                       <span className="capitalize">{config.backendPlatform} is not connected.</span>
                     </div>
-                    <button onClick={(e) => { e.preventDefault(); router.push('/dashboard/settings'); }} className="underline hover:text-red-300 whitespace-nowrap">Connect</button>
+                    <button onClick={(e) => { e.preventDefault(); router.push('/dashboard/settings'); }} className="underline hover:text-white whitespace-nowrap">Connect</button>
                   </div>
                 )}
               </div>
@@ -602,213 +686,268 @@ export default function ConfigureProjectPage() {
           </section>
 
           {/* Section 2: Build Settings */}
-          <section className="relative rounded-2xl border border-zinc-800/60 bg-zinc-900/30 p-6 shadow-xl backdrop-blur-sm">
-            <div className="mb-6 flex items-center gap-3">
-               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/5 border border-zinc-700 text-zinc-300">
-                 <Settings className="h-4 w-4" />
-               </div>
-               <h2 className="text-lg font-bold text-white tracking-tight">Build Settings</h2>
+          <section className="rounded-2xl border border-zinc-800 bg-[#141417] overflow-hidden">
+            <div className="flex items-center gap-3.5 border-b border-zinc-800 bg-[#1a1a20] px-6 py-4">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-zinc-700 bg-[#232329] text-zinc-200">
+                <Settings className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-lg font-bold text-white tracking-tight">Build &amp; Runtime Settings</h2>
+                <p className="text-sm text-zinc-400 mt-0.5">Configure root directories, build scripts, output paths, and start commands.</p>
+              </div>
             </div>
-            <div className={`grid gap-8 ${showFrontend && showBackend ? 'sm:grid-cols-2' : 'sm:grid-cols-1'}`}>
+            <div className={`p-6 grid gap-6 ${showFrontend && showBackend ? 'lg:grid-cols-2' : 'grid-cols-1'}`}>
               {showFrontend && (
-              <div className="space-y-4">
-                <h3 className="text-[11px] font-bold text-zinc-400 uppercase tracking-widest mb-3 border-b border-zinc-800/60 pb-2">Frontend Configuration</h3>
-                <div className="group">
-                  <label className="block text-[10px] font-bold text-zinc-500 mb-1.5 uppercase tracking-wider group-focus-within:text-purple-400 transition-colors ml-1">Root Directory</label>
-                  <input type="text" placeholder="e.g. client or /" value={config.frontendRoot} onChange={e => setConfig({...config, frontendRoot: e.target.value})} className="w-full rounded-xl border border-zinc-800 bg-black/50 p-3 text-sm text-white font-mono transition-all focus:border-purple-500 focus:bg-zinc-900 focus:outline-none focus:ring-2 focus:ring-purple-500/20 hover:border-zinc-700 shadow-inner placeholder:text-zinc-600" />
+              <div className="space-y-4 rounded-xl border border-zinc-800 bg-[#18181d] p-5">
+                <div className="flex items-center justify-between border-b border-zinc-800 pb-3.5">
+                  <div className="flex items-center gap-2.5">
+                    <PlatformIcon platform={config.frontendPlatform} />
+                    <h3 className="text-base font-bold text-white tracking-tight">Frontend Configuration</h3>
+                  </div>
+                  {config.frontendPlatform !== "none" && (
+                    <span className="rounded-md border border-zinc-700 bg-[#232329] px-2.5 py-1 text-xs font-semibold capitalize text-zinc-100">
+                      {config.frontendPlatform}
+                    </span>
+                  )}
                 </div>
-                <div className="group">
-                  <label className="block text-[10px] font-bold text-zinc-500 mb-1.5 uppercase tracking-wider group-focus-within:text-purple-400 transition-colors ml-1">Build Command</label>
-                  <input type="text" placeholder="e.g. npm run build" value={config.frontendBuildCommand} onChange={e => setConfig({...config, frontendBuildCommand: e.target.value})} className="w-full rounded-xl border border-zinc-800 bg-black/50 p-3 text-sm text-white font-mono transition-all focus:border-purple-500 focus:bg-zinc-900 focus:outline-none focus:ring-2 focus:ring-purple-500/20 hover:border-zinc-700 shadow-inner placeholder:text-zinc-600" />
+                <div>
+                  <label className="block text-xs font-bold text-zinc-400 mb-2 uppercase tracking-wider">Root Directory</label>
+                  <input type="text" placeholder="e.g. client or /" value={config.frontendRoot} onChange={e => setConfig({...config, frontendRoot: e.target.value})} className="w-full rounded-xl border border-zinc-700 bg-[#101013] px-4 py-3 text-[15px] font-medium text-white transition-colors focus:border-indigo-500 focus:outline-none placeholder:text-zinc-600" />
                 </div>
-                <div className="group">
-                  <label className="block text-[10px] font-bold text-zinc-500 mb-1.5 uppercase tracking-wider group-focus-within:text-purple-400 transition-colors ml-1">Output Directory</label>
-                  <input type="text" placeholder="e.g. dist" value={config.outputDirectory} onChange={e => setConfig({...config, outputDirectory: e.target.value})} className="w-full rounded-xl border border-zinc-800 bg-black/50 p-3 text-sm text-white font-mono transition-all focus:border-purple-500 focus:bg-zinc-900 focus:outline-none focus:ring-2 focus:ring-purple-500/20 hover:border-zinc-700 shadow-inner placeholder:text-zinc-600" />
+                <div>
+                  <label className="block text-xs font-bold text-zinc-400 mb-2 uppercase tracking-wider">Build Command</label>
+                  <input type="text" placeholder="e.g. npm run build" value={config.frontendBuildCommand} onChange={e => setConfig({...config, frontendBuildCommand: e.target.value})} className="w-full rounded-xl border border-zinc-700 bg-[#101013] px-4 py-3 text-[15px] font-medium text-white transition-colors focus:border-indigo-500 focus:outline-none placeholder:text-zinc-600" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-zinc-400 mb-2 uppercase tracking-wider">Output Directory</label>
+                  <input type="text" placeholder="e.g. dist" value={config.outputDirectory} onChange={e => setConfig({...config, outputDirectory: e.target.value})} className="w-full rounded-xl border border-zinc-700 bg-[#101013] px-4 py-3 text-[15px] font-medium text-white transition-colors focus:border-indigo-500 focus:outline-none placeholder:text-zinc-600" />
                 </div>
               </div>
               )}
 
               {showBackend && (
-              <div className="space-y-4">
-                <h3 className="text-[11px] font-bold text-zinc-400 uppercase tracking-widest mb-3 border-b border-zinc-800/60 pb-2">Backend Configuration</h3>
-                <div className="group">
-                  <label className="block text-[10px] font-bold text-zinc-500 mb-1.5 uppercase tracking-wider group-focus-within:text-purple-400 transition-colors ml-1">Root Directory</label>
-                  <input type="text" placeholder="e.g. server or /" value={config.backendRoot} onChange={e => setConfig({...config, backendRoot: e.target.value})} className="w-full rounded-xl border border-zinc-800 bg-black/50 p-3 text-sm text-white font-mono transition-all focus:border-purple-500 focus:bg-zinc-900 focus:outline-none focus:ring-2 focus:ring-purple-500/20 hover:border-zinc-700 shadow-inner placeholder:text-zinc-600" />
+              <div className="space-y-4 rounded-xl border border-zinc-800 bg-[#18181d] p-5">
+                <div className="flex items-center justify-between border-b border-zinc-800 pb-3.5">
+                  <div className="flex items-center gap-2.5">
+                    <PlatformIcon platform={config.backendPlatform} />
+                    <h3 className="text-base font-bold text-white tracking-tight">Backend Configuration</h3>
+                  </div>
+                  {config.backendPlatform !== "none" && (
+                    <span className="rounded-md border border-zinc-700 bg-[#232329] px-2.5 py-1 text-xs font-semibold capitalize text-zinc-100">
+                      {config.backendPlatform}
+                    </span>
+                  )}
                 </div>
-                <div className="group">
-                  <label className="block text-[10px] font-bold text-zinc-500 mb-1.5 uppercase tracking-wider group-focus-within:text-purple-400 transition-colors ml-1">Build/Install Command</label>
-                  <input type="text" placeholder="e.g. npm install" value={config.backendBuildCommand} onChange={e => setConfig({...config, backendBuildCommand: e.target.value})} className="w-full rounded-xl border border-zinc-800 bg-black/50 p-3 text-sm text-white font-mono transition-all focus:border-purple-500 focus:bg-zinc-900 focus:outline-none focus:ring-2 focus:ring-purple-500/20 hover:border-zinc-700 shadow-inner placeholder:text-zinc-600" />
+                <div>
+                  <label className="block text-xs font-bold text-zinc-400 mb-2 uppercase tracking-wider">Root Directory</label>
+                  <input type="text" placeholder="e.g. server or /" value={config.backendRoot} onChange={e => setConfig({...config, backendRoot: e.target.value})} className="w-full rounded-xl border border-zinc-700 bg-[#101013] px-4 py-3 text-[15px] font-medium text-white transition-colors focus:border-indigo-500 focus:outline-none placeholder:text-zinc-600" />
                 </div>
-                <div className="group">
-                  <label className="block text-[10px] font-bold text-zinc-500 mb-1.5 uppercase tracking-wider group-focus-within:text-purple-400 transition-colors ml-1">Start Command</label>
-                  <input type="text" placeholder="e.g. node app.js" value={config.backendStartCommand} onChange={e => setConfig({...config, backendStartCommand: e.target.value})} className="w-full rounded-xl border border-zinc-800 bg-black/50 p-3 text-sm text-white font-mono transition-all focus:border-purple-500 focus:bg-zinc-900 focus:outline-none focus:ring-2 focus:ring-purple-500/20 hover:border-zinc-700 shadow-inner placeholder:text-zinc-600" />
+                <div>
+                  <label className="block text-xs font-bold text-zinc-400 mb-2 uppercase tracking-wider">Build/Install Command</label>
+                  <input type="text" placeholder="e.g. npm install" value={config.backendBuildCommand} onChange={e => setConfig({...config, backendBuildCommand: e.target.value})} className="w-full rounded-xl border border-zinc-700 bg-[#101013] px-4 py-3 text-[15px] font-medium text-white transition-colors focus:border-indigo-500 focus:outline-none placeholder:text-zinc-600" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-zinc-400 mb-2 uppercase tracking-wider">Start Command</label>
+                  <input type="text" placeholder="e.g. node app.js" value={config.backendStartCommand} onChange={e => setConfig({...config, backendStartCommand: e.target.value})} className="w-full rounded-xl border border-zinc-700 bg-[#101013] px-4 py-3 text-[15px] font-medium text-white transition-colors focus:border-indigo-500 focus:outline-none placeholder:text-zinc-600" />
                 </div>
               </div>
               )}
             </div>
-          </section>          
+          </section>
+
           {/* Section 3: Environment Variables */}
-          <section className="relative rounded-2xl border border-zinc-800/60 bg-zinc-900/30 p-6 shadow-xl backdrop-blur-sm">
-            <div className="mb-6 flex items-center gap-3">
-               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/5 border border-zinc-700 text-zinc-300">
-                 <Key className="h-4 w-4" />
-               </div>
-               <h2 className="text-lg font-bold text-white tracking-tight">Environment Variables</h2>
+          <section className="rounded-2xl border border-zinc-800 bg-[#141417] overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 bg-[#1a1a20] px-6 py-4">
+              <div className="flex items-center gap-3.5">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-zinc-700 bg-[#232329] text-zinc-200">
+                  <Key className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold text-white tracking-tight">Environment Variables</h2>
+                  <p className="text-sm text-zinc-400 mt-0.5">Manage service secrets, .env file imports, and full-stack URL injection targets.</p>
+                </div>
+              </div>
+              {!showSharedVars && (
+                <button
+                  onClick={() => setShowSharedVars(true)}
+                  className="flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-[#232329] hover:bg-[#2d2d35] px-4 py-2 text-sm font-semibold text-zinc-100 transition-colors"
+                >
+                  <Plus className="h-4 w-4" /> Add Shared Variables
+                </button>
+              )}
             </div>
             
-            {(["frontend", "backend", ...(showSharedVars ? ["shared"] : [])] as const).filter(g => (g === "frontend" && showFrontend) || (g === "backend" && showBackend) || g === "shared").map(g => {
-              const group = g as "backend" | "frontend" | "shared";
-              const isEditing = editingEnvs[group];
-              return (
-              <div key={group} className="mb-4 last:mb-0 rounded-2xl border border-zinc-800/60 bg-black/40 p-5 transition-all duration-300 hover:border-zinc-700/80">
-                <div className="flex items-center justify-between mb-4">
-                  <div>
-                    <h3 className="text-[13px] font-bold text-zinc-300 capitalize tracking-wider">{group} Variables</h3>
+            <div className="p-6 space-y-5">
+              {(["frontend", "backend", ...(showSharedVars ? ["shared"] : [])] as const).filter(g => (g === "frontend" && showFrontend) || (g === "backend" && showBackend) || g === "shared").map(g => {
+                const group = g as "backend" | "frontend" | "shared";
+                const isEditing = editingEnvs[group];
+                const groupPlatform = group === "frontend" ? config.frontendPlatform : group === "backend" ? config.backendPlatform : null;
+                return (
+                <div key={group} className="rounded-xl border border-zinc-800 bg-[#18181d] p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3 mb-4 pb-3.5 border-b border-zinc-800">
+                    <div className="flex items-center gap-2.5">
+                      {groupPlatform && groupPlatform !== "none" && <PlatformIcon platform={groupPlatform} />}
+                      <h3 className="text-base font-bold text-white capitalize tracking-tight">{group} Variables</h3>
+                      <span className="rounded-md border border-zinc-700 bg-[#232329] px-2.5 py-0.5 text-xs font-bold text-zinc-200">
+                        {config.envVariables[group]?.length || 0}
+                      </span>
+                    </div>
+                    
+                    {!isEditing ? (
+                      <button onClick={() => toggleEditingEnv(group, true)} className="flex items-center gap-2 rounded-lg border border-zinc-700 bg-[#232329] hover:bg-[#2d2d35] px-4 py-2 text-sm font-semibold text-white transition-colors">
+                        <Edit2 className="h-4 w-4" /> Edit Variables
+                      </button>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <input 
+                          type="file" 
+                          accept=".env,text/plain"
+                          className="hidden" 
+                          ref={fileInputRefs[group]} 
+                          onChange={(e) => handleFileUpload(group, e)} 
+                        />
+                        
+                        <button 
+                          onClick={() => fileInputRefs[group].current?.click()} 
+                          className="text-sm font-semibold flex items-center gap-1.5 rounded-lg bg-[#232329] hover:bg-[#2d2d35] text-zinc-100 border border-zinc-700 px-3.5 py-2 transition-colors"
+                        >
+                          <Upload className="h-4 w-4" /> Upload .env
+                        </button>
+
+                        <button onClick={() => addEnv(group)} className="text-sm font-semibold flex items-center gap-1.5 rounded-lg bg-[#232329] hover:bg-[#2d2d35] text-zinc-100 border border-zinc-700 px-3.5 py-2 transition-colors">
+                          <Plus className="h-4 w-4" /> Add Variable
+                        </button>
+                      </div>
+                    )}
                   </div>
                   
-                  {!isEditing ? (
-                    <button onClick={() => toggleEditingEnv(group, true)} className="flex items-center gap-2 rounded-xl border border-zinc-700/80 bg-zinc-800/60 px-3 py-1.5 text-xs font-bold text-white transition-all hover:bg-zinc-700 hover:scale-105 active:scale-95">
-                      <Edit2 className="h-3 w-3" /> Edit Variables
-                    </button>
+                  {config.envVariables[group]?.length === 0 ? (
+                    <div className="text-center py-8 border border-zinc-800 border-dashed rounded-xl bg-[#121216] text-sm font-medium text-zinc-400">No variables configured for {group}</div>
                   ) : (
-                    <div className="flex flex-wrap items-center gap-2">
-                      {/* Hidden file input */}
-                      <input 
-                        type="file" 
-                        accept=".env,text/plain"
-                        className="hidden" 
-                        ref={fileInputRefs[group]} 
-                        onChange={(e) => handleFileUpload(group, e)} 
-                      />
-                      
-                      <button 
-                        onClick={() => fileInputRefs[group].current?.click()} 
-                        className="text-[11px] font-bold flex items-center gap-1.5 rounded-xl bg-white/5 text-zinc-300 border border-zinc-700 px-3 py-1.5 transition-all hover:bg-white/10 hover:text-white active:scale-95"
-                      >
-                        <Upload className="h-3 w-3" /> Upload .env
-                      </button>
+                    <div>
+                      <div className="hidden lg:grid lg:grid-cols-12 gap-4 px-4 pb-2.5 text-xs font-bold uppercase tracking-wider text-zinc-400">
+                        <div className="col-span-4">Variable Key</div>
+                        <div className="col-span-5">Value</div>
+                        <div className="col-span-3 text-right">Options</div>
+                      </div>
+                      <div className="space-y-2.5">
+                        {config.envVariables[group].map((env: any, idx: number) => (
+                          <div key={idx} className="grid grid-cols-1 lg:grid-cols-12 items-center gap-3 rounded-xl border border-zinc-800 bg-[#121216] px-4 py-3">
+                            <div className="lg:col-span-4">
+                              <input
+                                type="text"
+                                readOnly={!isEditing}
+                                placeholder="KEY_NAME"
+                                value={env.key}
+                                onChange={e => handleEnvChange(group, idx, "key", e.target.value)}
+                                className={`w-full rounded-lg border px-3 py-2 text-[15px] font-semibold text-white transition-colors outline-none ${isEditing ? 'border-zinc-700 bg-[#101013] focus:border-indigo-500' : 'border-transparent bg-transparent px-0'}`}
+                              />
+                            </div>
+                            
+                            <div className="relative lg:col-span-5 flex items-center">
+                              <input 
+                                type={env.showValue ? "text" : "password"} 
+                                readOnly={!isEditing}
+                                placeholder="Value" 
+                                value={env.value} 
+                                onChange={e => handleEnvChange(group, idx, "value", e.target.value)} 
+                                onFocus={() => {
+                                  if (isEditing) handleEnvChange(group, idx, "showValue", true);
+                                }}
+                                className={`w-full rounded-lg border px-3 py-2 pr-10 text-[15px] font-normal text-zinc-100 transition-colors outline-none ${isEditing ? 'border-zinc-700 bg-[#101013] focus:border-indigo-500' : 'border-transparent bg-transparent px-0'}`} 
+                              />
+                              <button
+                                type="button"
+                                onMouseDown={(e) => {
+                                  e.preventDefault();
+                                  handleEnvChange(group, idx, "showValue", !env.showValue);
+                                }}
+                                className={`absolute right-2 text-zinc-400 transition-colors hover:text-white focus:outline-none p-1 rounded-md hover:bg-[#232329] ${!isEditing && 'opacity-75 hover:opacity-100'}`}
+                                tabIndex={-1}
+                                title={env.showValue ? "Hide value" : "Reveal value"}
+                              >
+                                {env.showValue ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                              </button>
+                            </div>
 
-                      <button onClick={() => addEnv(group)} className="text-[11px] font-bold flex items-center gap-1.5 rounded-xl bg-white/5 text-zinc-300 border border-zinc-700 px-3 py-1.5 transition-all hover:bg-white/10 hover:text-white active:scale-95">
-                        <Plus className="h-3 w-3" /> Add Variable
+                            <div className="lg:col-span-3 flex flex-wrap items-center lg:justify-end gap-4 pt-1 lg:pt-0">
+                              <label className="flex items-center gap-2 text-[13px] font-semibold text-zinc-300 cursor-pointer select-none">
+                                <input type="checkbox" disabled={!isEditing} checked={env.isSecret} onChange={e => handleEnvChange(group, idx, "isSecret", e.target.checked)} className="rounded border-zinc-700 bg-[#101013] text-indigo-500 focus:ring-2 focus:ring-indigo-500 focus:ring-offset-black disabled:opacity-50 h-4 w-4" />
+                                Secret
+                              </label>
+                              
+                              {group === "frontend" && (
+                                <label className="flex items-center gap-2 text-[13px] font-semibold text-indigo-400 cursor-pointer select-none" title="This variable will be automatically updated with the deployed Backend URL">
+                                  <input type="checkbox" disabled={!isEditing} checked={env.isBackendUrlTarget} onChange={e => {
+                                    if (e.target.checked) {
+                                      const updated = { ...config };
+                                      updated.envVariables.frontend.forEach((v: any, i: number) => {
+                                        if (i !== idx) v.isBackendUrlTarget = false;
+                                      });
+                                      setConfig(updated);
+                                    }
+                                    handleEnvChange(group, idx, "isBackendUrlTarget", e.target.checked);
+                                  }} className="rounded-full border-indigo-700 bg-[#101013] text-indigo-500 focus:ring-2 focus:ring-indigo-500 focus:ring-offset-black disabled:opacity-50 h-4 w-4" />
+                                  Backend URL Target
+                                </label>
+                              )}
+
+                              {group === "backend" && (
+                                <label className="flex items-center gap-2 text-[13px] font-semibold text-emerald-400 cursor-pointer select-none" title="This variable will be automatically updated with the deployed Frontend URL">
+                                  <input type="checkbox" disabled={!isEditing} checked={env.isFrontendUrlTarget} onChange={e => {
+                                    if (e.target.checked) {
+                                      const updated = { ...config };
+                                      updated.envVariables.backend.forEach((v: any, i: number) => {
+                                        if (i !== idx) v.isFrontendUrlTarget = false;
+                                      });
+                                      setConfig(updated);
+                                    }
+                                    handleEnvChange(group, idx, "isFrontendUrlTarget", e.target.checked);
+                                  }} className="rounded-full border-emerald-700 bg-[#101013] text-emerald-500 focus:ring-2 focus:ring-emerald-500 focus:ring-offset-black disabled:opacity-50 h-4 w-4" />
+                                  Frontend URL Target
+                                </label>
+                              )}
+
+                              {isEditing && (
+                                <button onClick={() => removeEnv(group, idx)} className="p-1.5 text-zinc-400 hover:text-rose-400 hover:bg-rose-950/50 rounded-lg transition-colors" title="Remove variable">
+                                  <Trash2 className="h-4 w-4" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  
+                  {isEditing && (
+                    <div className="mt-4 flex justify-end gap-2.5 border-t border-zinc-800 pt-4">
+                      <button onClick={() => { toggleEditingEnv(group, false); fetchProject(true); }} className="px-4 py-2 text-sm font-semibold text-zinc-300 transition-colors hover:text-white hover:bg-[#232329] border border-zinc-700 rounded-lg">Cancel</button>
+                      <button onClick={async () => { await handleSave(); toggleEditingEnv(group, false); }} className="rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-2 text-sm font-semibold transition-colors flex items-center gap-1.5">
+                        {saving && <Loader2 className="h-4 w-4 animate-spin" />} Save {group} Variables
                       </button>
                     </div>
                   )}
                 </div>
-                
-                {config.envVariables[group]?.length === 0 ? (
-                  <div className="text-center py-6 border border-zinc-800/60 border-dashed rounded-2xl bg-zinc-900/20 text-xs font-medium text-zinc-500">No variables configured for {group}</div>
-                ) : (
-                  <div className="space-y-2">
-                    {config.envVariables[group].map((env: any, idx: number) => (
-                      <div key={idx} className="flex flex-col sm:flex-row sm:items-center gap-2 bg-zinc-900/30 p-2 sm:p-0 rounded-2xl sm:bg-transparent transition-all">
-                        <input type="text" readOnly={!isEditing} placeholder="KEY_NAME" value={env.key} onChange={e => handleEnvChange(group, idx, "key", e.target.value)} className={`w-full sm:w-1/3 rounded-xl border p-2.5 text-xs text-white font-mono transition-all outline-none ${isEditing ? 'border-zinc-700 bg-black/60 focus:border-zinc-500' : 'border-transparent bg-transparent pl-0'}`} />
-                        
-                        <div className="relative w-full sm:w-1/2 flex items-center">
-                          <input 
-                            type={env.showValue ? "text" : "password"} 
-                            readOnly={!isEditing}
-                            placeholder="Value" 
-                            value={env.value} 
-                            onChange={e => handleEnvChange(group, idx, "value", e.target.value)} 
-                            onFocus={() => {
-                              if (isEditing) handleEnvChange(group, idx, "showValue", true);
-                            }}
-                            className={`w-full rounded-xl border p-2.5 pr-10 text-xs text-white font-mono transition-all outline-none ${isEditing ? 'border-zinc-700 bg-black/60 focus:border-zinc-500' : 'border-transparent bg-transparent pl-0'}`} 
-                          />
-                          <button
-                            type="button"
-                            onMouseDown={(e) => {
-                              e.preventDefault(); // Prevents input from losing focus if clicked while editing
-                              handleEnvChange(group, idx, "showValue", !env.showValue);
-                            }}
-                            className={`absolute right-2.5 text-zinc-500 transition-colors hover:text-zinc-300 focus:outline-none ${!isEditing && 'opacity-50 hover:opacity-100'}`}
-                            tabIndex={-1}
-                          >
-                            {env.showValue ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                          </button>
-                        </div>
-
-                        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between w-full sm:w-auto mt-2 sm:mt-0 pl-1 sm:pl-0 gap-2">
-                           <label className="flex items-center gap-1.5 text-[11px] font-bold text-zinc-400 cursor-pointer select-none">
-                             <input type="checkbox" disabled={!isEditing} checked={env.isSecret} onChange={e => handleEnvChange(group, idx, "isSecret", e.target.checked)} className="rounded border-zinc-700 bg-black text-indigo-500 focus:ring-2 focus:ring-indigo-500 focus:ring-offset-black disabled:opacity-50 h-3.5 w-3.5 transition-colors" />
-                             Secret
-                           </label>
-                           
-                           {group === "frontend" && (
-                             <label className="flex items-center gap-1.5 text-[10px] font-bold text-indigo-400 cursor-pointer select-none" title="This variable will be automatically updated with the deployed Backend URL">
-                               <input type="checkbox" disabled={!isEditing} checked={env.isBackendUrlTarget} onChange={e => {
-                                 // Uncheck others
-                                 if (e.target.checked) {
-                                   const updated = { ...config };
-                                   updated.envVariables.frontend.forEach((v: any, i: number) => {
-                                      if (i !== idx) v.isBackendUrlTarget = false;
-                                   });
-                                   setConfig(updated);
-                                 }
-                                 handleEnvChange(group, idx, "isBackendUrlTarget", e.target.checked);
-                               }} className="rounded-full border-indigo-700 bg-black text-indigo-500 focus:ring-2 focus:ring-indigo-500 focus:ring-offset-black disabled:opacity-50 h-3.5 w-3.5 transition-colors" />
-                               Backend URL Target
-                             </label>
-                           )}
-
-                           {group === "backend" && (
-                             <label className="flex items-center gap-1.5 text-[10px] font-bold text-emerald-400 cursor-pointer select-none" title="This variable will be automatically updated with the deployed Frontend URL">
-                               <input type="checkbox" disabled={!isEditing} checked={env.isFrontendUrlTarget} onChange={e => {
-                                 // Uncheck others
-                                 if (e.target.checked) {
-                                   const updated = { ...config };
-                                   updated.envVariables.backend.forEach((v: any, i: number) => {
-                                      if (i !== idx) v.isFrontendUrlTarget = false;
-                                   });
-                                   setConfig(updated);
-                                 }
-                                 handleEnvChange(group, idx, "isFrontendUrlTarget", e.target.checked);
-                               }} className="rounded-full border-emerald-700 bg-black text-emerald-500 focus:ring-2 focus:ring-emerald-500 focus:ring-offset-black disabled:opacity-50 h-3.5 w-3.5 transition-colors" />
-                               Frontend URL Target
-                             </label>
-                           )}
-
-                           {isEditing && (
-                             <button onClick={() => removeEnv(group, idx)} className="p-2 text-zinc-500 hover:text-red-400 hover:bg-red-500/10 rounded-xl transition-all ml-1 active:scale-95">
-                               <Trash2 className="h-3.5 w-3.5" />
-                             </button>
-                           )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                
-                {isEditing && (
-                  <div className="mt-4 flex justify-end gap-2.5 border-t border-zinc-800/60 pt-4">
-                    <button onClick={() => { toggleEditingEnv(group, false); fetchProject(true); }} className="px-4 py-2 text-[13px] font-bold text-zinc-400 transition-colors hover:text-white hover:bg-zinc-800 rounded-xl">Cancel</button>
-                    <button onClick={async () => { await handleSave(); toggleEditingEnv(group, false); }} className="rounded-xl bg-blue-600 text-white px-5 py-2 text-[13px] font-bold transition-all hover:bg-blue-500 hover:shadow-[0_0_20px_rgba(37,99,235,0.3)] flex items-center gap-1.5 active:scale-95">
-                      {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Save {group} Variables
-                    </button>
-                  </div>
-                )}
-              </div>
-              )
-            })}
-
-            {!showSharedVars && (
-              <button
-                onClick={() => setShowSharedVars(true)}
-                className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl border border-zinc-800/60 border-dashed py-4 text-sm font-bold text-zinc-400 transition-all hover:border-zinc-700 hover:bg-zinc-900/30 hover:text-white"
-              >
-                <Plus className="h-4 w-4" /> Add Shared Variables
-              </button>
-            )}
+                );
+              })}
+            </div>
           </section>
 
           {/* Action Buttons at bottom */}
-          <div className="mt-8 flex flex-col sm:flex-row items-center justify-end gap-4 border-t border-zinc-800/60 pt-6">
+          <div className="mt-6 flex flex-col sm:flex-row items-center justify-end gap-3 border-t border-zinc-800 pt-6">
+            <button
+              onClick={() => router.push(`/dashboard/projects/${projectId}/deploy`)}
+              className="w-full sm:w-auto rounded-lg border border-zinc-700 bg-[#141417] hover:bg-[#232329] px-6 py-3 text-sm font-semibold text-zinc-200 transition-colors"
+            >
+              Cancel &amp; View Deployments
+            </button>
             <button 
               onClick={handleSave}
               disabled={saving}
-              className="w-full sm:w-auto flex items-center justify-center gap-2 rounded-xl bg-blue-600 text-white px-8 py-3 text-sm font-bold transition-all hover:bg-blue-500 active:scale-95 shadow-[0_0_20px_rgba(37,99,235,0.2)] disabled:opacity-50 disabled:pointer-events-none"
+              className="w-full sm:w-auto flex items-center justify-center gap-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white px-7 py-3 text-sm font-semibold transition-colors disabled:opacity-50 disabled:pointer-events-none"
             >
-              {saving ? <Loader2 className="h-5 w-5 animate-spin" /> : <Save className="h-5 w-5" />}
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
               Save Configuration
             </button>
           </div>

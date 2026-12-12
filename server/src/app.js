@@ -34,39 +34,25 @@ app.use(cookieParser());
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: false, limit: '2mb' }));
 
-// Analytics routes need open CORS since they're called from arbitrary user websites
-// We mount this BEFORE the global CORS and CSRF middleware so that tracking events 
-// don't get rejected for having a foreign Origin.
-app.use("/api/analytics", (req, res, next) => {
-    res.header("Access-Control-Allow-Origin", "*");
-    res.header("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
-    res.header("Access-Control-Allow-Headers", "Content-Type, Authorization");
-    if (req.method === "OPTIONS") return res.sendStatus(204);
-    next();
-});
+const OPEN_INGEST_ALLOW_HEADERS = "Content-Type, Authorization, x-project-id, x-tracepilot-project-id, x-service-name, x-profile-type, x-rum-key, x-deploy-id, x-yourplatform-project, x-yourplatform-deploy, traceparent, tracestate, baggage";
 
-// Observability trace ingest endpoints also need open CORS
-app.use("/api/observability/traces", (req, res, next) => {
+function openIngestCors(req, res, next) {
     res.header("Access-Control-Allow-Origin", "*");
     res.header("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
-    res.header("Access-Control-Allow-Headers", "Content-Type, Authorization, x-tracepilot-project-id");
+    res.header("Access-Control-Allow-Headers", req.headers["access-control-request-headers"] || OPEN_INGEST_ALLOW_HEADERS);
+    res.header("Access-Control-Max-Age", "86400");
     if (req.method === "OPTIONS") return res.sendStatus(204);
     next();
-});
-app.use("/api/observability/rum", (req, res, next) => {
-    res.header("Access-Control-Allow-Origin", "*");
-    res.header("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
-    res.header("Access-Control-Allow-Headers", "Content-Type, Authorization, x-tracepilot-project-id");
-    if (req.method === "OPTIONS") return res.sendStatus(204);
-    next();
-});
-app.use("/api/observability/profiles/v1", (req, res, next) => {
-    res.header("Access-Control-Allow-Origin", "*");
-    res.header("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
-    res.header("Access-Control-Allow-Headers", "Content-Type, Authorization, x-project-id, x-tracepilot-project-id, x-service-name, x-profile-type");
-    if (req.method === "OPTIONS") return res.sendStatus(204);
-    next();
-});
+}
+
+// Analytics and telemetry ingest endpoints are called from arbitrary user websites
+// and instrumented fetch calls that carry W3C traceparent headers.
+app.use("/api/analytics", openIngestCors);
+app.use("/api/observability/traces", openIngestCors);
+app.use("/api/observability/rum", openIngestCors);
+app.use("/api/observability/vitals", openIngestCors);
+app.use("/api/observability/v1/vitals", openIngestCors);
+app.use("/api/observability/profiles/v1", openIngestCors);
 
 app.use("/api/analytics", async (req, res, next) => {
     try {

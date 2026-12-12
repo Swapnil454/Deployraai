@@ -1,21 +1,35 @@
 import { LRUCache } from 'lru-cache';
 
-// Simple native fallback for Grok compilation since grok-js fails on Windows
-function compileGrokToRegex(pattern: string): RegExp {
-  let regexStr = pattern;
-  // Map common Grok patterns to regex
-  const replacements = {
-    '%{IP:([^}]+)}': '(?<$1>(?:[0-9]{1,3}\\.){3}[0-9]{1,3})',
-    '%{WORD:([^}]+)}': '(?<$1>\\b\\w+\\b)',
-    '%{NUMBER:([^}]+)}': '(?<$1>\\d+)',
-    '%{GREEDYDATA:([^}]+)}': '(?<$1>.*)',
-    '%{TIMESTAMP_ISO8601:([^}]+)}': '(?<$1>\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2}))',
-    '%{HTTPDATE:([^}]+)}': '(?<$1>\\d{2}/[A-Z][a-z]{2}/\\d{4}:\\d{2}:\\d{2}:\\d{2} [+-]\\d{4})'
-  };
-  
-  for (const [grok, regex] of Object.entries(replacements)) {
-    regexStr = regexStr.replace(new RegExp(grok, 'g'), regex);
-  }
+const GROK_PATTERNS: Record<string, string> = {
+  IP: '\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}',
+  IPV4: '\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}',
+  WORD: '\\b\\w+\\b',
+  INT: '[+-]?[0-9]+',
+  NUMBER: '[+-]?\\d+(?:\\.\\d+)?',
+  FLOAT: '[+-]?\\d+(?:\\.\\d+)?',
+  NOTSPACE: '\\S+',
+  DATA: '.*?',
+  GREEDYDATA: '.*',
+  UUID: '[A-Fa-f0-9]{8}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{12}',
+  TIMESTAMP_ISO8601: '\\d{4}-\\d{2}-\\d{2}[T ]\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:?\\d{2})?',
+  HTTPDATE: '\\d{2}/[A-Z][a-z]{2}/\\d{4}:\\d{2}:\\d{2}:\\d{2} [+-]\\d{4}',
+  URIPATHPARAM: '/[A-Za-z0-9$.+!*\'(){},~:;=@#%&/?_\\-]*',
+  URIPATH: '/[A-Za-z0-9$.+!*\'(){},~:;=@#%&/_\\-]*',
+  URI: '[A-Za-z][A-Za-z0-9+.-]*://\\S+',
+  USER: '[a-zA-Z0-9._-]+',
+  USERNAME: '[a-zA-Z0-9._-]+',
+  HOSTNAME: '[A-Za-z0-9._-]+',
+  LOGLEVEL: '(?:DEBUG|INFO|WARN|WARNING|ERROR|FATAL|TRACE|CRITICAL|debug|info|warn|warning|error|fatal|trace|critical)',
+  QUOTEDSTRING: '(?:"[^"]*"|\'[^\']*\')',
+  QS: '(?:"[^"]*"|\'[^\']*\')',
+};
+
+// Compile Grok syntax (`%{TOKEN:field_name}` or `%{TOKEN}`) into native named-group RegExp
+export function compileGrokToRegex(pattern: string): RegExp {
+  const regexStr = pattern.replace(/%\{([A-Z0-9_]+)(?::([a-zA-Z_][a-zA-Z0-9_]*))?\}/g, (_match, token, field) => {
+    const inner = GROK_PATTERNS[token] || '\\S+';
+    return field ? `(?<${field}>${inner})` : `(?:${inner})`;
+  });
   return new RegExp(regexStr);
 }
 
@@ -35,8 +49,12 @@ interface ParsedPipeline {
 
 const cache = new LRUCache<string, ParsedPipeline[]>({
   max: 500, // store pipelines for 500 active projects
-  ttl: 1000 * 60, // 1 minute TTL
+  ttl: 1000 * 15, // 15 second TTL (+ explicit invalidation endpoint on rule changes)
 });
+
+export function invalidatePipelineCache(projectId: string): void {
+  if (projectId) cache.delete(projectId);
+}
 
 // Prevent Cache Stampede: track in-flight requests to the backend
 const inFlightRequests = new Map<string, Promise<ParsedPipeline[]>>();
@@ -103,7 +121,8 @@ export async function parseMessage(projectId: string, message: string): Promise<
 
 async function fetchPipelines(projectId: string): Promise<ParsedPipeline[]> {
   try {
-    const url = `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}/api/internal/projects/${projectId}/log-pipelines`;
+    const baseUrl = process.env.INTERNAL_API_URL || process.env.API_URL || process.env.SERVER_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+    const url = `${baseUrl}/api/internal/projects/${projectId}/log-pipelines`;
     const secret = process.env.INTERNAL_API_SECRET || '';
 
     const res = await fetch(url, {

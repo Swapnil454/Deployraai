@@ -3,8 +3,8 @@
 import React from "react";
 import { Layout, MousePointer2, Activity, Timer, Zap } from "lucide-react";
 import {
-  LineChart,
-  Line,
+  AreaChart,
+  Area,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -103,15 +103,21 @@ export function WebVitalsDashboard({
     
     if (!data || data.sample_count < 1) {
       return (
-        <div className="bg-[#0a0a0a] border border-zinc-800/60 rounded-xl p-4 flex flex-col justify-between hover:border-zinc-700/80 transition-colors min-h-[130px]">
-          <div className="flex items-center gap-2 mb-3">
-            <div className="shrink-0 flex items-center justify-center text-zinc-400">
-              {icon}
+        <div className="bg-[#18181d] border border-zinc-700/80 rounded-2xl p-5 flex flex-col justify-between hover:border-zinc-600 transition-colors min-h-[148px]">
+          <div className="flex items-start justify-between gap-2 mb-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-lg bg-[#272730] border border-zinc-600/80 shrink-0 flex items-center justify-center text-zinc-300">
+                {icon}
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-sm font-semibold text-zinc-200 tracking-tight truncate">{name}</h3>
+                <p className="text-[11px] text-zinc-500 truncate">{label}</p>
+              </div>
             </div>
-            <h3 className="text-sm font-medium text-zinc-400 tracking-tight truncate">{name}</h3>
           </div>
-          <div className="flex items-center mt-auto">
-            <span className="text-[11px] font-medium text-zinc-600">No Data</span>
+          <div className="flex items-center justify-between mt-auto pt-2 border-t border-zinc-800/80">
+            <span className="text-xs font-medium text-zinc-500">No data in window</span>
+            <span className="text-[11px] font-mono text-zinc-600">0 samples</span>
           </div>
         </div>
       );
@@ -124,48 +130,56 @@ export function WebVitalsDashboard({
     const unit = isTimeBased ? 'ms' : '';
 
     return (
-      <div className="bg-[#0a0a0a] border border-zinc-800/60 rounded-xl p-4 flex flex-col justify-between hover:border-zinc-700/80 transition-colors min-h-[130px]">
+      <div className="bg-[#18181d] border border-zinc-700/80 rounded-2xl p-5 flex flex-col justify-between hover:border-zinc-600 transition-colors min-h-[148px]">
         
-        <div className="flex items-center gap-2 mb-3">
-          <div className="shrink-0 flex items-center justify-center text-zinc-400">
-            {icon}
+        <div className="flex items-start justify-between gap-2 mb-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-[#272730] border border-zinc-600/80 shrink-0 flex items-center justify-center text-zinc-200">
+              {icon}
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-sm font-semibold text-white tracking-tight truncate">{name}</h3>
+              <p className="text-[11px] text-zinc-400 truncate" title={label}>{label}</p>
+            </div>
           </div>
-          <h3 className="text-sm font-medium text-zinc-300 tracking-tight truncate" title={label}>{name}</h3>
+          <span className={`px-2 py-0.5 text-[11px] font-medium rounded-md border shrink-0 ${getGradeBg(grade)} ${gradeColor}`}>
+            {getGradeLabel(grade)}
+          </span>
         </div>
         
         <div className="mt-auto flex flex-col">
-          <div className="flex items-baseline gap-1 mb-3">
-            <span className={`text-3xl font-semibold tracking-tight ${gradeColor}`}>
-              {formatted}
-            </span>
-            <span className="text-xs font-medium text-zinc-500">{unit}</span>
-            <span className={`ml-2 text-[10px] font-medium ${gradeColor} opacity-70`}>
-              · {getGradeLabel(grade)}
+          <div className="flex items-baseline justify-between gap-2 mb-3">
+            <div className="flex items-baseline gap-1">
+              <span className={`text-3xl font-bold tracking-tight tabular-nums ${gradeColor}`}>
+                {formatted}
+              </span>
+              {unit && <span className="text-xs font-medium text-zinc-400">{unit}</span>}
+            </div>
+            <span className="text-[11px] text-zinc-400 font-mono">
+              p75 · {data.sample_count}
             </span>
           </div>
 
-          {/* Minimal Visual Bar Indicator */}
-          <div className="w-full bg-zinc-900 rounded-full h-1 overflow-hidden flex relative border border-zinc-800/50">
+          {/* Threshold Progress Bar */}
+          <div className="w-full bg-[#121216] rounded-full h-1.5 overflow-hidden flex relative border border-zinc-700/70">
             {name === 'CLS' ? (
-               // Horizontal Threshold Bar for CLS
                <>
-                 <div className="h-full bg-emerald-500/50" style={{ width: '33.33%' }}></div>
-                 <div className="h-full bg-amber-500/50" style={{ width: '50%' }}></div>
-                 <div className="h-full bg-rose-500/50" style={{ width: '16.67%' }}></div>
-                 <div className="absolute top-0 bottom-0 w-1 bg-white rounded-full z-10" 
-                      style={{ left: `${Math.min((data.p75_value / 0.3) * 100, 98)}%` }}></div>
+                 <div className="h-full bg-emerald-500/60" style={{ width: '33.33%' }}></div>
+                 <div className="h-full bg-amber-500/60" style={{ width: '50%' }}></div>
+                 <div className="h-full bg-rose-500/60" style={{ width: '16.67%' }}></div>
+                 <div className="absolute top-0 bottom-0 w-1.5 bg-white rounded-full z-10" 
+                      style={{ left: `${Math.min((data.p75_value / 0.3) * 100, 97)}%` }}></div>
                </>
             ) : (
-              // Gauge bar for time-based metrics
               <>
-                 <div className="h-full bg-emerald-500/50" style={{ width: '33.33%' }}></div>
-                 <div className="h-full bg-amber-500/50" style={{ width: '33.33%' }}></div>
-                 <div className="h-full bg-rose-500/50" style={{ width: '33.33%' }}></div>
-                 <div className="absolute top-0 bottom-0 w-1 bg-white rounded-full z-10" 
+                 <div className="h-full bg-emerald-500/60" style={{ width: '33.33%' }}></div>
+                 <div className="h-full bg-amber-500/60" style={{ width: '33.33%' }}></div>
+                 <div className="h-full bg-rose-500/60" style={{ width: '33.34%' }}></div>
+                 <div className="absolute top-0 bottom-0 w-1.5 bg-white rounded-full z-10" 
                       style={{ 
                         left: `${Math.min(
                           (data.p75_value / (name === 'INP' ? 750 : name === 'TTFB' ? 2500 : 6000)) * 100, 
-                          98
+                          97
                         )}%` 
                       }}></div>
               </>
@@ -201,8 +215,8 @@ export function WebVitalsDashboard({
   }).sort((a, b) => b.samples - a.samples);
 
   return (
-    <div className="mb-8">
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 mb-8">
+    <div className="space-y-6 mb-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
         {renderSummaryCard('LCP', 'Largest Contentful Paint', <Layout className="h-4 w-4" />)}
         {renderSummaryCard('INP', 'Interaction to Next Paint', <MousePointer2 className="h-4 w-4" />)}
         {renderSummaryCard('CLS', 'Cumulative Layout Shift', <Activity className="h-4 w-4" />, false)}
@@ -210,18 +224,38 @@ export function WebVitalsDashboard({
         {renderSummaryCard('TTFB', 'Time to First Byte', <Zap className="h-4 w-4" />)}
       </div>
 
-      <div className="bg-[#0a0a0a] border border-zinc-800/60 rounded-xl overflow-hidden mb-8">
-        <div className="p-5 border-b border-zinc-800/60">
-          <h2 className="text-lg font-medium text-white">Vitals Overview</h2>
+      <div className="bg-[#18181d] border border-zinc-700/80 rounded-2xl overflow-hidden">
+        <div className="px-5 py-4 bg-[#21212a] border-b border-zinc-700/75 flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-white">Vitals Overview</h2>
+            <p className="text-xs text-zinc-400 mt-0.5">p75 LCP, INP, and CLS trends across the selected time window</p>
+          </div>
+          <span className="px-2.5 py-1 rounded-md bg-[#272730] border border-zinc-600/80 text-[11px] font-mono text-zinc-300">
+            {timeseries.length} buckets
+          </span>
         </div>
-        <div className="p-5 h-[300px] relative">
+        <div className="p-5 sm:p-6 h-[320px] relative bg-[#141418]">
           {timeseries.length === 0 ? (
-            <div className="absolute inset-0 flex items-center justify-center text-zinc-500">
+            <div className="absolute inset-0 flex items-center justify-center text-sm text-zinc-500">
               No timeseries data recorded in this window yet.
             </div>
           ) : null}
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={timeseries} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+            <AreaChart data={timeseries} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="rumLcpGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#34d399" stopOpacity={0.22} />
+                    <stop offset="95%" stopColor="#34d399" stopOpacity={0} />
+                  </linearGradient>
+                  <linearGradient id="rumInpGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#60a5fa" stopOpacity={0.18} />
+                    <stop offset="95%" stopColor="#60a5fa" stopOpacity={0} />
+                  </linearGradient>
+                  <linearGradient id="rumClsGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#fbbf24" stopOpacity={0.16} />
+                    <stop offset="95%" stopColor="#fbbf24" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="#27272a" vertical={false} />
                 <XAxis 
                   dataKey="timestamp" 
@@ -260,7 +294,7 @@ export function WebVitalsDashboard({
                 />
                 
                 <Tooltip 
-                  contentStyle={{ backgroundColor: '#09090b', borderColor: '#27272a', borderRadius: '8px', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.5)' }}
+                  contentStyle={{ backgroundColor: '#121216', borderColor: '#3f3f46', borderRadius: '10px', color: '#f4f4f5' }}
                   labelFormatter={(label) => new Date(label).toLocaleString()}
                   formatter={(value: any, name: any) => {
                     if (name === 'CLS') return [Number(value).toFixed(3), name];
@@ -269,68 +303,74 @@ export function WebVitalsDashboard({
                 />
                 <Legend iconType="circle" wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} />
                 
-                <Line 
+                <Area 
                   yAxisId="time"
                   type="monotone" 
                   dataKey="LCP.p75_value" 
                   name="LCP" 
                   stroke="#34d399" 
+                  fill="url(#rumLcpGrad)"
                   strokeWidth={2} 
                   dot={false}
                   activeDot={{ r: 4, strokeWidth: 0, fill: '#34d399' }}
                   connectNulls
                 />
-                <Line 
+                <Area 
                   yAxisId="time"
                   type="monotone" 
                   dataKey="INP.p75_value" 
                   name="INP" 
                   stroke="#60a5fa" 
+                  fill="url(#rumInpGrad)"
                   strokeWidth={2} 
                   dot={false}
                   activeDot={{ r: 4, strokeWidth: 0, fill: '#60a5fa' }}
                   connectNulls
                 />
-                <Line 
+                <Area 
                   yAxisId="score"
                   type="monotone" 
                   dataKey="CLS.p75_value" 
                   name="CLS" 
                   stroke="#fbbf24" 
+                  fill="url(#rumClsGrad)"
                   strokeWidth={2} 
                   dot={false}
                   activeDot={{ r: 4, strokeWidth: 0, fill: '#fbbf24' }}
                   connectNulls
                 />
-              </LineChart>
+              </AreaChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-      <div className="bg-[#0a0a0a] border border-zinc-800/60 rounded-xl overflow-hidden">
-        <div className="p-5 border-b border-zinc-800/60 flex items-center justify-between">
-          <h2 className="text-lg font-medium text-white">Route Breakdown (p75)</h2>
-          <span className="text-xs text-zinc-500">Excludes TTFB & FCP</span>
+      <div className="bg-[#18181d] border border-zinc-700/80 rounded-2xl overflow-hidden">
+        <div className="px-5 py-4 bg-[#21212a] border-b border-zinc-700/75 flex items-center justify-between">
+          <div>
+            <h2 className="text-base font-semibold text-white">Route Breakdown (p75)</h2>
+            <p className="text-xs text-zinc-400 mt-0.5">{routeRows.length} measured route{routeRows.length !== 1 ? 's' : ''}</p>
+          </div>
+          <span className="px-2.5 py-1 rounded-md bg-[#272730] border border-zinc-600/80 text-[11px] text-zinc-300">Excludes TTFB &amp; FCP</span>
         </div>
         
         {routeRows.length === 0 ? (
-           <div className="p-8 text-center text-zinc-500">No route vitals recorded yet.</div>
+           <div className="p-10 text-center text-sm text-zinc-500 bg-[#141418]">No route vitals recorded yet.</div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto bg-[#141418]">
             <table className="w-full text-left text-sm">
-              <thead className="bg-zinc-900/50 border-b border-zinc-800/60 text-zinc-400">
+              <thead className="bg-[#1b1b22] border-b border-zinc-700/75 text-zinc-300 text-xs uppercase tracking-wider">
                 <tr>
-                  <th className="px-5 py-3 font-medium">Route</th>
-                  <th className="px-5 py-3 font-medium">LCP</th>
-                  <th className="px-5 py-3 font-medium">INP</th>
-                  <th className="px-5 py-3 font-medium">CLS</th>
-                  <th className="px-5 py-3 font-medium">Overall Grade</th>
+                  <th className="px-5 py-3.5 font-semibold">Route</th>
+                  <th className="px-5 py-3.5 font-semibold">LCP</th>
+                  <th className="px-5 py-3.5 font-semibold">INP</th>
+                  <th className="px-5 py-3.5 font-semibold">CLS</th>
+                  <th className="px-5 py-3.5 font-semibold">Overall Grade</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-800/60">
+              <tbody className="divide-y divide-zinc-800/80">
                 {routeRows.map(row => (
-                  <tr key={row.route} className="hover:bg-zinc-900/30 transition-colors group">
-                    <td className="px-5 py-4 font-mono text-zinc-300 group-hover:text-white">
+                  <tr key={row.route} className="hover:bg-[#1f1f27] transition-colors group">
+                    <td className="px-5 py-4 font-mono text-zinc-200 group-hover:text-white font-medium">
                       {row.route || '/'}
                     </td>
                     <td className="px-5 py-4">

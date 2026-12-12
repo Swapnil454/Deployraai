@@ -7,7 +7,7 @@ import { Server } from "socket.io";
 import jwt from "jsonwebtoken";
 import HumanSupportCase from "./models/HumanSupportCase.js";
 import { ensureMonitorCheckRetention } from "./models/MonitorCheck.js";
-import { initializeUptimeCronSchema } from "./uptime-cron/schema.js";
+import { initializeUptimeCronSchema, initializeClickHouseTelemetrySchema } from "./uptime-cron/schema.js";
 import { startUptimeCronScheduler, flushBuffers } from "./uptime-cron/service.js";
 import { stopHeartbeatBatcher } from "./uptime-cron/controller.js";
 import { stopHeartbeatDetector } from "./uptime-cron/heartbeatDetector.js";
@@ -20,16 +20,26 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 // Spawn microservices (ingestor and analytics-api) if they exist
+const embeddedChildren = [];
+const stopEmbeddedChildren = () => {
+  for (const child of embeddedChildren) {
+    try {
+      if (child && !child.killed) child.kill('SIGTERM');
+    } catch {}
+  }
+};
+process.once('exit', stopEmbeddedChildren);
+
 try {
   const ingestorPath = path.join(__dirname, '../../packages/ingestor/dist/index.js');
   const analyticsPath = path.join(__dirname, '../../packages/analytics-api/dist/index.js');
   
   if (fs.existsSync(ingestorPath)) {
-      fork(ingestorPath, [], { env: { ...process.env, PORT: '4317' } });
+      embeddedChildren.push(fork(ingestorPath, [], { env: { ...process.env, PORT: '4317' } }));
       console.log("[System] Started embedded ingestor on port 4317");
   }
   if (fs.existsSync(analyticsPath)) {
-      fork(analyticsPath, [], { env: { ...process.env, PORT: '4318' } });
+      embeddedChildren.push(fork(analyticsPath, [], { env: { ...process.env, PORT: '4318' } }));
       console.log("[System] Started embedded analytics-api on port 4318");
   }
 } catch (e) {
@@ -83,6 +93,10 @@ connect(process.env.MONGO_URI)
             startUptimeCronScheduler();
           })
           .catch((error) => console.error("[Uptime Cron] Failed to initialize dedicated database:", error.message));
+
+        initializeClickHouseTelemetrySchema()
+          .then(() => console.log("[Uptime Cron] ClickHouse telemetry schema initialized"))
+          .catch((error) => console.error("[Uptime Cron] Failed to initialize ClickHouse telemetry schema:", error.message));
 
         const server = http.createServer(app);
         
@@ -156,6 +170,7 @@ connect(process.env.MONGO_URI)
           if (isShuttingDown) return;
           isShuttingDown = true;
           console.log(`[Server] Received ${signal}. Commencing graceful shutdown...`);
+          stopEmbeddedChildren();
 
           // 1. Immediately halt the heartbeat detector sweep loop before draining.
           // Prevents overdue false DOWN alerts while pings remain buffered in Node memory.

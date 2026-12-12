@@ -24,7 +24,7 @@ const SIZE_MAP = {
 };
 
 const CIRCLE_SURFACE =
-  "rounded-full border border-[#22242c] bg-[#14151a]";
+  "rounded-full border border-zinc-700/80 bg-[#242429]";
 
 function SlackColorSvg({ className }: { className: string }) {
   return (

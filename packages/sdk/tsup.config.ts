@@ -6,6 +6,7 @@ export default defineConfig({
     'next/index': 'src/next/index.ts',
     'express/index': 'src/express/index.ts',
     'react/index': 'src/react/index.tsx',
+    'speed-insights/index': 'src/speed-insights/index.tsx',
   },
   format: ['cjs', 'esm'],
   dts: true,

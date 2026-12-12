@@ -25,7 +25,7 @@ function FilterDropdown({ icon: Icon, value, onChange, options, placeholder, emp
     <div className={`relative group ${className || 'shrink-0'}`} ref={wrapperRef}>
       <div 
         onClick={() => setOpen(!open)}
-        className={`flex items-center gap-2 h-11 px-3.5 bg-black border rounded-md text-[13px] font-medium transition-colors cursor-pointer min-w-[160px] ${isSelected ? 'border-zinc-600 text-white bg-zinc-900/30' : 'border-zinc-800 text-zinc-300 hover:border-zinc-700 hover:text-white'}`}
+        className={`flex items-center gap-2 h-11 px-3.5 bg-[#141417] border rounded-lg text-[13px] font-medium transition-colors cursor-pointer min-w-[160px] ${isSelected ? 'border-zinc-500 text-white bg-[#1a1a20]' : 'border-zinc-800 text-zinc-200 hover:border-zinc-600 hover:text-white'}`}
       >
         {!isSelected && (Icon ? <Icon className="h-3.5 w-3.5 text-zinc-500 group-hover:text-zinc-400 shrink-0" /> : <Search className="h-3.5 w-3.5 text-zinc-500 shrink-0" />)}
         
@@ -48,7 +48,7 @@ function FilterDropdown({ icon: Icon, value, onChange, options, placeholder, emp
       </div>
 
       {open && (
-        <div className="absolute z-50 top-[calc(100%+4px)] left-0 w-[240px] bg-[#0a0a0a] border border-zinc-800 rounded-lg shadow-2xl overflow-hidden flex flex-col">
+        <div className="absolute z-50 top-[calc(100%+4px)] left-0 w-[240px] bg-[#1a1a20] border border-zinc-700 rounded-xl shadow-2xl overflow-hidden flex flex-col">
           <div className="max-h-[240px] overflow-y-auto p-1">
             <div 
               onClick={() => { onChange('all'); setOpen(false); }}
@@ -101,14 +101,14 @@ function DropdownMenu({ value, onChange, options, placeholder }: any) {
     <div className="relative group shrink-0" ref={wrapperRef}>
       <div 
         onClick={() => setOpen(!open)}
-        className="flex items-center gap-2 h-11 px-3.5 bg-black border border-zinc-800 rounded-md text-[13px] font-medium text-zinc-300 hover:border-zinc-700 hover:text-white transition-colors cursor-pointer"
+        className="flex items-center gap-2 h-11 px-3.5 bg-[#141417] border border-zinc-800 rounded-lg text-[13px] font-medium text-zinc-200 hover:border-zinc-600 hover:text-white transition-colors cursor-pointer"
       >
         <span>{value === 'all' ? placeholder : selectedLabel}</span>
         <ChevronDown className="h-3.5 w-3.5 text-zinc-500 shrink-0" />
       </div>
 
       {open && (
-        <div className="absolute z-50 top-[calc(100%+4px)] left-0 w-[200px] bg-[#0a0a0a] border border-zinc-800 rounded-lg shadow-2xl p-1 flex flex-col">
+        <div className="absolute z-50 top-[calc(100%+4px)] left-0 w-[200px] bg-[#1a1a20] border border-zinc-700 rounded-xl shadow-2xl p-1 flex flex-col">
           <div 
             onClick={() => { onChange('all'); setOpen(false); }}
             className={`flex items-center justify-between px-3 py-2 rounded-md text-[13px] cursor-pointer ${value === 'all' ? 'bg-zinc-800 text-white font-medium' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-white'}`}
@@ -162,12 +162,12 @@ function MultiSelectDropdown({ values, onChange, options, placeholder }: any) {
     <div className="relative group shrink-0" ref={wrapperRef}>
       <div 
         onClick={() => setOpen(!open)}
-        className="flex items-center gap-2 h-11 px-3.5 bg-black border border-zinc-800 rounded-md text-[13px] font-medium text-zinc-300 hover:border-zinc-700 hover:text-white transition-colors cursor-pointer"
+        className="flex items-center gap-2 h-11 px-3.5 bg-[#141417] border border-zinc-800 rounded-lg text-[13px] font-medium text-zinc-200 hover:border-zinc-600 hover:text-white transition-colors cursor-pointer"
       >
         <div className="flex items-center gap-1.5 shrink-0">
-           <div className="h-2.5 w-2.5 rounded-full bg-[#55c786]"></div>
-           <div className="h-2.5 w-2.5 rounded-full bg-[#c34370] -ml-1.5 border border-black"></div>
-           <div className="h-2.5 w-2.5 rounded-full bg-[#f5a623] -ml-1.5 border border-black"></div>
+           <div className="h-2.5 w-2.5 rounded-full bg-emerald-500"></div>
+           <div className="h-2.5 w-2.5 rounded-full bg-rose-500 -ml-1.5 border border-[#141417]"></div>
+           <div className="h-2.5 w-2.5 rounded-full bg-amber-500 -ml-1.5 border border-[#141417]"></div>
         </div>
         <span>{placeholder}</span>
         {count > 0 && <span className="bg-zinc-800 px-1.5 py-0.5 rounded-md text-[11px] leading-none ml-1">{count}/{options.length}</span>}
@@ -175,7 +175,7 @@ function MultiSelectDropdown({ values, onChange, options, placeholder }: any) {
       </div>
 
       {open && (
-        <div className="absolute z-50 top-[calc(100%+4px)] right-0 w-[200px] bg-[#0a0a0a] border border-zinc-800 rounded-lg shadow-2xl p-1 flex flex-col">
+        <div className="absolute z-50 top-[calc(100%+4px)] right-0 w-[200px] bg-[#1a1a20] border border-zinc-700 rounded-xl shadow-2xl p-1 flex flex-col">
           {options.map((opt: any) => {
             const isChecked = isAll ? true : values.includes(opt.value);
             return (
@@ -320,14 +320,14 @@ function DateRangeDropdown({ icon: Icon, dateRange, setDateRange, customStart, s
     <div className="relative group shrink-0" ref={wrapperRef}>
       <div 
         onClick={() => setOpen(!open)}
-        className="flex items-center gap-2 h-11 px-3.5 bg-black border border-zinc-800 rounded-md text-[13px] font-medium text-zinc-300 hover:border-zinc-700 hover:text-white transition-colors cursor-pointer"
+        className="flex items-center gap-2 h-11 px-3.5 bg-[#141417] border border-zinc-800 rounded-lg text-[13px] font-medium text-zinc-200 hover:border-zinc-600 hover:text-white transition-colors cursor-pointer"
       >
-        {Icon && <Icon className="h-3.5 w-3.5 text-zinc-500 shrink-0" />}
+        {Icon && <Icon className="h-3.5 w-3.5 text-zinc-400 shrink-0" />}
         <span>{display}</span>
       </div>
 
       {open && (
-        <div className="absolute z-50 top-[calc(100%+4px)] right-0 w-[320px] bg-[#0a0a0a] border border-zinc-800 rounded-xl shadow-2xl p-4">
+        <div className="absolute z-50 top-[calc(100%+4px)] right-0 w-[320px] bg-[#1a1a20] border border-zinc-700 rounded-xl shadow-2xl p-4">
           
           {/* Calendar Header */}
           <div className="flex items-center justify-between mb-4">
@@ -455,13 +455,13 @@ function ActionMenu({ onClear, onRefresh }: { onClear: () => void, onRefresh?: (
     <div className="relative group shrink-0" ref={wrapperRef}>
       <button 
         onClick={() => setOpen(!open)}
-        className="flex items-center justify-center h-11 w-11 bg-black border border-zinc-800 rounded-md text-zinc-400 hover:border-zinc-700 hover:text-white transition-colors"
+        className="flex items-center justify-center h-11 w-11 bg-[#141417] border border-zinc-800 rounded-lg text-zinc-300 hover:border-zinc-600 hover:text-white transition-colors"
       >
         <MoreHorizontal className="h-4 w-4" />
       </button>
 
       {open && (
-        <div className="absolute z-50 top-[calc(100%+4px)] right-0 w-[220px] bg-[#0a0a0a] border border-zinc-800 rounded-lg shadow-2xl p-1 flex flex-col">
+        <div className="absolute z-50 top-[calc(100%+4px)] right-0 w-[220px] bg-[#1a1a20] border border-zinc-700 rounded-xl shadow-2xl p-1 flex flex-col">
           {onRefresh && (
             <div 
               onClick={() => { onRefresh(); setOpen(false); }}

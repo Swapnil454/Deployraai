@@ -2,7 +2,7 @@ import { FastifyPluginAsync } from 'fastify';
 import { verifyWebhookSecret } from '../middleware/webhook.js';
 import { checkUsageCap } from '../middleware/usage-check.js';
 import { logWriter } from '../writers/logs.js';
-import { parseMessage } from '../services/logParser.js';
+import { parseMessage, invalidatePipelineCache } from '../services/logParser.js';
 
 export const logsRouter: FastifyPluginAsync = async (app) => {
   // Vercel log drain
@@ -109,6 +109,22 @@ export const logsRouter: FastifyPluginAsync = async (app) => {
     };
 
     processLogsAsync();
+  });
+
+  // Internal cache invalidation when project log pipelines change
+  app.post('/internal/invalidate-cache/:projectId', async (req, reply) => {
+    const incomingSecret = Buffer.from(String(req.headers['x-internal-secret'] || ''));
+    const expectedSecret = Buffer.from(String(process.env.INTERNAL_API_SECRET || ''));
+    if (
+      expectedSecret.length === 0 ||
+      incomingSecret.length !== expectedSecret.length ||
+      !crypto.timingSafeEqual(incomingSecret, expectedSecret)
+    ) {
+      return reply.status(401).send({ error: 'Unauthorized' });
+    }
+    const { projectId } = req.params as { projectId: string };
+    invalidatePipelineCache(projectId);
+    return reply.send({ success: true });
   });
 };
 

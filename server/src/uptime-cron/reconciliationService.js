@@ -7,6 +7,8 @@ import {
   CLICKHOUSE_DAILY_ROLLUPS_TABLE,
   getHourlyReconciliationRepairSQL,
   getDailySlidingRebuildSQL,
+  ensureClickHouseTelemetrySchema,
+  detectReplicatedTelemetryTable,
   ADVISORY_LOCKS
 } from "./clickhouseSchema.js";
 import { uptimeDb } from "./db.js";
@@ -42,6 +44,7 @@ export async function runHourlyReconciliation(client = defaultUptimeClickhouse) 
     lockAcquired = true;
 
     console.log("[Reconciliation] Auditing completed hours in raw telemetry vs hourly rollups across 7-day retention window...");
+    await ensureClickHouseTelemetrySchema(client);
     
     // Check for discrepancy between raw telemetry count and hourly rollup sum across 7-day retention
     const query = `
@@ -97,13 +100,20 @@ export async function runHourlyReconciliation(client = defaultUptimeClickhouse) 
     }
 
     const completedDatesToRepair = [...new Set(completedDayMismatches.map(m => m.part_date))];
+    const hourlyIsReplicated = completedDatesToRepair.length > 0
+      ? await detectReplicatedTelemetryTable(client, CLICKHOUSE_HOURLY_ROLLUPS_TABLE)
+      : false;
+    const dailyIsReplicated = completedDatesToRepair.length > 0
+      ? await detectReplicatedTelemetryTable(client, CLICKHOUSE_DAILY_ROLLUPS_TABLE)
+      : false;
+
     for (const partDate of completedDatesToRepair) {
-      console.log(`[Reconciliation] Executing atomic repair for COMPLETED date partition ${partDate} (alter_sync = 2)...`);
+      console.log(`[Reconciliation] Executing atomic repair for COMPLETED date partition ${partDate} (replicated=${hourlyIsReplicated})...`);
       const repairSql = getHourlyReconciliationRepairSQL({
         targetDateYYYYMMDD: partDate,
         sourceRawTable: CLICKHOUSE_TELEMETRY_TABLE,
         targetHourlyTable: CLICKHOUSE_HOURLY_ROLLUPS_TABLE,
-        isReplicated: true
+        isReplicated: hourlyIsReplicated
       });
 
       const statements = repairSql
@@ -114,15 +124,15 @@ export async function runHourlyReconciliation(client = defaultUptimeClickhouse) 
       for (const stmt of statements) {
         await client.command({ query: stmt });
       }
-      console.log(`[Reconciliation] Repaired hourly rollups partition ${partDate} successfully with alter_sync=2.`);
+      console.log(`[Reconciliation] Repaired hourly rollups partition ${partDate} successfully.`);
 
       // Also rebuild the daily rollups table for this completed day to maintain immediate cross-tier sync
-      console.log(`[Reconciliation] Rebuilding daily rollups partition for completed day ${partDate} (alter_sync = 2)...`);
+      console.log(`[Reconciliation] Rebuilding daily rollups partition for completed day ${partDate} (replicated=${dailyIsReplicated})...`);
       const dailyRebuildSql = getDailySlidingRebuildSQL({
         targetDateYYYYMMDD: partDate,
         sourceHourlyTable: CLICKHOUSE_HOURLY_ROLLUPS_TABLE,
         targetDailyTable: CLICKHOUSE_DAILY_ROLLUPS_TABLE,
-        isReplicated: true
+        isReplicated: dailyIsReplicated
       });
       const dailyStmts = dailyRebuildSql
         .split(";")
@@ -174,6 +184,8 @@ export async function runDailySlidingRebuild(client = defaultUptimeClickhouse) {
     lockAcquired = true;
 
     console.log("[Daily Rebuild] Starting sliding window rebuild for days D-3 through D-1...");
+    await ensureClickHouseTelemetrySchema(client);
+    const dailyIsReplicated = await detectReplicatedTelemetryTable(client, CLICKHOUSE_DAILY_ROLLUPS_TABLE);
     const rebuiltDays = [];
 
     for (let d = 3; d >= 1; d--) {
@@ -181,12 +193,12 @@ export async function runDailySlidingRebuild(client = defaultUptimeClickhouse) {
       targetDate.setUTCDate(targetDate.getUTCDate() - d);
       const yyyymmdd = targetDate.toISOString().slice(0, 10).replace(/-/g, "");
 
-      console.log(`[Daily Rebuild] Rebuilding daily rollups for D-${d} (${yyyymmdd}) with alter_sync=2...`);
+      console.log(`[Daily Rebuild] Rebuilding daily rollups for D-${d} (${yyyymmdd}, replicated=${dailyIsReplicated})...`);
       const rebuildSql = getDailySlidingRebuildSQL({
         targetDateYYYYMMDD: yyyymmdd,
         sourceHourlyTable: CLICKHOUSE_HOURLY_ROLLUPS_TABLE,
         targetDailyTable: CLICKHOUSE_DAILY_ROLLUPS_TABLE,
-        isReplicated: true
+        isReplicated: dailyIsReplicated
       });
 
       const statements = rebuildSql

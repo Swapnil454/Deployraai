@@ -120,28 +120,28 @@ export function ProfilingTable({ data, profileType }: { data: FlamegraphNode, pr
 
   return (
     <div className="w-full h-full flex flex-col">
-      <div className="flex items-center gap-2 p-3 border-b border-zinc-800/60 bg-zinc-900/30">
-        <Button 
-          variant={tableMode === 'tree' ? 'secondary' : 'ghost'} 
-          size="sm" 
+      <div className="flex items-center gap-2 p-3.5 border-b border-zinc-700/75 bg-[#21212a]">
+        <Button
+          variant={tableMode === 'tree' ? 'secondary' : 'ghost'}
+          size="sm"
           onClick={() => setTableMode('tree')}
-          className={tableMode === 'tree' ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50'}
+          className={tableMode === 'tree' ? 'bg-[#272730] border border-zinc-600/80 text-white' : 'text-zinc-400 hover:text-zinc-200 hover:bg-[#272730]/60'}
         >
           Call Tree View
         </Button>
-        <Button 
-          variant={tableMode === 'flat' ? 'secondary' : 'ghost'} 
-          size="sm" 
+        <Button
+          variant={tableMode === 'flat' ? 'secondary' : 'ghost'}
+          size="sm"
           onClick={() => setTableMode('flat')}
-          className={tableMode === 'flat' ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50'}
+          className={tableMode === 'flat' ? 'bg-[#272730] border border-zinc-600/80 text-white' : 'text-zinc-400 hover:text-zinc-200 hover:bg-[#272730]/60'}
         >
           Top Bottlenecks (Flat)
         </Button>
       </div>
-      
-      <div className="flex-1 overflow-auto">
+
+      <div className="flex-1 overflow-auto bg-[#141418]">
         <table className="w-full text-sm text-left whitespace-nowrap">
-          <thead className="text-xs uppercase bg-zinc-900/50 border-b border-zinc-800/60 text-zinc-400 sticky top-0 z-10 backdrop-blur-xl">
+          <thead className="text-xs uppercase bg-[#1a1a20] border-b border-zinc-800 text-zinc-400 sticky top-0 z-10">
             <tr>
               <th className="px-6 py-4 font-semibold tracking-wider">Function Name</th>
               <th 
@@ -177,9 +177,9 @@ export function ProfilingTable({ data, profileType }: { data: FlamegraphNode, pr
                   <div className="flex flex-col gap-1.5">
                     <span className="text-zinc-200 font-semibold">{formatValue(row.selfValue)}</span>
                     <div className="flex items-center gap-3">
-                      <div className="w-24 h-1.5 bg-zinc-800 rounded-full overflow-hidden shadow-inner">
-                        <div 
-                          className="h-full bg-orange-500 rounded-full shadow-[0_0_8px_rgba(249,115,22,0.6)]" 
+                      <div className="w-24 h-1.5 bg-zinc-800 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-orange-500 rounded-full"
                           style={{ width: `${selfPct}%` }}
                         />
                       </div>
@@ -191,9 +191,9 @@ export function ProfilingTable({ data, profileType }: { data: FlamegraphNode, pr
                   <div className="flex flex-col gap-1.5">
                     <span className="text-zinc-200">{formatValue(row.totalValue)}</span>
                     <div className="flex items-center gap-3">
-                      <div className="w-24 h-1.5 bg-zinc-800 rounded-full overflow-hidden shadow-inner">
-                        <div 
-                          className="h-full bg-blue-500 rounded-full shadow-[0_0_8px_rgba(59,130,246,0.6)]" 
+                      <div className="w-24 h-1.5 bg-zinc-800 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-blue-500 rounded-full"
                           style={{ width: `${totalPct}%` }}
                         />
                       </div>
@@ -223,9 +223,9 @@ export function ProfilingTable({ data, profileType }: { data: FlamegraphNode, pr
                       <div className="flex flex-col gap-1.5">
                         <span className="text-zinc-200 font-semibold">{formatValue(row.selfValue)}</span>
                         <div className="flex items-center gap-3">
-                          <div className="w-24 h-1.5 bg-zinc-800 rounded-full overflow-hidden shadow-inner">
-                            <div 
-                              className="h-full bg-orange-500 rounded-full shadow-[0_0_8px_rgba(249,115,22,0.6)]" 
+                          <div className="w-24 h-1.5 bg-zinc-800 rounded-full overflow-hidden">
+                            <div
+                              className="h-full bg-orange-500 rounded-full"
                               style={{ width: `${selfPct}%` }}
                             />
                           </div>
@@ -237,9 +237,9 @@ export function ProfilingTable({ data, profileType }: { data: FlamegraphNode, pr
                       <div className="flex flex-col gap-1.5">
                         <span className="text-zinc-200">{formatValue(row.totalValue)}</span>
                         <div className="flex items-center gap-3">
-                          <div className="w-24 h-1.5 bg-zinc-800 rounded-full overflow-hidden shadow-inner">
-                            <div 
-                              className="h-full bg-blue-500 rounded-full shadow-[0_0_8px_rgba(59,130,246,0.6)]" 
+                          <div className="w-24 h-1.5 bg-zinc-800 rounded-full overflow-hidden">
+                            <div
+                              className="h-full bg-blue-500 rounded-full"
                               style={{ width: `${totalPct}%` }}
                             />
                           </div>

@@ -4,6 +4,7 @@ import { db } from '../db.js';
 export class TopologyPoller {
   private timer: NodeJS.Timeout | null = null;
   private isSyncing = false;
+  private lastSyncedBucketIso: string | null = null;
 
   start() {
     if (this.timer) return;
@@ -39,8 +40,16 @@ export class TopologyPoller {
         return;
       }
       lockAcquired = true;
+
+      // Aggregate only a single finalized 1-minute window (2 minutes ago) once so
+      // AggregatingMergeTree SimpleAggregateFunction(sum) never double/triple-counts buckets.
+      const targetBucket = new Date(Math.floor((Date.now() - 2 * 60 * 1000) / 60000) * 60000);
+      const targetBucketIso = targetBucket.toISOString();
+      if (this.lastSyncedBucketIso === targetBucketIso) {
+        return;
+      }
+      const nextBucketIso = new Date(targetBucket.getTime() + 60 * 1000).toISOString();
       
-      // Look back at the last 3 minutes to accommodate slightly delayed spans arriving in batches
       const query = `
         INSERT INTO topology_edges_1m
         WITH recent_spans AS (
@@ -54,8 +63,13 @@ export class TopologyPoller {
             project_id,
             start_time
           FROM spans
-          WHERE start_time >= now() - INTERVAL 3 MINUTE
+          WHERE start_time >= parseDateTimeBestEffort('${targetBucketIso}')
+            AND start_time < parseDateTimeBestEffort('${nextBucketIso}')
             AND attributes['service.name'] != ''
+            AND attributes['http.url'] NOT LIKE '%/api/observability/%'
+            AND attributes['http.url'] NOT LIKE '%/v1/traces%'
+            AND attributes['http.url'] NOT LIKE '%/v1/rum%'
+            AND attributes['http.url'] NOT LIKE '%/v1/profiles%'
         ),
         edges AS (
           SELECT 
@@ -98,6 +112,7 @@ export class TopologyPoller {
       `;
       
       await clickhouse.command({ query });
+      this.lastSyncedBucketIso = targetBucketIso;
     } catch (err) {
       console.error('Failed to sync topology edges:', err);
     } finally {

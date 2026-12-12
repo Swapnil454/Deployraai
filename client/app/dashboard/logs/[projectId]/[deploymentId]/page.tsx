@@ -116,24 +116,31 @@ const LogLine = React.memo(({ log, index, isHighlighted, globalExpanded }: { log
   const isActive = isHovered || isMenuOpen;
 
   const getRowStyles = () => {
-    let bg = "transparent";
-    let shadow = "none";
-
     if (isHighlighted) {
-      bg = "#3b0764"; // Deep purple
-      shadow = "inset 0 1px 0 #a855f7, inset 0 -1px 0 #a855f7"; // Glowing purple top/bottom borders
-    } else if (log.level === "error") {
-      bg = isActive ? "#471616" : "#3b1212";
-      shadow = "inset 0 1px 0 #ef4444, inset 0 -1px 0 #ef4444"; // Glowing red top/bottom borders
-    } else if (log.level === "warning") {
-      bg = isActive ? "#423800" : "#332b00";
-      shadow = "inset 0 1px 0 #eab308, inset 0 -1px 0 #eab308"; // Glowing yellow top/bottom borders
-    } else if (isActive) {
-      bg = "#3b0764"; // Deep purple hover for normal rows
-      shadow = "inset 0 1px 0 #a855f7, inset 0 -1px 0 #a855f7"; // Matching purple border for hovered rows
+      return {
+        backgroundColor: "#23232e",
+        boxShadow: "inset 0 1px 0 #52525b, inset 0 -1px 0 #52525b",
+      };
     }
-    
-    return { backgroundColor: bg, boxShadow: shadow };
+    if (log.level === "error") {
+      return {
+        backgroundColor: isActive ? "#2d161a" : "#221215",
+        boxShadow: "inset 0 1px 0 #9f1239, inset 0 -1px 0 #9f1239",
+      };
+    }
+    if (log.level === "warning") {
+      return {
+        backgroundColor: isActive ? "#2a2310" : "#1f1a0c",
+        boxShadow: "inset 0 1px 0 #a16207, inset 0 -1px 0 #a16207",
+      };
+    }
+    if (isActive) {
+      return {
+        backgroundColor: "#18181f",
+        boxShadow: "inset 0 1px 0 #27272a, inset 0 -1px 0 #27272a",
+      };
+    }
+    return { backgroundColor: "transparent", boxShadow: "none" };
   };
 
   const handleCopyLine = () => {
@@ -159,24 +166,24 @@ const LogLine = React.memo(({ log, index, isHighlighted, globalExpanded }: { log
         zIndex: isActive || isTimeHovered || isIconHovered ? 20 : 0
       }}
     >
-      <div className="flex items-center gap-4 px-4 py-1 text-[13px] font-mono w-full">
+      <div className="flex items-center gap-4 px-5 py-2 text-[15px] leading-6 font-mono w-full">
         {/* Icon column */}
         <div 
-          className="w-4 shrink-0 flex items-center justify-center relative cursor-default"
+          className="w-5 shrink-0 flex items-center justify-center relative cursor-default"
           onMouseEnter={() => setIsIconHovered(true)}
           onMouseLeave={() => setIsIconHovered(false)}
           style={{ zIndex: isIconHovered ? 60 : 10 }}
         >
           {log.level === "error" ? (
-            <XCircle className="h-3.5 w-3.5 text-red-500 rounded-full" style={{ backgroundColor: "#3b1212" }} />
+            <XCircle className="h-4 w-4 text-rose-400 shrink-0" />
           ) : log.level === "warning" ? (
-            <AlertCircle className="h-3.5 w-3.5 text-yellow-500 rounded-full" style={{ backgroundColor: "#332b00" }} />
+            <AlertCircle className="h-4 w-4 text-amber-400 shrink-0" />
           ) : (
             <div 
-              className="flex items-center justify-center rounded-full transition-opacity text-white font-sans font-bold text-[10px]"
+              className="flex items-center justify-center rounded-full transition-opacity text-white font-sans font-bold text-[11px] bg-[#272730] border border-zinc-600"
               style={{ 
                 opacity: isActive ? 1 : 0, 
-                width: 14, height: 14, backgroundColor: "#5e35b1",
+                width: 18, height: 18,
                 lineHeight: 1
               }}
             >
@@ -230,7 +237,7 @@ const LogLine = React.memo(({ log, index, isHighlighted, globalExpanded }: { log
 
         {/* Timestamp with Tooltip */}
         <div 
-          className="shrink-0 text-zinc-500 w-[95px] relative cursor-pointer"
+          className="shrink-0 text-zinc-400 w-[112px] text-[14px] relative cursor-pointer"
           onMouseEnter={() => setIsTimeHovered(true)}
           onMouseLeave={() => setIsTimeHovered(false)}
         >
@@ -297,8 +304,12 @@ const LogLine = React.memo(({ log, index, isHighlighted, globalExpanded }: { log
         </div>
 
         {/* Step / Tag */}
-        <div className="w-[120px] shrink-0 text-zinc-500 overflow-hidden text-ellipsis whitespace-nowrap">
-          {log.step ? `[${log.step}]` : ""}
+        <div className="w-[155px] shrink-0">
+          {log.step ? (
+            <span className="inline-block max-w-full truncate px-2 py-0.5 rounded bg-[#18181d] border border-zinc-800 text-xs font-medium text-zinc-300 font-sans">
+              {log.step}
+            </span>
+          ) : null}
         </div>
 
         {/* Message */}
@@ -306,16 +317,16 @@ const LogLine = React.memo(({ log, index, isHighlighted, globalExpanded }: { log
           <span
             className="break-words whitespace-pre-wrap"
             style={{
-              color: log.level === "error" ? "#fca5a5" :
-                     log.level === "warning" ? "#fde047" :
-                     log.level === "success" ? "#4ade80" : "#d4d4d8"
+              color: log.level === "error" ? "#fecaca" :
+                     log.level === "warning" ? "#fef08a" :
+                     log.level === "success" ? "#86efac" : "#f4f4f5"
             }}
             dangerouslySetInnerHTML={{ __html: highlightMessage(log.message) }}
           />
           {hasMetadata && (
             <button
               onClick={() => setExpanded(e => !e)}
-              className="ml-2 text-zinc-500 hover:text-zinc-300 transition-colors text-[11px] inline-flex items-center gap-0.5"
+              className="ml-2.5 text-zinc-400 hover:text-white transition-colors text-xs font-sans font-medium inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#18181d] border border-zinc-800"
             >
               <ChevronDown className={`h-3 w-3 transition-transform ${expanded ? "rotate-180" : ""}`} />
               meta
@@ -362,8 +373,8 @@ const LogLine = React.memo(({ log, index, isHighlighted, globalExpanded }: { log
 
       {/* Expanded Metadata */}
       {expanded && hasMetadata && (
-        <div className="w-full pb-2" style={{ paddingLeft: "265px", paddingRight: "16px" }}>
-          <pre className="p-2 border border-zinc-800/60 rounded text-[11px] text-zinc-400 overflow-x-auto" style={{ backgroundColor: "rgba(0,0,0,0.4)" }}>
+        <div className="w-full pb-2.5" style={{ paddingLeft: "312px", paddingRight: "20px" }}>
+          <pre className="p-3 border border-zinc-800 bg-[#141417] rounded-xl text-[13px] text-zinc-200 overflow-x-auto">
             {JSON.stringify(log.metadata, null, 2)}
           </pre>
         </div>
@@ -707,40 +718,47 @@ export default function DeploymentLogViewerPage() {
   const branch = deployment?.source?.branch || "main";
 
   return (
-    <div className="h-screen flex flex-col bg-[#050505] text-white overflow-hidden">
-      {/* ── TOP HEADER BAR (Removed) ── */}
-
+    <div className="flex-1 min-h-0 flex flex-col bg-black text-white overflow-hidden">
       {/* ── FILTER BAR ── */}
-      <div className="relative z-[300] border-b border-zinc-800 bg-[#070707] shrink-0 px-4 py-3 flex items-center gap-4">
+      <div className="relative z-[300] border-b border-zinc-800 bg-[#141417] shrink-0 px-5 py-3 flex flex-wrap lg:flex-nowrap items-center gap-3">
         {/* Left side: Branch, Date, Lines */}
-        <div className="flex items-center gap-3 text-[12px] text-zinc-500 min-w-max">
+        <div className="flex flex-wrap items-center gap-2.5 text-sm text-zinc-300 min-w-max">
+          <button
+            type="button"
+            onClick={() => router.push(`/dashboard/logs/${projectId}`)}
+            title="Back to Deployment Logs"
+            className="flex items-center justify-center h-10 w-10 rounded-lg border border-zinc-700 bg-[#232329] hover:bg-[#2d2d35] text-zinc-200 hover:text-white transition-colors"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </button>
+
           <a 
             href={deployment?.projectId?.repoFullName ? `https://github.com/${deployment.projectId.repoFullName}/tree/${branch}` : "#"} 
             target={deployment?.projectId?.repoFullName ? "_blank" : "_self"}
             rel="noopener noreferrer"
-            className="flex items-center gap-1.5 text-zinc-300 bg-zinc-900/50 hover:bg-zinc-800 px-2.5 py-1 rounded-md border border-zinc-800/80 transition-colors cursor-pointer"
+            className="flex items-center gap-2 h-10 text-zinc-100 bg-[#232329] hover:bg-[#2d2d35] px-3 rounded-lg border border-zinc-700 transition-colors cursor-pointer font-medium"
           >
-            <GitBranch className="h-3.5 w-3.5 text-zinc-400" />
-            <span className="font-mono font-medium">{branch}</span>
+            <GitBranch className="h-4 w-4 text-zinc-400" />
+            <span>{branch}</span>
           </a>
 
-          <div className="flex items-center gap-1.5 bg-zinc-900/30 px-2.5 py-1 rounded-md border border-zinc-800/50">
-            <Clock className="h-3.5 w-3.5 text-zinc-500" />
+          <div className="flex items-center gap-2 h-10 bg-[#1a1a20] px-3 rounded-lg border border-zinc-800 text-zinc-300">
+            <Clock className="h-4 w-4 text-zinc-400" />
             <span>{deployment?.createdAt ? new Date(deployment.createdAt).toLocaleString() : "—"}</span>
           </div>
 
-          <div className="flex items-center gap-1.5 bg-zinc-900/50 px-2.5 py-1 rounded-md border border-zinc-800/80">
-            <Terminal className="h-3.5 w-3.5 text-zinc-400" />
-            <span className="text-white font-semibold text-[13px]">{filteredLogs.length} <span className="text-zinc-500 font-normal text-[12px]">lines</span></span>
+          <div className="flex items-center gap-2 h-10 bg-[#232329] px-3 rounded-lg border border-zinc-700">
+            <Terminal className="h-4 w-4 text-zinc-300" />
+            <span className="text-white font-semibold">{filteredLogs.length} <span className="text-zinc-400 font-normal">lines</span></span>
           </div>
         </div>
 
         {/* Center: Search */}
-        <div className={`relative flex-1 group border rounded-md h-10 bg-[#0a0a0a] transition-all ${
-          isSearchFocused ? 'border-white ring-1 ring-white' : 'border-zinc-800 hover:border-white'
+        <div className={`relative flex-1 min-w-[200px] group border rounded-lg h-10 bg-[#1a1a20] transition-colors ${
+          isSearchFocused ? 'border-zinc-400' : 'border-zinc-700 hover:border-zinc-500'
         }`}>
           <div className="absolute left-3.5 top-1/2 -translate-y-1/2 flex items-center justify-center pointer-events-none">
-            <Search className={`h-4 w-4 transition-colors ${isSearchFocused ? 'text-white' : 'text-zinc-500 group-hover:text-zinc-400'}`} />
+            <Search className={`h-4 w-4 transition-colors ${isSearchFocused ? 'text-white' : 'text-zinc-400'}`} />
           </div>
           <input
             type="text"
@@ -750,36 +768,36 @@ export default function DeploymentLogViewerPage() {
             onFocus={() => setIsSearchFocused(true)}
             onBlur={() => setIsSearchFocused(false)}
             style={{ paddingLeft: '42px' }}
-            className="w-full h-full bg-transparent border-none outline-none pr-3 text-[13px] text-zinc-200 placeholder-zinc-500 focus:outline-none focus:ring-0 font-mono rounded-md"
+            className="w-full h-full bg-transparent border-none outline-none pr-3 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:ring-0 rounded-lg"
           />
         </div>
 
         {/* Right side: Status dropdown & actions */}
-        <div className="relative z-[400] flex items-center gap-3 min-w-max">
+        <div className="relative z-[400] flex items-center gap-2.5 shrink-0">
           {/* Status Dropdown */}
           <div className="relative z-[410]" ref={statusMenuRef}>
             <button
               onClick={toggleStatusMenu}
-              className={`flex items-center gap-2 px-3 h-10 border rounded-md text-[13px] transition-colors ${
-                isStatusMenuOpen ? 'border-white bg-zinc-800 text-white' : 'border-zinc-800 bg-[#0a0a0a] text-zinc-300 hover:border-white hover:bg-zinc-900 hover:text-white'
+              className={`flex items-center gap-2 px-3.5 h-10 border rounded-lg text-sm font-medium transition-colors ${
+                isStatusMenuOpen ? 'border-zinc-400 bg-[#2d2d35] text-white' : 'border-zinc-700 bg-[#232329] text-zinc-100 hover:bg-[#2d2d35]'
               }`}
             >
               <div className="flex -space-x-1">
-                <div className={`h-2.5 w-2.5 rounded-full border-2 border-[#0a0a0a] z-40 transition-colors ${selectedLevels.has("success") ? "bg-emerald-500" : "bg-emerald-500/20"}`} />
-                <div className={`h-2.5 w-2.5 rounded-full border-2 border-[#0a0a0a] z-30 transition-colors ${selectedLevels.has("error") ? "bg-red-500" : "bg-red-500/20"}`} />
-                <div className={`h-2.5 w-2.5 rounded-full border-2 border-[#0a0a0a] z-20 transition-colors ${selectedLevels.has("warning") ? "bg-yellow-500" : "bg-yellow-500/20"}`} />
-                <div className={`h-2.5 w-2.5 rounded-full border-2 border-[#0a0a0a] z-10 transition-colors ${selectedLevels.has("info") ? "bg-zinc-500" : "bg-zinc-500/20"}`} />
+                <div className={`h-2.5 w-2.5 rounded-full border-2 border-[#232329] z-40 transition-colors ${selectedLevels.has("success") ? "bg-emerald-500" : "bg-zinc-700"}`} />
+                <div className={`h-2.5 w-2.5 rounded-full border-2 border-[#232329] z-30 transition-colors ${selectedLevels.has("error") ? "bg-rose-500" : "bg-zinc-700"}`} />
+                <div className={`h-2.5 w-2.5 rounded-full border-2 border-[#232329] z-20 transition-colors ${selectedLevels.has("warning") ? "bg-amber-500" : "bg-zinc-700"}`} />
+                <div className={`h-2.5 w-2.5 rounded-full border-2 border-[#232329] z-10 transition-colors ${selectedLevels.has("info") ? "bg-zinc-400" : "bg-zinc-700"}`} />
               </div>
               Status {selectedLevels.size}/4
-              <ChevronDown className="h-3.5 w-3.5 text-zinc-500" />
+              <ChevronDown className="h-4 w-4 text-zinc-400" />
             </button>
           </div>
           
           <div className="relative z-[410]" ref={actionMenuRef}>
             <button
               onClick={toggleActionMenu}
-              className={`w-10 h-10 border rounded-md transition-colors flex items-center justify-center ${
-                isActionMenuOpen ? 'border-white bg-zinc-800 text-white' : 'border-zinc-800 bg-[#0a0a0a] text-zinc-400 hover:border-white hover:text-white hover:bg-zinc-900'
+              className={`w-10 h-10 border rounded-lg transition-colors flex items-center justify-center ${
+                isActionMenuOpen ? 'border-zinc-400 bg-[#2d2d35] text-white' : 'border-zinc-700 bg-[#232329] text-zinc-200 hover:bg-[#2d2d35] hover:text-white'
               }`}
             >
               <MoreHorizontal className="h-4 w-4" />
@@ -792,33 +810,33 @@ export default function DeploymentLogViewerPage() {
       <div
         ref={logContainerRef}
         onScroll={handleScroll}
-        className="flex-1 overflow-y-auto bg-[#050505] font-mono"
+        className="flex-1 overflow-y-auto bg-black font-mono"
         style={{ scrollbarWidth: "thin", scrollbarColor: "#27272a transparent" }}
       >
         {filteredLogs.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-full gap-4 text-zinc-600">
-            <Terminal className="h-12 w-12 opacity-30" />
+          <div className="flex flex-col items-center justify-center h-full gap-4 text-zinc-400">
+            <Terminal className="h-12 w-12 opacity-40" />
             {isRunning ? (
               <div className="flex flex-col items-center gap-2">
-                <Loader2 className="h-5 w-5 animate-spin text-zinc-500" />
-                <p className="text-[14px]">Waiting for logs…</p>
+                <Loader2 className="h-5 w-5 animate-spin text-zinc-400" />
+                <p className="text-base">Waiting for logs…</p>
               </div>
             ) : (
-              <p className="text-[14px]">
+              <p className="text-base">
                 {allLogs.length === 0 ? "No logs recorded for this deployment." : "No logs match your filter."}
               </p>
             )}
           </div>
         ) : (
-          <div className="py-2">
+          <div className="py-3 divide-y divide-zinc-900/70">
             {filteredLogs.map((log, i) => (
               <LogLine key={`${i}-${log.timestamp}`} log={log} index={i} isHighlighted={highlightLine === String(i)} globalExpanded={globalExpanded} />
             ))}
 
             {/* Live indicator at end */}
             {isRunning && (
-              <div className="flex items-center gap-2 px-4 py-2 text-[12px] text-zinc-600 font-mono">
-                <div className="h-1.5 w-1.5 rounded-full bg-yellow-400 animate-pulse" />
+              <div className="flex items-center gap-2.5 px-5 py-3 text-sm text-zinc-300 font-sans">
+                <div className="h-2 w-2 rounded-full bg-amber-400 animate-pulse" />
                 Streaming logs… refreshing every 3s
               </div>
             )}
@@ -827,18 +845,18 @@ export default function DeploymentLogViewerPage() {
       </div>
 
       {/* ── BOTTOM STATUS BAR ── */}
-      <div className="border-t border-zinc-800 bg-[#080808] shrink-0 px-4 py-1.5 flex items-center justify-between text-[11px] text-zinc-600 font-mono">
+      <div className="border-t border-zinc-800 bg-[#141417] shrink-0 px-5 py-2.5 flex items-center justify-between text-[13px] font-medium text-zinc-300">
         <div className="flex items-center gap-4">
-          <span className="flex items-center gap-1">
+          <span className="flex items-center gap-2 text-white font-semibold">
             {statusIcon} <span>{statusLabel}</span>
           </span>
           {deployment?.durationMs && (
-            <span>Duration: {(deployment.durationMs / 1000).toFixed(1)}s</span>
+            <span className="text-zinc-400">Duration: {(deployment.durationMs / 1000).toFixed(1)}s</span>
           )}
         </div>
         <div className="flex items-center gap-4">
-          <span className="text-zinc-700">{filteredLogs.length} / {allLogs.length} lines shown</span>
-          {isRunning && <span className="text-yellow-500/70 flex items-center gap-1"><div className="h-1.5 w-1.5 rounded-full bg-yellow-400 animate-pulse" /> Live</span>}
+          <span className="text-zinc-300">{filteredLogs.length} / {allLogs.length} lines shown</span>
+          {isRunning && <span className="text-amber-300 flex items-center gap-1.5"><div className="h-2 w-2 rounded-full bg-amber-400 animate-pulse" /> Live</span>}
         </div>
       </div>
 
@@ -859,7 +877,7 @@ export default function DeploymentLogViewerPage() {
           {isStatusMenuOpen && statusMenuPosition && (
             <div 
               ref={statusMenuPanelRef}
-              className="fixed w-[200px] bg-[#0a0a0a] border border-zinc-800 rounded-lg shadow-2xl p-1 flex flex-col font-sans"
+              className="fixed w-[208px] bg-[#1a1a20] border border-zinc-700 rounded-xl shadow-2xl p-1.5 flex flex-col font-sans"
               style={{ top: statusMenuPosition.top, left: statusMenuPosition.left, zIndex: 99999 }}
             >
               {["error", "warning", "info", "success"].map(level => {
@@ -891,7 +909,7 @@ export default function DeploymentLogViewerPage() {
           {isActionMenuOpen && actionMenuPosition && (
             <div 
               ref={actionMenuPanelRef}
-              className="fixed w-[260px] bg-[#0a0a0a] border border-zinc-800 rounded-lg shadow-2xl p-1 flex flex-col font-sans"
+              className="fixed w-[268px] bg-[#1a1a20] border border-zinc-700 rounded-xl shadow-2xl p-1.5 flex flex-col font-sans"
               style={{ top: actionMenuPosition.top, left: actionMenuPosition.left, zIndex: 99999 }}
             >
               <button

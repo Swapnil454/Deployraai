@@ -10,7 +10,28 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [projects, setProjects] = useState<any[]>([]);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const router = useRouter();
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("deployra_sidebar_collapsed");
+      if (saved === "true") {
+        setIsSidebarCollapsed(true);
+      }
+    } catch {
+      // Ignore storage read errors
+    }
+  }, []);
+
+  const handleSidebarCollapsedChange = useCallback((nextCollapsed: boolean) => {
+    setIsSidebarCollapsed(nextCollapsed);
+    try {
+      localStorage.setItem("deployra_sidebar_collapsed", String(nextCollapsed));
+    } catch {
+      // Ignore storage write errors
+    }
+  }, []);
 
   // Basic fetch to pass down user and projects to sidebar/header
   const fetchProjects = useCallback(async () => {
@@ -68,9 +89,18 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   return (
     <div className="flex h-screen bg-black text-white overflow-hidden">
-      <Sidebar user={user} />
-      <main className="flex-1 flex flex-col h-screen overflow-y-auto relative">
-        <Header projects={projects} />
+      <Sidebar
+        user={user}
+        projects={projects}
+        collapsed={isSidebarCollapsed}
+        onCollapsedChange={handleSidebarCollapsedChange}
+      />
+      <main className="flex-1 min-w-0 flex flex-col h-screen overflow-y-auto relative">
+        <Header
+          projects={projects}
+          isSidebarCollapsed={isSidebarCollapsed}
+          onExpandSidebar={() => handleSidebarCollapsedChange(false)}
+        />
         {children}
       </main>
     </div>

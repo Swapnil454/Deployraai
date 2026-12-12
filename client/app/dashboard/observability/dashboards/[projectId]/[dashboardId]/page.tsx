@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { Loader2, Plus, ArrowLeft, Save, Trash2, X, LayoutDashboard, ChevronDown, Check, Edit2 } from "lucide-react";
+import { Loader2, Plus, ArrowLeft, X, LayoutDashboard, ChevronDown, Check, Edit2, LayoutGrid } from "lucide-react";
 import Link from "next/link";
 import GridLayout from "react-grid-layout";
 import "react-grid-layout/css/styles.css";
@@ -26,20 +26,20 @@ function CustomSelect({ value, onChange, options, label, direction = 'down' }: {
       <button 
         type="button"
         onClick={() => setOpen(!open)}
-        className="w-full bg-[#111] border border-[#333] hover:border-zinc-500 rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none transition-colors flex items-center justify-between"
+        className="w-full bg-[#272730] border border-zinc-600/80 hover:border-zinc-500 rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none transition-colors flex items-center justify-between"
       >
         <span className="truncate pr-2">{options.find(o => o.value === value)?.label || "Select..."}</span>
-        <ChevronDown className={`h-4 w-4 text-zinc-500 transition-transform ${open ? 'rotate-180' : ''} shrink-0`} />
+        <ChevronDown className={`h-4 w-4 text-zinc-400 transition-transform ${open ? 'rotate-180' : ''} shrink-0`} />
       </button>
       
       {open && (
-        <div className={`absolute z-50 ${direction === 'up' ? 'bottom-full mb-2' : 'top-full mt-2'} w-full bg-[#0f0f11] border border-[#222] rounded-lg shadow-2xl py-1.5 overflow-hidden animate-in fade-in zoom-in-95 duration-100`}>
+        <div className={`absolute z-50 ${direction === 'up' ? 'bottom-full mb-2' : 'top-full mt-2'} w-full bg-[#1c1c22] border border-zinc-700 rounded-lg shadow-2xl py-1.5 overflow-hidden animate-in fade-in zoom-in-95 duration-100`}>
           {options.map(opt => (
             <button
               key={opt.value}
               type="button"
               onClick={() => { onChange(opt.value); setOpen(false); }}
-              className={`w-full text-left px-3.5 py-2.5 text-sm flex items-center justify-between hover:bg-[#1a1a1a] transition-colors ${value === opt.value ? 'text-white font-medium bg-[#1a1a1a]/50' : 'text-zinc-400'}`}
+              className={`w-full text-left px-3.5 py-2.5 text-sm flex items-center justify-between hover:bg-[#272730] transition-colors ${value === opt.value ? 'text-white font-medium bg-[#2c2c36]' : 'text-zinc-300'}`}
             >
               <span className="truncate pr-2">{opt.label}</span>
               {value === opt.value && <Check className="h-4 w-4 shrink-0 text-white" />}
@@ -72,6 +72,52 @@ export default function SingleDashboardPage() {
   const [wProp, setWProp] = useState("");
   const [wWindow, setWWindow] = useState<'1h' | '24h' | '7d'>('24h');
   const [errorMsg, setErrorMsg] = useState("");
+  const gridContainerRef = useRef<HTMLDivElement | null>(null);
+  const [gridWidth, setGridWidth] = useState(1120);
+
+  useEffect(() => {
+    const el = gridContainerRef.current;
+    if (!el) return;
+    const updateWidth = () => {
+      const inner = Math.max(360, el.clientWidth - 32);
+      setGridWidth(inner);
+    };
+    updateWidth();
+    const ro = new ResizeObserver(updateWidth);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [loading, widgets.length]);
+
+  const handleAutoAlign = () => {
+    let curX = 0;
+    let curY = 0;
+    let rowH = 0;
+    const aligned = widgets.map((w) => {
+      const prev = layout.find((l) => l.i === w.id);
+      const itemW = Math.max(3, prev?.w || 6);
+      const itemH = Math.max(3, prev?.h || 3);
+      if (curX + itemW > 12) {
+        curX = 0;
+        curY += rowH;
+        rowH = 0;
+      }
+      const nextItem = {
+        i: w.id,
+        x: curX,
+        y: curY,
+        w: itemW,
+        h: itemH,
+        minW: 3,
+        minH: 3,
+      };
+      curX += itemW;
+      rowH = Math.max(rowH, itemH);
+      return nextItem;
+    });
+    setLayout(aligned);
+    saveLayout(aligned, widgets);
+    toast.success("Widgets aligned cleanly", { position: "bottom-right" });
+  };
 
   const fetchAvailableEvents = useCallback(async () => {
     try {
@@ -161,12 +207,12 @@ export default function SingleDashboardPage() {
 
     const newLayoutItem = {
       i: newWidget.id,
-      x: (layout.length * 4) % 12,
+      x: (layout.length * 6) % 12,
       y: Infinity, // puts it at the bottom
-      w: 4,
+      w: 6,
       h: 3,
-      minW: 2,
-      minH: 2
+      minW: 3,
+      minH: 3
     };
 
     const updatedWidgets = [...widgets, newWidget];
@@ -207,136 +253,165 @@ export default function SingleDashboardPage() {
 
   if (loading) {
     return (
-      <div className="w-full h-screen flex items-center justify-center text-zinc-500">
+      <div className="w-full min-h-screen bg-black flex items-center justify-center text-zinc-400">
         <Loader2 className="h-6 w-6 animate-spin" />
       </div>
     );
   }
 
   return (
-    <div className="w-full max-w-7xl mx-auto py-10 px-8 flex flex-col h-full">
-      {/* Header */}
-      <div className="flex items-center justify-between border-b border-[#222] pb-6 mb-8 shrink-0">
-        <div className="flex items-center gap-3">
-          <Link 
-            href={`/dashboard/observability/dashboards/${projectId}`}
-            className="p-1.5 hover:bg-zinc-800 rounded-md text-zinc-400 hover:text-white transition-colors"
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Link>
-          <div className="relative flex items-center group">
-            <input 
-              type="text" 
-              defaultValue={dashboard?.name}
-              onBlur={handleNameChange}
-              className="bg-transparent text-2xl font-semibold text-white tracking-tight outline-none focus:bg-[#111] focus:ring-1 focus:ring-[#333] hover:bg-[#111] rounded-lg px-3 py-1.5 transition-all w-80 pr-8"
-              placeholder="Dashboard Name"
-            />
-            <Edit2 className="h-4 w-4 text-zinc-500 absolute right-3 opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity" />
-          </div>
-        </div>
-        <button
-          onClick={() => setModalOpen(true)}
-          className="flex items-center gap-2 bg-white text-black hover:bg-zinc-200 px-4 py-2 text-sm font-medium rounded-lg transition-all shadow-sm"
-        >
-          <Plus className="h-4 w-4" />
-          Add Widget
-        </button>
-      </div>
-
-      {/* Grid Area */}
-      <div className="flex-1 min-h-[500px]">
-        {widgets.length === 0 ? (
-          <div className="h-full min-h-[400px] border border-dashed border-[#333] bg-[#0a0a0a]/50 rounded-2xl flex flex-col items-center justify-center text-center">
-            <div className="h-14 w-14 rounded-2xl bg-[#111] border border-[#222] flex items-center justify-center mb-5 shadow-xl">
-               <LayoutDashboard className="h-6 w-6 text-zinc-500" />
+    <div className="min-h-full bg-black text-white p-4 sm:p-8 flex flex-col">
+      <div className="w-full flex-1 flex flex-col space-y-5">
+        {/* Header */}
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800/80 pb-5 shrink-0">
+          <div className="flex items-start gap-3">
+            <Link
+              href={`/dashboard/observability/dashboards/${projectId}`}
+              className="mt-1 p-2.5 bg-[#18181b] border border-zinc-700/80 hover:border-zinc-500 rounded-lg text-zinc-300 hover:text-white transition-colors"
+              title="Back to Custom Dashboards"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </Link>
+            <div>
+              <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-zinc-400">
+                Custom Dashboard
+              </span>
+              <div className="relative flex items-center group mt-1">
+                <input
+                  type="text"
+                  defaultValue={dashboard?.name}
+                  onBlur={handleNameChange}
+                  className="bg-transparent text-2xl font-bold text-white tracking-tight outline-none focus:bg-[#18181b] focus:ring-1 focus:ring-zinc-600 hover:bg-[#18181b] rounded-lg px-2.5 py-1 -ml-2.5 transition-all w-64 sm:w-80 pr-8"
+                  placeholder="Dashboard Name"
+                />
+                <Edit2 className="h-3.5 w-3.5 text-zinc-400 absolute right-2.5 opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity" />
+              </div>
+              <p className="text-xs sm:text-sm text-zinc-400 mt-1">
+                Drag widget headers or resize corners freely · Changes auto-save
+              </p>
             </div>
-            <h3 className="text-lg font-semibold text-white mb-2 tracking-tight">This dashboard is empty</h3>
-            <p className="text-[15px] text-zinc-400 mb-6 max-w-sm leading-relaxed">
-              Add your first widget to start visualizing custom business metrics and event data.
-            </p>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            {widgets.length > 0 && (
+              <>
+                <span className="hidden sm:inline-flex items-center px-3 py-1.5 rounded-lg bg-[#18181b] border border-zinc-700/80 text-xs font-medium text-zinc-300">
+                  {widgets.length} {widgets.length === 1 ? "Widget" : "Widgets"}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleAutoAlign}
+                  className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg bg-[#272730] border border-zinc-600/80 text-zinc-100 hover:bg-[#31313c] hover:border-zinc-500 transition-colors"
+                  title="Pack all widgets neatly from left to right"
+                >
+                  <LayoutGrid className="h-3.5 w-3.5" />
+                  Auto-Align
+                </button>
+              </>
+            )}
             <button
               onClick={() => setModalOpen(true)}
-              className="flex items-center gap-2 bg-white text-black hover:bg-zinc-200 px-5 py-2.5 text-sm font-medium rounded-lg transition-all shadow-sm"
+              className="flex items-center gap-2 bg-white text-black hover:bg-zinc-200 px-4 py-2 text-sm font-semibold rounded-lg transition-colors shadow-sm"
             >
               <Plus className="h-4 w-4" />
-              Add First Widget
+              Add Widget
             </button>
           </div>
-        ) : (
-          <GridLayout
-            className="layout -mx-4"
-            layout={layout}
-            width={1200} // We could use a ResponsiveGridLayout to handle resizing better, but specifying a fixed width for now or a width provider
-            {...({ cols: 12 } as any)}
-            rowHeight={100}
-            draggableHandle=".drag-handle"
-            onLayoutChange={onLayoutChange}
-          >
-            {widgets.map(w => (
-              <div key={w.id} className="relative group h-full">
-                {/* Drag Handle */}
-                <div className="absolute top-0 left-0 w-full h-8 bg-black/60 backdrop-blur-md border-b border-[#222]/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-between px-3 cursor-move widget-drag-handle drag-handle z-10 rounded-t-xl">
-                  <span className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Drag to Move</span>
-                  <button 
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      removeWidget(w.id);
-                    }}
-                    className="p-1 hover:bg-red-500/20 text-zinc-400 hover:text-red-400 rounded transition-colors"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </button>
-                </div>
-                
-                {/* Widget Content */}
-                <div className="w-full h-full relative z-0">
-                  <DashboardWidget projectId={projectId} widget={w} />
-                </div>
+        </header>
+
+        {/* Grid Workspace Container */}
+        <div
+          ref={gridContainerRef}
+          className="flex-1 min-h-[600px] rounded-2xl border border-zinc-800/90 bg-[#09090b] p-4"
+          style={
+            widgets.length > 0
+              ? {
+                  backgroundImage: 'radial-gradient(#27272a 1px, transparent 1px)',
+                  backgroundSize: '24px 24px',
+                }
+              : undefined
+          }
+        >
+          {widgets.length === 0 ? (
+            <div className="h-full min-h-[540px] border border-dashed border-zinc-700/80 bg-[#18181b] rounded-2xl flex flex-col items-center justify-center text-center p-6">
+              <div className="h-14 w-14 rounded-2xl bg-[#202026] border border-zinc-700/80 flex items-center justify-center mb-5">
+                <LayoutDashboard className="h-6 w-6 text-zinc-300" />
               </div>
-            ))}
-          </GridLayout>
-        )}
+              <h3 className="text-lg font-semibold text-white mb-2 tracking-tight">This dashboard is empty</h3>
+              <p className="text-sm text-zinc-400 mb-6 max-w-sm leading-relaxed">
+                Add your first widget to start visualizing custom business metrics and event data.
+              </p>
+              <button
+                onClick={() => setModalOpen(true)}
+                className="flex items-center gap-2 bg-white text-black hover:bg-zinc-200 px-5 py-2.5 text-sm font-semibold rounded-lg transition-colors shadow-sm"
+              >
+                <Plus className="h-4 w-4" />
+                Add First Widget
+              </button>
+            </div>
+          ) : (
+            <GridLayout
+              className="layout"
+              layout={layout}
+              width={gridWidth}
+              {...({ cols: 12 } as any)}
+              rowHeight={118}
+              margin={[16, 16]}
+              draggableHandle=".drag-handle"
+              onLayoutChange={onLayoutChange}
+            >
+              {widgets.map(w => (
+                <div key={w.id} className="relative group h-full">
+                  <DashboardWidget
+                    projectId={projectId}
+                    widget={w}
+                    onDelete={() => removeWidget(w.id)}
+                  />
+                </div>
+              ))}
+            </GridLayout>
+          )}
+        </div>
       </div>
 
       {/* Add Widget Modal */}
       {modalOpen && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-[#0a0a0a] border border-[#222] rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl">
-            <div className="flex items-center justify-between p-5 border-b border-[#222]">
+        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-[#18181b] border border-zinc-700/80 rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl">
+            <div className="flex items-center justify-between p-5 bg-[#202026] border-b border-zinc-700/75">
               <h2 className="text-lg font-semibold text-white tracking-tight">Add Widget</h2>
-              <button onClick={() => setModalOpen(false)} className="text-zinc-500 hover:text-white transition-colors p-1 rounded-md hover:bg-zinc-800">
+              <button onClick={() => setModalOpen(false)} className="text-zinc-400 hover:text-white transition-colors p-1 rounded-md hover:bg-[#272730]">
                 <X className="h-5 w-5" />
               </button>
             </div>
-            
+
             <form onSubmit={handleAddWidget} className="p-6 flex flex-col gap-5">
               {errorMsg && (
-                <div className="bg-red-500/10 border border-red-500/20 text-red-400 text-sm p-3 rounded-lg">
+                <div className="bg-red-500/10 border border-red-500/30 text-red-400 text-sm p-3 rounded-lg">
                   {errorMsg}
                 </div>
               )}
-              
+
               <div>
                 <label className="block text-xs font-semibold text-zinc-400 mb-1.5 tracking-tight uppercase">Widget Title</label>
-                <input 
-                  type="text" 
-                  value={wTitle} 
-                  onChange={e => setWTitle(e.target.value)} 
-                  placeholder="e.g., Pro Plan Signups" 
-                  className="w-full bg-[#111] border border-[#333] rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-500 transition-colors" 
+                <input
+                  type="text"
+                  value={wTitle}
+                  onChange={e => setWTitle(e.target.value)}
+                  placeholder="e.g., Pro Plan Signups"
+                  className="w-full bg-[#202026] border border-zinc-700 rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-500 transition-colors"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-zinc-400 mb-1.5 tracking-tight uppercase">Event Name (Exact Match)</label>
-                <input 
-                  type="text" 
-                  value={wEventName} 
-                  onChange={e => setWEventName(e.target.value)} 
-                  placeholder="e.g., User Signed Up" 
+                <input
+                  type="text"
+                  value={wEventName}
+                  onChange={e => setWEventName(e.target.value)}
+                  placeholder="e.g., User Signed Up"
                   list="eventNamesList"
-                  className="w-full bg-[#111] border border-[#333] rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-500 transition-colors" 
+                  className="w-full bg-[#202026] border border-zinc-700 rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-500 transition-colors"
                 />
                 <datalist id="eventNamesList">
                   {availableEvents.map(ev => (
@@ -346,7 +421,7 @@ export default function SingleDashboardPage() {
               </div>
 
               <div className="grid grid-cols-2 gap-5">
-                <CustomSelect 
+                <CustomSelect
                   label="Chart Type"
                   value={wType}
                   onChange={(v) => setWType(v as any)}
@@ -356,7 +431,7 @@ export default function SingleDashboardPage() {
                     { label: 'Big Number', value: 'number' }
                   ]}
                 />
-                <CustomSelect 
+                <CustomSelect
                   label="Time Window"
                   value={wWindow}
                   onChange={(v) => setWWindow(v as any)}
@@ -369,7 +444,7 @@ export default function SingleDashboardPage() {
               </div>
 
               <div className="grid grid-cols-2 gap-5">
-                <CustomSelect 
+                <CustomSelect
                   label="Aggregation"
                   value={wAgg}
                   onChange={(v) => setWAgg(v as any)}
@@ -385,28 +460,28 @@ export default function SingleDashboardPage() {
                 {wAgg !== 'COUNT' && (
                   <div>
                     <label className="block text-xs font-semibold text-zinc-400 mb-1.5 tracking-tight uppercase">Property to Aggregate</label>
-                    <input 
-                      type="text" 
-                      value={wProp} 
-                      onChange={e => setWProp(e.target.value)} 
-                      placeholder="e.g., revenue" 
-                      className="w-full bg-[#111] border border-[#333] rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-500 transition-colors" 
+                    <input
+                      type="text"
+                      value={wProp}
+                      onChange={e => setWProp(e.target.value)}
+                      placeholder="e.g., revenue"
+                      className="w-full bg-[#202026] border border-zinc-700 rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-500 transition-colors"
                     />
                   </div>
                 )}
               </div>
 
-              <div className="mt-2 flex items-center justify-end gap-3 border-t border-[#222] pt-5">
-                <button 
-                  type="button" 
-                  onClick={() => setModalOpen(false)} 
-                  className="text-sm font-medium text-zinc-400 hover:text-white px-4 py-2.5 rounded-lg hover:bg-[#111] transition-colors"
+              <div className="mt-2 flex items-center justify-end gap-3 border-t border-zinc-800 pt-5">
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  className="text-sm font-medium text-zinc-400 hover:text-white px-4 py-2.5 rounded-lg hover:bg-[#272730] transition-colors"
                 >
                   Cancel
                 </button>
-                <button 
-                  type="submit" 
-                  className="bg-white text-black hover:bg-zinc-200 text-sm font-medium px-5 py-2.5 rounded-lg transition-colors shadow-sm"
+                <button
+                  type="submit"
+                  className="bg-white text-black hover:bg-zinc-200 text-sm font-semibold px-5 py-2.5 rounded-lg transition-colors shadow-sm"
                 >
                   Save Widget
                 </button>

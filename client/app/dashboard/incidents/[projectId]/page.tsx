@@ -359,15 +359,11 @@ export default function IncidentsPage() {
 
   if (loading) {
     return (
-      <div className="relative w-full flex flex-col min-h-[calc(100vh-64px)] overflow-clip bg-[#050505] pb-24 shrink-0 font-sans">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-orange-900/10 via-transparent to-transparent pointer-events-none" />
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_bottom_left,_var(--tw-gradient-stops))] from-blue-900/10 via-transparent to-transparent pointer-events-none" />
-        <div className="relative z-10 p-6 pt-6 w-full flex-1">
-          <div className="max-w-5xl w-full mx-auto space-y-4">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="w-full h-24 rounded-xl border border-zinc-800/60 bg-zinc-900/40 animate-pulse" />
-            ))}
-          </div>
+      <div className="w-full flex flex-col min-h-[calc(100vh-64px)] bg-black p-4 sm:p-8 pb-24 shrink-0 font-sans">
+        <div className="w-full space-y-4">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="w-full h-24 rounded-2xl border border-zinc-700/80 bg-[#18181d] animate-pulse" />
+          ))}
         </div>
       </div>
     );
@@ -375,177 +371,196 @@ export default function IncidentsPage() {
 
   if (project && !project.observability?.verified) {
     return (
-      <div className="flex flex-col shrink-0 min-h-[calc(100vh-64px)] bg-[#050505] text-zinc-200 pb-24 font-sans p-6 pt-10">
+      <div className="flex flex-col shrink-0 min-h-[calc(100vh-64px)] bg-black text-zinc-200 pb-24 font-sans p-4 sm:p-8">
         <ObservabilitySetup project={project} onVerified={fetchData} />
       </div>
     );
   }
 
   return (
-    <div className="relative w-full flex flex-col min-h-[calc(100vh-64px)] overflow-clip bg-[#050505] pb-24 shrink-0 font-sans">
-      {/* Ambient Glows */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-orange-900/10 via-transparent to-transparent pointer-events-none" />
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_bottom_left,_var(--tw-gradient-stops))] from-blue-900/10 via-transparent to-transparent pointer-events-none" />
-
-      <div className="relative z-10 p-6 pt-6 w-full flex-1">
-        <div className="max-w-5xl w-full mx-auto">
-
-          {/* HEADER & CONTROLS */}
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-8 border-b border-zinc-800/60 pb-5">
-            <div>
-              <h1 className="text-2xl font-extrabold tracking-tight text-white flex items-center gap-3">
-                <AlertTriangle className="h-6 w-6 text-orange-500" />
-                Incidents
-              </h1>
-              <p className="text-sm text-zinc-400 mt-1 ml-9">Declare incidents and post updates to your status page.</p>
-            </div>
-
-            <Dialog open={isCreating} onOpenChange={setIsCreating}>
-              <DialogTrigger asChild>
-                <button className="flex items-center gap-2 h-9 px-4 rounded-lg bg-zinc-800/50 hover:bg-zinc-800 border border-zinc-700/50 text-sm font-medium text-zinc-300 transition-colors">
-                  <Plus className="h-4 w-4" />
-                  Declare Incident
-                </button>
-              </DialogTrigger>
-              <DialogContent className="max-w-md bg-zinc-950 border border-zinc-800/60 text-zinc-200">
-                <DialogHeader>
-                  <DialogTitle className="text-white">Declare New Incident</DialogTitle>
-                </DialogHeader>
-                <form onSubmit={handleCreate} className="space-y-4 pt-4">
-                  <div className="space-y-2">
-                    <Label className="text-zinc-400">Incident Title</Label>
-                    <Input
-                      required
-                      placeholder="e.g., API Outage"
-                      value={newIncident.title}
-                      onChange={e => setNewIncident({ ...newIncident, title: e.target.value })}
-                      className="bg-zinc-900/50 border-zinc-800/60 text-sm text-zinc-200 placeholder:text-zinc-500 h-9 rounded-lg focus-visible:ring-1 focus-visible:ring-zinc-700"
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <Label className="text-zinc-400">Severity</Label>
-                      <Select value={newIncident.severity} onValueChange={(val: string) => setNewIncident({ ...newIncident, severity: val })}>
-                        <SelectTrigger className="bg-zinc-900/50 border-zinc-800/60 text-zinc-200 h-9 rounded-lg"><SelectValue /></SelectTrigger>
-                        <SelectContent className="bg-zinc-900 border-zinc-800 text-zinc-200">
-                          <SelectItem value="minor">Minor</SelectItem>
-                          <SelectItem value="major">Major</SelectItem>
-                          <SelectItem value="critical">Critical</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-2">
-                      <Label className="text-zinc-400">Initial Status</Label>
-                      <Select value={newIncident.status} onValueChange={(val: string) => setNewIncident({ ...newIncident, status: val })}>
-                        <SelectTrigger className="bg-zinc-900/50 border-zinc-800/60 text-zinc-200 h-9 rounded-lg"><SelectValue /></SelectTrigger>
-                        <SelectContent className="bg-zinc-900 border-zinc-800 text-zinc-200">
-                          <SelectItem value="investigating">Investigating</SelectItem>
-                          <SelectItem value="identified">Identified</SelectItem>
-                          <SelectItem value="monitoring">Monitoring</SelectItem>
-                          <SelectItem value="resolved">Resolved</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-
-                  {components.length > 0 && (
-                    <div className="space-y-2">
-                      <Label className="text-zinc-400">Affected Components</Label>
-                      <div className="space-y-2 border border-zinc-800/60 rounded-lg p-3 max-h-40 overflow-y-auto bg-zinc-900/40">
-                        {components.map(c => (
-                          <label key={c.id} className="flex items-center space-x-2 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              className="rounded border-zinc-700 bg-zinc-900 text-orange-500 focus:ring-orange-500/50"
-                              checked={newIncident.component_ids.includes(c.id)}
-                              onChange={(e) => {
-                                if (e.target.checked) {
-                                  setNewIncident({ ...newIncident, component_ids: [...newIncident.component_ids, c.id] });
-                                } else {
-                                  setNewIncident({ ...newIncident, component_ids: newIncident.component_ids.filter(id => id !== c.id) });
-                                }
-                              }}
-                            />
-                            <span className="text-sm text-zinc-300">{c.name}</span>
-                          </label>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="space-y-2">
-                    <Label className="text-zinc-400">Initial Update Message</Label>
-                    <textarea
-                      required
-                      className="w-full border border-zinc-800/60 bg-zinc-900/50 rounded-lg p-2 text-sm text-zinc-200 placeholder:text-zinc-500 min-h-[80px] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-700"
-                      placeholder="We are currently investigating an issue with..."
-                      value={newIncident.initial_message}
-                      onChange={e => setNewIncident({ ...newIncident, initial_message: e.target.value })}
-                    />
-                  </div>
-                  <button type="submit" className="w-full h-9 rounded-lg bg-blue-500/60 hover:bg-blue-500/80 border border-blue-500/20 text-sm font-medium text-white transition-colors">
-                    Declare Incident
-                  </button>
-                </form>
-              </DialogContent>
-            </Dialog>
+    <div className="w-full flex flex-col min-h-[calc(100vh-64px)] bg-black p-4 sm:p-8 pb-24 shrink-0 font-sans">
+      <div className="w-full space-y-6">
+        {/* HEADER & CONTROLS */}
+        <header className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-zinc-800/80 pb-5">
+          <div>
+            <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-zinc-400">
+              Status Operations
+            </span>
+            <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-3 mt-1.5">
+              <span className="w-9 h-9 rounded-lg bg-[#18181b] border border-zinc-700/80 flex items-center justify-center shrink-0">
+                <AlertTriangle className="h-4 w-4 text-orange-400" />
+              </span>
+              Incidents
+            </h1>
+            <p className="text-sm text-zinc-400 mt-1.5">Declare incidents and post live updates to your public status page.</p>
           </div>
 
-          {incidents.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-24 border border-zinc-800/60 border-dashed rounded-xl bg-zinc-900/20">
-              <AlertTriangle className="h-10 w-10 text-zinc-600 mb-4" />
-              <p className="text-zinc-400 font-medium text-lg">No incidents reported</p>
-              <p className="text-sm text-zinc-500 mt-1 mb-4">When a major issue occurs, declare an incident to notify your users.</p>
+          <Dialog open={isCreating} onOpenChange={setIsCreating}>
+            <DialogTrigger asChild>
+              <button className="flex items-center gap-2 h-9 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs sm:text-sm font-semibold text-white transition-colors shrink-0">
+                <Plus className="h-4 w-4" />
+                Declare Incident
+              </button>
+            </DialogTrigger>
+            <DialogContent className="max-w-lg p-0 overflow-hidden bg-[#18181d] border border-zinc-700/80 rounded-2xl text-zinc-100">
+              <DialogHeader className="px-6 py-4 bg-[#21212a] border-b border-zinc-700/75 text-left">
+                <DialogTitle className="text-base sm:text-lg font-semibold text-white">Declare New Incident</DialogTitle>
+                <p className="text-xs text-zinc-400 mt-0.5">Notify subscribers and update impacted component statuses.</p>
+              </DialogHeader>
+              <form onSubmit={handleCreate} className="p-6 space-y-5 bg-[#141418]">
+                <div className="space-y-2">
+                  <Label className="text-xs font-semibold uppercase tracking-wider text-zinc-300">Incident Title</Label>
+                  <Input
+                    required
+                    placeholder="e.g., API Outage"
+                    value={newIncident.title}
+                    onChange={e => setNewIncident({ ...newIncident, title: e.target.value })}
+                    className="bg-[#121216] border-zinc-700/80 text-sm text-zinc-100 placeholder:text-zinc-500 h-10 rounded-lg focus-visible:ring-1 focus-visible:ring-zinc-500"
+                  />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label className="text-xs font-semibold uppercase tracking-wider text-zinc-300">Severity</Label>
+                    <Select value={newIncident.severity} onValueChange={(val: string) => setNewIncident({ ...newIncident, severity: val })}>
+                      <SelectTrigger className="bg-[#121216] border-zinc-700/80 text-zinc-100 h-10 rounded-lg"><SelectValue /></SelectTrigger>
+                      <SelectContent className="bg-[#1c1c22] border-zinc-700 text-zinc-100">
+                        <SelectItem value="minor">Minor</SelectItem>
+                        <SelectItem value="major">Major</SelectItem>
+                        <SelectItem value="critical">Critical</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-xs font-semibold uppercase tracking-wider text-zinc-300">Initial Status</Label>
+                    <Select value={newIncident.status} onValueChange={(val: string) => setNewIncident({ ...newIncident, status: val })}>
+                      <SelectTrigger className="bg-[#121216] border-zinc-700/80 text-zinc-100 h-10 rounded-lg"><SelectValue /></SelectTrigger>
+                      <SelectContent className="bg-[#1c1c22] border-zinc-700 text-zinc-100">
+                        <SelectItem value="investigating">Investigating</SelectItem>
+                        <SelectItem value="identified">Identified</SelectItem>
+                        <SelectItem value="monitoring">Monitoring</SelectItem>
+                        <SelectItem value="resolved">Resolved</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                {components.length > 0 && (
+                  <div className="space-y-2">
+                    <Label className="text-xs font-semibold uppercase tracking-wider text-zinc-300">Affected Components</Label>
+                    <div className="space-y-2 border border-zinc-700/80 rounded-xl p-3 max-h-40 overflow-y-auto bg-[#121216]">
+                      {components.map(c => (
+                        <label key={c.id} className="flex items-center space-x-2.5 cursor-pointer py-0.5">
+                          <input
+                            type="checkbox"
+                            className="rounded border-zinc-600 bg-[#18181d] text-indigo-500 focus:ring-indigo-500/50"
+                            checked={newIncident.component_ids.includes(c.id)}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setNewIncident({ ...newIncident, component_ids: [...newIncident.component_ids, c.id] });
+                              } else {
+                                setNewIncident({ ...newIncident, component_ids: newIncident.component_ids.filter(id => id !== c.id) });
+                              }
+                            }}
+                          />
+                          <span className="text-sm text-zinc-200">{c.name}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  <Label className="text-xs font-semibold uppercase tracking-wider text-zinc-300">Initial Update Message</Label>
+                  <textarea
+                    required
+                    className="w-full border border-zinc-700/80 bg-[#121216] rounded-lg p-3 text-sm text-zinc-100 placeholder:text-zinc-500 min-h-[96px] focus-visible:outline-none focus-visible:border-zinc-500"
+                    placeholder="We are currently investigating an issue with..."
+                    value={newIncident.initial_message}
+                    onChange={e => setNewIncident({ ...newIncident, initial_message: e.target.value })}
+                  />
+                </div>
+                <div className="pt-2 flex justify-end gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setIsCreating(false)}
+                    className="h-9 px-4 rounded-lg bg-[#272730] hover:bg-[#31313c] border border-zinc-600/80 text-xs font-medium text-zinc-200 transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button type="submit" className="h-9 px-5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition-colors">
+                    Declare Incident
+                  </button>
+                </div>
+              </form>
+            </DialogContent>
+          </Dialog>
+        </header>
+
+        {incidents.length === 0 ? (
+          <div className="bg-[#18181d] border border-zinc-700/80 rounded-2xl overflow-hidden">
+            <div className="px-5 py-4 bg-[#21212a] border-b border-zinc-700/75 flex items-center justify-between">
+              <span className="text-sm font-semibold text-white">Incident Log</span>
+              <span className="px-2.5 py-1 rounded-md bg-[#272730] border border-zinc-600/80 text-[11px] font-mono text-zinc-300">
+                0 incidents
+              </span>
+            </div>
+            <div className="flex flex-col items-center justify-center py-24 px-6 bg-[#141418] text-center">
+              <div className="w-12 h-12 rounded-xl bg-[#272730] border border-zinc-600/80 flex items-center justify-center mb-4">
+                <AlertTriangle className="h-6 w-6 text-zinc-400" />
+              </div>
+              <p className="text-white font-semibold text-base">No incidents reported</p>
+              <p className="text-sm text-zinc-400 mt-1 mb-5">When a major issue occurs, declare an incident to notify your users.</p>
               <button
                 onClick={() => setIsCreating(true)}
-                className="flex items-center gap-2 h-9 px-4 rounded-lg bg-zinc-800/50 hover:bg-zinc-800 border border-zinc-700/50 text-sm font-medium text-zinc-300 transition-colors"
+                className="flex items-center gap-2 h-9 px-4 rounded-lg bg-[#272730] hover:bg-[#31313c] border border-zinc-600/80 text-xs font-medium text-zinc-100 transition-colors"
               >
+                <Plus className="h-3.5 w-3.5" />
                 Declare Incident
               </button>
             </div>
-          ) : (
-            <div className="space-y-4">
-              {incidents.map(incident => (
-                <div
-                  key={incident.id}
-                  className="w-full rounded-xl border border-zinc-800/60 bg-zinc-900/40 backdrop-blur-sm overflow-hidden shadow-[0_8px_30px_rgb(0,0,0,0.12)] hover:border-zinc-700 hover:bg-zinc-900/60 transition-all duration-200 cursor-pointer"
-                  onClick={() => router.push(`/dashboard/incidents/${projectId}/${incident.id}`)}
-                >
-                  <div className="p-5 flex items-center justify-between gap-6">
-                    <div className="flex items-start gap-4 flex-1 min-w-0">
-                      <div className="mt-1">
-                        {getSeverityIcon(incident.severity)}
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {incidents.map(incident => (
+              <div
+                key={incident.id}
+                className="w-full rounded-2xl border border-zinc-700/80 bg-[#18181d] overflow-hidden hover:border-zinc-600 hover:bg-[#1e1e25] transition-colors cursor-pointer"
+                onClick={() => router.push(`/dashboard/incidents/${projectId}/${incident.id}`)}
+              >
+                <div className="p-5 sm:p-6 flex items-center justify-between gap-6">
+                  <div className="flex items-start gap-4 flex-1 min-w-0">
+                    <div className="w-9 h-9 rounded-lg bg-[#272730] border border-zinc-600/80 flex items-center justify-center shrink-0 mt-0.5">
+                      {getSeverityIcon(incident.severity)}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2.5 mb-2">
+                        <h3 className="font-semibold text-base sm:text-lg text-white truncate">{incident.title}</h3>
+                        {getStatusBadge(incident.status)}
                       </div>
-                      <div>
-                        <div className="flex items-center gap-2 mb-2">
-                          <h3 className="font-semibold text-lg text-white">{incident.title}</h3>
-                          {getStatusBadge(incident.status)}
-                        </div>
-                        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-500 font-medium">
-                          <span className="flex items-center gap-1.5">
-                            <Clock className="w-3 h-3" />
-                            {new Date(incident.started_at).toLocaleString()}
-                          </span>
-                          {incident.components?.length > 0 && (
-                            <>
-                              <span className="text-zinc-700">•</span>
-                              <span className="flex items-center gap-1.5">
-                                <Server className="w-3 h-3" />
-                                {incident.components.map((c: any) => c.name).join(", ")}
-                              </span>
-                            </>
-                          )}
-                        </div>
+                      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-400 font-medium">
+                        <span className="flex items-center gap-1.5">
+                          <Clock className="w-3.5 h-3.5 text-zinc-500" />
+                          {new Date(incident.started_at).toLocaleString()}
+                        </span>
+                        {incident.components?.length > 0 && (
+                          <>
+                            <span className="text-zinc-600">·</span>
+                            <span className="flex items-center gap-1.5">
+                              <Server className="w-3.5 h-3.5 text-zinc-500" />
+                              {incident.components.map((c: any) => c.name).join(", ")}
+                            </span>
+                          </>
+                        )}
                       </div>
                     </div>
-
-                    <ArrowRight className="h-5 w-5 text-zinc-600 shrink-0" />
                   </div>
+
+                  <ArrowRight className="h-5 w-5 text-zinc-500 shrink-0" />
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

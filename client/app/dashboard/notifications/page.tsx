@@ -147,7 +147,7 @@ export default function NotificationsPage() {
   };
 
   return (
-    <div className="min-h-full bg-[#09090b] text-zinc-100">
+    <div className="min-h-full bg-black text-zinc-100">
       <div className="mx-auto max-w-[1160px] space-y-6 px-4 py-7 sm:px-8">
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800/80 pb-5">

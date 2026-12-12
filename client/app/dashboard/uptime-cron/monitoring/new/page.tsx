@@ -175,11 +175,11 @@ const BODY_METHODS = new Set(["POST", "PUT", "PATCH"]);
 // ─── Style helpers ────────────────────────────────────────────────────────────
 
 const inputClass =
-  "mt-2 h-11 w-full rounded-lg border border-zinc-700 bg-[#0b0d12] px-3 text-sm text-white outline-none transition placeholder:text-zinc-600 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 disabled:opacity-40 disabled:cursor-not-allowed";
+  "mt-2 h-11 w-full rounded-lg border border-zinc-700/80 bg-[#111114] px-3 text-sm text-white outline-none transition placeholder:text-zinc-500 focus:border-zinc-500 disabled:opacity-40 disabled:cursor-not-allowed";
 
 function CardSection({ children }: { children: React.ReactNode }) {
   return (
-    <section className="border-b border-slate-700/80 px-6 py-7 last:border-b-0 md:px-8">
+    <section className="border-b border-zinc-800/90 px-6 py-7 last:border-b-0 md:px-8">
       {children}
     </section>
   );
@@ -672,7 +672,7 @@ function NewUptimeMonitorPageInner() {
 
         <div className="mt-5">
           {!canAdmin ? (
-            <div className="rounded-2xl border border-zinc-800 bg-[#111318] p-8 text-center">
+            <div className="rounded-xl border border-zinc-700/75 bg-[#18181b] p-8 text-center shadow-sm">
               <h2 className="text-base font-semibold text-white">Admin permission required</h2>
               <p className="mt-2 text-sm text-zinc-400">
                 Your current role (<span className="capitalize text-zinc-200">{workspaceRole}</span>) cannot create new monitors in this workspace. Editors can edit/pause existing monitors and add maintenance windows; only Admins and Owners can create or delete monitors.
@@ -687,29 +687,29 @@ function NewUptimeMonitorPageInner() {
           ) : (
             <form
               onSubmit={submit}
-              className="overflow-visible rounded-2xl border border-zinc-800 bg-[#111318] shadow-[0_24px_60px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.035)]"
+              className="overflow-visible rounded-xl border border-zinc-700/75 bg-[#161619] shadow-sm"
             >
 
             {/* ── Monitor type + URL + group + tags ── */}
             <CardSection>
-              <label className="block text-sm font-semibold text-slate-100">Monitor type</label>
+              <label className="block text-sm font-semibold text-zinc-100">Monitor type</label>
               <div className="relative mt-3">
                 <button
                   type="button"
                   onClick={() => setTypeMenuOpen((o) => !o)}
-                  className="flex w-full items-center gap-4 rounded-lg border border-zinc-700 bg-[#0b0d12] p-4 text-left shadow-inner transition hover:border-indigo-500/60"
+                  className="flex w-full items-center gap-4 rounded-lg border border-zinc-700/80 bg-[#111114] p-4 text-left shadow-inner transition hover:border-zinc-500"
                 >
                   <span className="grid h-11 w-11 place-items-center rounded-lg bg-emerald-500/10 text-emerald-400">
                     <SelectedIcon className="h-6 w-6" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <strong className="block text-base text-slate-100">{selectedType.name}</strong>
-                    <small className="mt-1 block text-sm font-normal leading-5 text-slate-400">{selectedType.description}</small>
+                    <strong className="block text-base text-zinc-100">{selectedType.name}</strong>
+                    <small className="mt-1 block text-sm font-normal leading-5 text-zinc-400">{selectedType.description}</small>
                   </span>
-                  <ChevronDown className={`h-5 w-5 shrink-0 text-slate-300 transition-transform ${typeMenuOpen ? "rotate-180" : ""}`} />
+                  <ChevronDown className={`h-5 w-5 shrink-0 text-zinc-300 transition-transform ${typeMenuOpen ? "rotate-180" : ""}`} />
                 </button>
                 {typeMenuOpen && (
-                  <div className="absolute z-20 mt-2 max-h-[560px] w-full overflow-y-auto rounded-lg border border-zinc-700 bg-[#111318] shadow-2xl">
+                  <div className="absolute z-20 mt-2 max-h-[560px] w-full overflow-y-auto rounded-xl border border-zinc-700/80 bg-[#18181b] shadow-2xl">
                     {monitorTypes.map((type) => {
                       const Icon = type.icon;
                       return (
@@ -1484,18 +1484,18 @@ function NewUptimeMonitorPageInner() {
             )}
 
             {/* ── Footer ── */}
-            <footer className="sticky bottom-0 flex items-center justify-between gap-3 border-t border-zinc-800 bg-[#111318]/95 px-6 py-4 backdrop-blur md:px-8">
-              <p className="hidden text-xs text-slate-400 sm:block">You can refine these settings at any time.</p>
+            <footer className="sticky bottom-0 flex items-center justify-between gap-3 border-t border-zinc-700/75 bg-[#18181b]/95 px-6 py-4 backdrop-blur md:px-8">
+              <p className="hidden text-xs text-zinc-400 sm:block">You can refine these settings at any time.</p>
               <div className="ml-auto flex gap-3">
                 <Link
                   href={appendWorkspaceQuery("/dashboard/uptime-cron", workspaceId)}
-                  className="inline-flex h-10 items-center rounded-lg border border-slate-600 px-4 text-sm font-semibold text-slate-300 hover:bg-slate-800"
+                  className="inline-flex h-10 items-center rounded-lg border border-zinc-700 bg-[#242429] px-4 text-sm font-semibold text-zinc-200 transition-colors hover:border-zinc-600 hover:bg-[#2c2c33]"
                 >
                   Cancel
                 </Link>
                 <button
                   disabled={saving}
-                  className="inline-flex h-10 items-center gap-2 rounded-lg bg-indigo-600 px-5 text-sm font-semibold text-white shadow-lg shadow-indigo-950/50 transition hover:bg-indigo-500 disabled:cursor-wait disabled:opacity-60"
+                  className="inline-flex h-10 items-center gap-2 rounded-lg bg-white px-5 text-sm font-semibold text-black shadow-sm transition hover:bg-zinc-200 disabled:cursor-wait disabled:opacity-60"
                 >
                   {saving ? (
                     <>

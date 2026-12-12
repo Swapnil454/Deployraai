@@ -13,7 +13,12 @@ export async function profilesRouter(app: FastifyInstance) {
       contentLength: req.headers['content-length']
     });
     const { projectId } = req.auth;
-    const bodyObj = req.body as any;
+    let bodyObj = req.body as any;
+    if (Buffer.isBuffer(bodyObj) && bodyObj.length > 0 && bodyObj[0] === 0x7b /* '{' */) {
+      try {
+        bodyObj = JSON.parse(bodyObj.toString('utf8'));
+      } catch {}
+    }
     const isJsonPayload = !Buffer.isBuffer(bodyObj) && bodyObj && typeof bodyObj === 'object' && Array.isArray(bodyObj.samples);
 
     const serviceName = String(req.headers['x-service-name'] || bodyObj?.serviceName || 'unknown');
@@ -28,11 +33,12 @@ export async function profilesRouter(app: FastifyInstance) {
       const timestamp = new Date();
       const records: ProfileRecord[] = [];
       for (const s of samples) {
-        const frames = Array.isArray(s?.stackTrace)
-          ? s.stackTrace.map((f: any) => String(f || '').trim()).filter(Boolean)
+        const frames = (Array.isArray(s?.stackTrace)
+          ? s.stackTrace.map((f: any) => String(f || '').replace(/;/g, ':').trim())
           : typeof s?.stackTrace === 'string'
-            ? s.stackTrace.split(';').map((f: string) => f.trim()).filter(Boolean)
-            : [];
+            ? s.stackTrace.split(';').map((f: string) => f.trim())
+            : []
+        ).filter(Boolean);
         const value = Math.max(0, Math.round(Number(s?.value || 0)));
         if (frames.length > 0 && value > 0) {
           records.push({

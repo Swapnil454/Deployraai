@@ -121,7 +121,7 @@ export default function TeamNotifySelector({
   return (
     <div className="space-y-3">
       {/* Default workspace owner notification info */}
-      <div className="flex items-center justify-between gap-3 rounded-lg border border-[#222530] bg-[#13151c] px-3.5 py-2.5 text-xs">
+      <div className="flex items-center justify-between gap-3 rounded-lg border border-zinc-700/80 bg-[#18181b] px-3.5 py-2.5 text-xs">
         <div className="flex items-center gap-2.5 min-w-0">
           <Mail className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
           <div className="min-w-0">
@@ -129,13 +129,13 @@ export default function TeamNotifySelector({
             {ownerEmail && <span className="ml-2 truncate text-zinc-400">({ownerEmail})</span>}
           </div>
         </div>
-        <span className="shrink-0 rounded bg-[#1d2029] px-2 py-0.5 text-[10.5px] font-medium text-zinc-300">
+        <span className="shrink-0 rounded bg-[#242429] px-2 py-0.5 text-[10.5px] font-medium text-zinc-300">
           Default
         </span>
       </div>
 
       {members.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-[#272a34] bg-[#0e1015] p-4 text-center text-xs text-zinc-400">
+        <div className="rounded-lg border border-dashed border-zinc-700/80 bg-[#141417] p-4 text-center text-xs text-zinc-400">
           <Users className="mx-auto mb-1.5 h-4 w-4 text-zinc-500" />
           No team members or notify-only seats configured yet.{" "}
           <Link href={appendWorkspaceQuery("/dashboard/uptime-cron/team-members", workspaceId)} className="font-medium text-white underline underline-offset-4">
@@ -153,13 +153,13 @@ export default function TeamNotifySelector({
                 onClick={() => toggleId(m.id)}
                 className={`flex w-full items-start gap-3 rounded-lg border p-3 text-left transition-colors ${
                   checked
-                    ? "border-white/40 bg-[#171a22]"
-                    : "border-[#222530] bg-[#111319] hover:border-[#323644]"
+                    ? "border-white/50 bg-[#25252c]"
+                    : "border-zinc-700/80 bg-[#18181b] hover:border-zinc-600"
                 }`}
               >
                 <span
                   className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
-                    checked ? "border-white bg-white text-black" : "border-[#2e313d] bg-[#090a0d] text-transparent"
+                    checked ? "border-white bg-white text-black" : "border-zinc-600 bg-[#141417] text-transparent"
                   }`}
                 >
                   <Check className="h-3 w-3 stroke-[2.75]" />
@@ -170,7 +170,7 @@ export default function TeamNotifySelector({
                     <span className="truncate text-[13px] font-medium text-white">
                       {m.name || m.email}
                     </span>
-                    <span className="rounded bg-[#232630] px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-zinc-200">
+                    <span className="rounded bg-[#242429] px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-zinc-200">
                       {m.seat_type === "full" ? m.role : "notify-only"}
                     </span>
                     {m.status !== "active" && (
@@ -205,7 +205,7 @@ export default function TeamNotifySelector({
 
       {/* Integrations & Webhook Channels */}
       {onIntegrationsChange && (
-        <div className="mt-4 space-y-2.5 border-t border-[#1f2026] pt-4">
+        <div className="mt-4 space-y-2.5 border-t border-zinc-800 pt-4">
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-1.5 text-[12px] font-semibold text-zinc-200">
               <Radio className="h-3.5 w-3.5 text-emerald-400" />
@@ -220,7 +220,7 @@ export default function TeamNotifySelector({
           </div>
 
           {integrations.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-[#272a34] bg-[#0e1015] p-3 text-center text-xs text-zinc-400">
+            <div className="rounded-lg border border-dashed border-zinc-700/80 bg-[#141417] p-3 text-center text-xs text-zinc-400">
               No integrations connected yet (Slack, Discord, Telegram, Webhook, PagerDuty).{" "}
               <Link
                 href={appendWorkspaceQuery("/dashboard/uptime-cron/integrations", workspaceId)}
@@ -240,13 +240,13 @@ export default function TeamNotifySelector({
                     onClick={() => toggleIntegrationId(intg.id)}
                     className={`flex w-full items-start gap-3 rounded-lg border p-3 text-left transition-colors ${
                       checked
-                        ? "border-white/40 bg-[#171a22]"
-                        : "border-[#222530] bg-[#111319] hover:border-[#323644]"
+                        ? "border-white/50 bg-[#25252c]"
+                        : "border-zinc-700/80 bg-[#18181b] hover:border-zinc-600"
                     }`}
                   >
                     <span
                       className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
-                        checked ? "border-white bg-white text-black" : "border-[#2e313d] bg-[#090a0d] text-transparent"
+                        checked ? "border-white bg-white text-black" : "border-zinc-600 bg-[#141417] text-transparent"
                       }`}
                     >
                       <Check className="h-3 w-3 stroke-[2.75]" />

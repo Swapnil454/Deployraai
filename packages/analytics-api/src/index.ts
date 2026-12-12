@@ -20,6 +20,7 @@ import { profilesRouter } from './routes/profiles.js';
 import { issuesRouter } from './routes/issues.js';
 import { infrastructureRouter } from './routes/infrastructure.js';
 import { sdkUsageRouter } from './routes/sdk-usage.js';
+import { speedInsightsRouter } from './routes/speed-insights.js';
 
 const app = Fastify({
   logger: true,
@@ -59,6 +60,7 @@ app.register(profilesRouter, { prefix: '/profiles' });
 app.register(issuesRouter, { prefix: '/issues' });
 app.register(infrastructureRouter, { prefix: '/infrastructure' });
 app.register(sdkUsageRouter, { prefix: '/sdk-usage' });
+app.register(speedInsightsRouter, { prefix: '/speed-insights' });
 
 import { clickhouse as analyticsClickhouse } from './clickhouse.js';
 

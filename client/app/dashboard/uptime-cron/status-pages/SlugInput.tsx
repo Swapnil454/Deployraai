@@ -126,13 +126,13 @@ export default function SlugInput({
       </div>
 
       <div
-        className={`flex h-10 overflow-hidden rounded-lg border bg-[#090a0d] transition-colors ${
+        className={`flex h-10 overflow-hidden rounded-lg border bg-[#111114] transition-colors ${
           showMismatchRed
             ? "border-red-500/70 focus-within:border-red-400"
-            : "border-[#23252d] focus-within:border-zinc-500"
+            : "border-zinc-700/80 focus-within:border-zinc-500"
         }`}
       >
-        <span className="inline-flex shrink-0 items-center whitespace-nowrap border-r border-[#23252d] bg-[#14161c] px-3 font-mono text-[12px] text-zinc-400">
+        <span className="inline-flex shrink-0 items-center whitespace-nowrap border-r border-zinc-700/80 bg-[#202025] px-3 font-mono text-[12px] text-zinc-300">
           /status-page/
         </span>
         <input
@@ -145,7 +145,7 @@ export default function SlugInput({
             if (clean !== value) onChange(clean, true);
           }}
           placeholder="my-company"
-          className="min-w-0 flex-1 bg-transparent px-3 text-[13.5px] text-white placeholder-zinc-600 outline-none"
+          className="min-w-0 flex-1 bg-transparent px-3 text-[13.5px] text-white placeholder-zinc-500 outline-none"
         />
       </div>
 
@@ -155,7 +155,7 @@ export default function SlugInput({
           <button
             type="button"
             onClick={() => onChange(suggestion, true)}
-            className="rounded border border-[#2a2d37] bg-[#14161c] px-1.5 py-0.5 font-mono text-[11px] font-medium text-white transition-colors hover:border-zinc-400 hover:bg-[#1c1f28]"
+            className="rounded border border-zinc-700 bg-[#242429] px-1.5 py-0.5 font-mono text-[11px] font-medium text-white transition-colors hover:border-zinc-500 hover:bg-[#2c2c33]"
           >
             {suggestion}
           </button>

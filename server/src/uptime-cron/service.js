@@ -4,6 +4,7 @@ import {
   CLICKHOUSE_TELEMETRY_TABLE,
   CLICKHOUSE_HOURLY_ROLLUPS_TABLE,
   CLICKHOUSE_DAILY_ROLLUPS_TABLE,
+  ensureClickHouseTelemetrySchema,
 } from "./clickhouseSchema.js";
 import { runHttpCheck } from "./checker.js";
 import { runPingCheck } from "./pingChecker.js";
@@ -15,8 +16,8 @@ import { dispatchIncidentTeamAlerts, dispatchPendingIncidentAlerts } from "./tea
 import { dispatchIncidentIntegrationAlerts, dispatchPendingIntegrationAlerts } from "./integrationController.js";
 import crypto from "node:crypto";
 
-const TICK_MS = 15_000;
-let scheduler;
+const MAX_IDLE_POLL_MS = 15_000;
+let scheduler = null;
 let running = false;
 let dynamicAutoNativeOverride = null;
 
@@ -55,12 +56,12 @@ async function flushPostgresBuffers() {
       const flatArgs = [];
       let i = 1;
       for (const log of batch) {
-        values.push(`($${i++}, $${i++}, $${i++}, $${i++}, $${i++}, $${i++}, $${i++}, $${i++}, $${i++}, $${i++})`);
-        flatArgs.push(log.id, log.monitorId, log.success, log.statusCode, log.responseTimeMs, log.errorMessage, log.location, log.isSlow, log.suppressedByWindowId, log.latencyUs || Math.round((log.responseTimeMs || 0) * 1000));
+        values.push(`($${i++}, $${i++}, $${i++}, $${i++}, $${i++}, $${i++}, $${i++}, $${i++}, $${i++}, $${i++}, $${i++})`);
+        flatArgs.push(log.id, log.monitorId, log.success, log.statusCode, log.responseTimeMs, log.errorMessage, log.location, log.isSlow, log.suppressedByWindowId, log.latencyUs || Math.round((log.responseTimeMs || 0) * 1000), log.checkedAt || new Date());
       }
       const query = `
         INSERT INTO uptime_checks_log 
-        (id, monitor_id, success, status_code, response_time_ms, error_message, location, is_slow, suppressed_by_window_id, latency_us)
+        (id, monitor_id, success, status_code, response_time_ms, error_message, location, is_slow, suppressed_by_window_id, latency_us, checked_at)
         VALUES ${values.join(", ")}
       `;
       await client.query(query, flatArgs);
@@ -104,13 +105,28 @@ async function flushClickHouseBuffer() {
   isFlushingCh = true;
   const chBatch = clickhouseBuffer.splice(0, clickhouseBuffer.length);
   try {
+    await ensureClickHouseTelemetrySchema(chWrite);
     await chWrite.insert({
       table: CLICKHOUSE_TELEMETRY_TABLE,
       values: chBatch,
       format: 'JSONEachRow'
     });
   } catch (chErr) {
-    console.error("[Uptime Cron] ClickHouse flush error:", chErr.message);
+    if (chErr?.code === '60' || chErr?.type === 'UNKNOWN_TABLE' || chErr?.message?.includes('Unknown table')) {
+      try {
+        await ensureClickHouseTelemetrySchema(chWrite, { force: true });
+        await chWrite.insert({
+          table: CLICKHOUSE_TELEMETRY_TABLE,
+          values: chBatch,
+          format: 'JSONEachRow'
+        });
+        return;
+      } catch (retryErr) {
+        console.error("[Uptime Cron] ClickHouse retry flush error:", retryErr.message);
+      }
+    } else {
+      console.error("[Uptime Cron] ClickHouse flush error:", chErr.message);
+    }
     // Put back rows into buffer up to a sensible limit (5,000) so transient hiccups don't lose data
     if (clickhouseBuffer.length < 5000) {
       clickhouseBuffer.unshift(...chBatch);
@@ -237,7 +253,14 @@ async function claimDueMonitors(fallbackMode = false) {
     + " AND (last_checked_at IS NULL OR last_checked_at + (interval_seconds * INTERVAL '1 second') <= NOW())"
     + " ORDER BY last_checked_at NULLS FIRST LIMIT 100 FOR UPDATE SKIP LOCKED"
     + " ) UPDATE uptime_monitors monitor"
-    + " SET checking_at = NOW(), last_checked_at = NOW(), updated_at = NOW()"
+    + " SET checking_at = NOW(),"
+    + "     last_checked_at = CASE"
+    + "       WHEN monitor.last_checked_at IS NULL"
+    + "         OR monitor.last_checked_at < NOW() - (monitor.interval_seconds * INTERVAL '2 seconds')"
+    + "       THEN NOW()"
+    + "       ELSE monitor.last_checked_at + (monitor.interval_seconds * INTERVAL '1 second')"
+    + "     END,"
+    + "     updated_at = NOW()"
     + " FROM due WHERE monitor.id = due.id RETURNING monitor.*",
   );
   return rows;
@@ -284,6 +307,7 @@ async function persistCheck(monitor, result) {
     );
 
     // ── 1. Buffer the check log and daily rollup in memory (Zero DB write latency) ───────────
+    const executedAt = new Date();
     checkLogId = crypto.randomUUID();
     checksLogBuffer.push({
       id: checkLogId,
@@ -295,13 +319,14 @@ async function persistCheck(monitor, result) {
       errorMessage: result.errorMessage,
       location: monitor.location ?? "default",
       isSlow,
-      suppressedByWindowId: maintenanceWindowId
+      suppressedByWindowId: maintenanceWindowId,
+      checkedAt: executedAt
     });
     
     bufferDailyMetric(monitor.id, result.success || isSuppressed, result.responseTimeMs);
 
     // Buffer ClickHouse Telemetry natively with full schema parity (V2 Architecture)
-    const nowIso = new Date().toISOString().replace('T', ' ').replace('Z', '');
+    const nowIso = executedAt.toISOString().replace('T', ' ').replace('Z', '');
     const probeKind = 1; // 1 = Node.js Prober Fallback
     const monitorTypeNum = monitor.monitor_type === "ping" ? 2 : (monitor.monitor_type === "port" ? 3 : (monitor.monitor_type === "dns" ? 4 : (monitor.monitor_type === "udp" ? 5 : 1)));
     const respTime = Math.max(0, Math.round(result.responseTimeMs || 0));
@@ -478,8 +503,9 @@ export function setAutoNativeProber(enabled) {
   dynamicAutoNativeOverride = !!enabled;
   if (dynamicAutoNativeOverride) {
     startUptimeCronScheduler();
+    nudgeUptimeScheduler();
   } else if (scheduler) {
-    clearInterval(scheduler);
+    clearTimeout(scheduler);
     scheduler = null;
     console.log("[Uptime Cron] AUTO_NATIVE_PROBER dynamically disabled. Scheduler halted.");
   }
@@ -500,7 +526,7 @@ export async function checkGoEngineHealth(force = false) {
 
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 2000);
+    const timeoutId = setTimeout(() => controller.abort(), 800);
     const headers = {};
     if (token) {
       headers["Authorization"] = `Bearer ${token}`;
@@ -576,6 +602,7 @@ export async function runUptimeCronTick() {
 
   // Go engine is offline and autoNative is true => fallback mode
   running = true;
+  let totalProcessed = 0;
   try {
     await refreshMaintenanceCache();
     let claimedCount = 0;
@@ -585,6 +612,7 @@ export async function runUptimeCronTick() {
     do {
       const monitors = await claimDueMonitors(true);
       claimedCount = monitors.length;
+      totalProcessed += claimedCount;
       if (claimedCount > 0) {
         await Promise.allSettled(monitors.map(async (monitor) => {
           let result;
@@ -604,6 +632,10 @@ export async function runUptimeCronTick() {
       }
       batchIterations++;
     } while (claimedCount === 100 && batchIterations < 5);
+
+    if (totalProcessed > 0) {
+      await flushBuffers();
+    }
   } catch (error) {
     console.error("[Uptime Cron] Error in runUptimeCronTick fallback:", error);
   } finally {
@@ -612,6 +644,62 @@ export async function runUptimeCronTick() {
 }
 
 let alertSweepTimer = null;
+let schedulingNextTick = false;
+
+async function computeNextTickDelayMs() {
+  try {
+    const { rows } = await uptimeDb.query(
+      `SELECT EXTRACT(EPOCH FROM (
+         MIN(COALESCE(last_checked_at + (interval_seconds * INTERVAL '1 second'), NOW())) - NOW()
+       )) * 1000 AS remaining_ms
+       FROM uptime_monitors
+       WHERE is_paused = FALSE
+         AND monitor_type != 'heartbeat'
+         AND (checking_at IS NULL OR checking_at < NOW() - INTERVAL '2 minutes')`
+    );
+    const raw = rows[0]?.remaining_ms;
+    if (raw === null || raw === undefined) return MAX_IDLE_POLL_MS;
+    const remainingMs = Number(raw);
+    if (!Number.isFinite(remainingMs)) return MAX_IDLE_POLL_MS;
+    // Add +25ms cushion so timer jitter never wakes slightly before Postgres NOW() >= next_due
+    return Math.max(50, Math.min(Math.ceil(remainingMs) + 25, MAX_IDLE_POLL_MS));
+  } catch {
+    return MAX_IDLE_POLL_MS;
+  }
+}
+
+async function scheduleNextTick() {
+  if (schedulingNextTick || !isAutoNativeProberEnabled()) return;
+  schedulingNextTick = true;
+  try {
+    const delayMs = await computeNextTickDelayMs();
+    if (!isAutoNativeProberEnabled()) return;
+    if (scheduler) {
+      clearTimeout(scheduler);
+      scheduler = null;
+    }
+    scheduler = setTimeout(async () => {
+      scheduler = null;
+      await runUptimeCronTick();
+      void scheduleNextTick();
+    }, delayMs);
+    if (typeof scheduler.unref === "function") scheduler.unref();
+  } finally {
+    schedulingNextTick = false;
+  }
+}
+
+export function nudgeUptimeScheduler() {
+  if (!isAutoNativeProberEnabled()) return;
+  if (scheduler) {
+    clearTimeout(scheduler);
+    scheduler = null;
+  }
+  void (async () => {
+    await runUptimeCronTick();
+    await scheduleNextTick();
+  })();
+}
 
 export function startUptimeCronScheduler() {
   if (!alertSweepTimer) {
@@ -626,15 +714,14 @@ export function startUptimeCronScheduler() {
   if (!autoNative) {
     console.log("[Uptime Cron] AUTO_NATIVE_PROBER is disabled (false). Node.js native prober scheduler will NOT run.");
     if (scheduler) {
-      clearInterval(scheduler);
+      clearTimeout(scheduler);
       scheduler = null;
     }
     return;
   }
 
-  if (scheduler) return;
-  console.log("[Uptime Cron] AUTO_NATIVE_PROBER is enabled (true). Fallback Node.js native prober scheduler started (15-second tick).");
-  void runUptimeCronTick();
-  scheduler = setInterval(() => void runUptimeCronTick(), TICK_MS);
+  if (scheduler || running || schedulingNextTick) return;
+  console.log("[Uptime Cron] AUTO_NATIVE_PROBER is enabled (true). Punctual deadline scheduler started.");
+  nudgeUptimeScheduler();
 }
 

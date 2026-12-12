@@ -1,4 +1,5 @@
 import { logWriter } from '../writers/logs.js';
+import { parseMessage } from '../services/logParser.js';
 
 function normalizeRenderLog(line: string, projectId: string) {
   // Try to parse Render's log format (usually looks like: `[timestamp] level: message`)
@@ -80,7 +81,17 @@ class RenderPollerRegistry {
 
         const lines = decoder.decode(value).split('\n').filter(Boolean);
         if (lines.length > 0) {
-            await logWriter.write(lines.map(l => normalizeRenderLog(l, projectId))).catch(() => {});
+          const normalizedLogs = await Promise.all(
+            lines.map(async (line) => {
+              const entry = normalizeRenderLog(line, projectId) as any;
+              const attributes = await parseMessage(projectId, entry.message).catch(() => null);
+              if (attributes) {
+                entry.attributes = attributes;
+              }
+              return entry;
+            })
+          );
+          await logWriter.write(normalizedLogs).catch(() => {});
         }
       }
     } catch (err) {

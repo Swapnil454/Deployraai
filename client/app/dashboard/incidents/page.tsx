@@ -63,14 +63,14 @@ export default function IncidentsPage() {
       className="w-full flex-1 flex flex-col items-center bg-black px-8" 
       style={{ paddingTop: '11vh' }}
     >
-      <div className="max-w-sm w-full flex flex-col items-center">
+      <div className="max-w-md w-full flex flex-col items-center">
         {/* Header Icon & Text */}
         <div className="flex flex-col items-center mb-8">
-          <div className="h-10 w-10 rounded-xl border border-zinc-800 flex items-center justify-center mb-4 bg-zinc-900/50">
+          <div className="h-12 w-12 rounded-xl border border-zinc-800 flex items-center justify-center mb-4 bg-zinc-900/50">
             <AlertTriangle className="h-5 w-5 text-zinc-400" />
           </div>
-          <h1 className="text-xl font-semibold text-white mb-1">Continue to Incidents</h1>
-          <p className="text-[14px] text-zinc-400">Choose a project to continue</p>
+          <h1 className="text-2xl font-semibold text-white mb-1.5">Continue to Incidents</h1>
+          <p className="text-base text-zinc-400">Choose a project to continue</p>
         </div>
 
         {/* Content Area */}
@@ -81,7 +81,7 @@ export default function IncidentsPage() {
             placeholder="Find Project..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-[#0a0a0a] border border-zinc-800 rounded-md h-10 px-3 text-[14px] font-medium text-white placeholder-zinc-500 focus:outline-none focus:border-white focus:ring-1 focus:ring-white/20 transition-all mb-2"
+            className="w-full bg-[#0a0a0a] border border-zinc-800 rounded-md h-11 px-3.5 text-[15px] font-medium text-white placeholder-zinc-500 focus:outline-none focus:border-white focus:ring-1 focus:ring-white/20 transition-all mb-2.5"
           />
 
           {/* Project List */}
@@ -95,18 +95,18 @@ export default function IncidentsPage() {
                 <button
                   key={p._id}
                   onClick={() => router.push(`/dashboard/incidents/${p._id}`)}
-                  className="w-full flex items-center gap-3 py-1.5 px-3 rounded-md hover:bg-zinc-900 text-left transition-colors group bg-[#0a0a0a]/50"
+                  className="w-full flex items-center gap-3.5 py-2.5 px-3.5 rounded-md hover:bg-zinc-900 text-left transition-colors group bg-[#0a0a0a]/50"
                 >
-                  <div className="h-5 w-5 shrink-0 flex items-center justify-center overflow-hidden rounded-full">
+                  <div className="h-6 w-6 shrink-0 flex items-center justify-center overflow-hidden rounded-full">
                     <ProjectAvatar project={p} />
                   </div>
-                  <span className="text-sm font-medium text-zinc-300 group-hover:text-white truncate">
+                  <span className="text-base font-medium text-zinc-200 group-hover:text-white truncate">
                     {p.repoName}
                   </span>
                 </button>
               ))
             ) : (
-              <div className="text-center py-4 text-[13px] text-zinc-500">
+              <div className="text-center py-4 text-sm text-zinc-500">
                 No projects found.
               </div>
             )}
@@ -115,10 +115,10 @@ export default function IncidentsPage() {
           {/* Create Project Link */}
           <button
             onClick={() => router.push('/dashboard/new-deployment')}
-            className="w-full flex items-center gap-2 py-1.5 px-3 rounded-md hover:bg-zinc-900 text-left transition-colors text-zinc-400 hover:text-white"
+            className="w-full flex items-center gap-2.5 py-2.5 px-3.5 mt-1 rounded-md hover:bg-zinc-900 text-left transition-colors text-zinc-400 hover:text-white"
           >
-            <Plus className="h-4 w-4 shrink-0" />
-            <span className="text-sm font-medium">Create Project</span>
+            <Plus className="h-[18px] w-[18px] shrink-0" />
+            <span className="text-[15px] font-medium">Create Project</span>
           </button>
         </div>
       </div>

@@ -267,7 +267,7 @@ export default function SupportCasesPage() {
   };
 
   return (
-    <div className="flex flex-col w-full flex-auto shrink-0 bg-[#09090b] text-zinc-200">
+    <div className="flex min-h-full flex-col w-full flex-auto shrink-0 bg-black text-zinc-200">
       {/* Toolbar */}
       <div className="px-8 py-7 flex flex-col gap-4 max-w-7xl mx-auto w-full">
         <div className="flex items-center gap-3">

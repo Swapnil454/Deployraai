@@ -39,6 +39,56 @@ export class GitHubService {
     }
   }
 
+  async getRawRepoTree(owner, repo, ref) {
+    const res = await this.api.get(`/repos/${owner}/${repo}/git/trees/${encodeURIComponent(ref)}?recursive=1`);
+    const tree = Array.isArray(res.data?.tree) ? res.data.tree : [];
+    const entries = tree
+      .filter((item) => {
+        const p = item.path || '';
+        return !p.startsWith('.git/') && p !== '.git' && !p.includes('node_modules/');
+      })
+      .map((item) => ({
+        path: item.path,
+        type: item.type === 'tree' ? 'directory' : 'file',
+        size: typeof item.size === 'number' ? item.size : 0,
+        sha: item.sha,
+      }));
+    return {
+      sha: res.data?.sha || ref,
+      truncated: Boolean(res.data?.truncated),
+      entries,
+    };
+  }
+
+  async getFileContentMeta(owner, repo, path, ref) {
+    try {
+      const cleanPath = String(path || '').replace(/^\/+/, '');
+      const encodedPath = cleanPath.split('/').map(encodeURIComponent).join('/');
+      const res = await this.api.get(`/repos/${owner}/${repo}/contents/${encodedPath}?ref=${encodeURIComponent(ref)}`);
+      const data = res.data;
+      if (Array.isArray(data)) {
+        return null;
+      }
+      const size = typeof data.size === 'number' ? data.size : 0;
+      const rawBase64 = typeof data.content === 'string' ? data.content.replace(/\n/g, '') : '';
+      const buffer = rawBase64 ? Buffer.from(rawBase64, 'base64') : Buffer.alloc(0);
+      const isBinary = buffer.includes(0);
+      return {
+        path: data.path || cleanPath,
+        size,
+        sha: data.sha,
+        htmlUrl: data.html_url || null,
+        isBinary,
+        content: isBinary ? null : buffer.toString('utf8'),
+      };
+    } catch (err) {
+      if (err.response && err.response.status === 404) {
+        return null;
+      }
+      throw err;
+    }
+  }
+
   async createBranch(owner, repo, newBranchName, sourceSha) {
     await this.api.post(`/repos/${owner}/${repo}/git/refs`, {
       ref: `refs/heads/${newBranchName}`,

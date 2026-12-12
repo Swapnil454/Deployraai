@@ -38,19 +38,20 @@ export const sloRouter: FastifyPluginAsync = async (app) => {
         let isNoData = false;
 
         try {
-          if (slo.type === 'success_rate') {
+          if (slo.type === 'success_rate' || (slo.type === 'uptime' && (slo as any).metric_source === 'metrics_minutely')) {
             const chRes = await clickhouse.query({
               query: `
-                SELECT 
-                  sum(request_count) as req_count,
-                  sum(error_count) as err_count
-                FROM metrics_minutely_mv
-                WHERE project_id = {projectId: String} AND bucket >= parseDateTimeBestEffort({from: String})
+                SELECT
+                  count() AS req_count,
+                  countIf(status_code = 2 OR toInt32OrZero(toString(attributes['http.status_code'])) >= 500) AS err_count
+                FROM spans
+                WHERE project_id = {projectId: String}
+                  AND start_time >= parseDateTimeBestEffort({from: String})
               `,
               query_params: { projectId, from: windowStartStr },
               format: 'JSONEachRow'
             });
-            
+
             const chData = await chRes.json<any>();
             const reqCount = parseInt((chData[0] as any)?.req_count || '0', 10);
             const errCount = parseInt((chData[0] as any)?.err_count || '0', 10);
@@ -67,7 +68,7 @@ export const sloRouter: FastifyPluginAsync = async (app) => {
             }
           } else if (slo.type === 'uptime') {
             const upRes = await db.query(`
-              SELECT 
+              SELECT
                 COUNT(*) as total_checks,
                 COUNT(*) FILTER (WHERE status_code BETWEEN 200 AND 399) as successful_checks
               FROM synthetic_checks
@@ -76,7 +77,7 @@ export const sloRouter: FastifyPluginAsync = async (app) => {
 
             const total = parseInt(upRes.rows[0].total_checks, 10);
             const successful = parseInt(upRes.rows[0].successful_checks, 10);
-            
+
             if (total > 0) {
               currentPerformance = (successful / total) * 100;
               totalBudget = Math.floor(total * (1 - slo.target_percent / 100));
@@ -90,16 +91,17 @@ export const sloRouter: FastifyPluginAsync = async (app) => {
           } else if (slo.type === 'latency') {
             const chRes = await clickhouse.query({
               query: `
-                SELECT 
-                  sum(request_count) as total_reqs,
-                  sumIf(request_count, p99_duration_ms > {threshold: Int32}) as slow_reqs
-                FROM metrics_minutely_mv
-                WHERE project_id = {projectId: String} AND bucket >= parseDateTimeBestEffort({from: String})
+                SELECT
+                  count() AS total_reqs,
+                  countIf(duration_ms >= 0 AND duration_ms < 3600000 AND duration_ms > {threshold: Float64}) AS slow_reqs
+                FROM spans
+                WHERE project_id = {projectId: String}
+                  AND start_time >= parseDateTimeBestEffort({from: String})
               `,
-              query_params: { projectId, from: windowStartStr, threshold: slo.latency_threshold_ms || 200 },
+              query_params: { projectId, from: windowStartStr, threshold: Number(slo.latency_threshold_ms || 300) },
               format: 'JSONEachRow'
             });
-            
+
             const chData = await chRes.json<any>();
             const totalReqs = parseInt((chData[0] as any)?.total_reqs || '0', 10);
             const slowReqs = parseInt((chData[0] as any)?.slow_reqs || '0', 10);

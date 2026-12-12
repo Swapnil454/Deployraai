@@ -1,13 +1,17 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { appendWorkspaceQuery, hasWorkspacePermission } from "../../workspaceApi";
 import {
+  Activity,
+  Calendar,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Clock,
   ExternalLink,
   Filter,
   Loader2,
@@ -188,7 +192,7 @@ function DeleteModal({ url, onConfirm, onCancel, loading }: {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onCancel} />
-      <div className="relative w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-950 p-6 shadow-2xl">
+      <div className="relative w-full max-w-md rounded-xl border border-zinc-700/80 bg-[#18181b] p-6 shadow-2xl">
         <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-red-500/15">
           <Trash2 className="h-6 w-6 text-red-400" />
         </div>
@@ -228,11 +232,17 @@ function UptimeBar({ checks }: { checks: Check[] }) {
   });
 
   return (
-    <div className="flex items-end gap-px" style={{ height: 28 }}>
+    <div className="flex items-end gap-[2px]" style={{ height: 30 }}>
       {buckets.map((ok, i) => (
         <div key={i}
-          className={`flex-1 rounded-[1px] transition-colors ${ok === null ? "bg-zinc-800" : ok ? "bg-emerald-500" : "bg-red-500"}`}
-          style={{ height: ok === null ? "35%" : ok ? "100%" : "70%" }}
+          className={`flex-1 rounded-[2px] transition-all duration-200 hover:scale-y-110 origin-bottom ${
+            ok === null
+              ? "bg-zinc-700/70"
+              : ok
+                ? "bg-gradient-to-t from-emerald-600 to-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.28)]"
+                : "bg-gradient-to-t from-red-600 to-red-400 shadow-[0_0_8px_rgba(239,68,68,0.3)]"
+          }`}
+          style={{ height: ok === null ? "36%" : ok ? "100%" : "72%" }}
           title={ok === null ? "No data" : ok ? "All checks passed" : "Downtime detected"} />
       ))}
     </div>
@@ -241,7 +251,64 @@ function UptimeBar({ checks }: { checks: Check[] }) {
 
 // ─── Response Time Chart ──────────────────────────────────────────────────────
 
+function buildMonotoneSplinePath(xs: number[], ys: number[]): string {
+  const n = xs.length;
+  if (n === 0) return "";
+  if (n === 1) return `M ${xs[0].toFixed(2)},${ys[0].toFixed(2)}`;
+  if (n === 2) return `M ${xs[0].toFixed(2)},${ys[0].toFixed(2)} L ${xs[1].toFixed(2)},${ys[1].toFixed(2)}`;
+
+  const dx: number[] = [];
+  const slope: number[] = [];
+  for (let i = 0; i < n - 1; i++) {
+    const d = xs[i + 1] - xs[i];
+    dx.push(d);
+    slope.push(d > 0.0001 ? (ys[i + 1] - ys[i]) / d : 0);
+  }
+
+  // Fritsch-Carlson monotone cubic tangents prevent overshoot below 0 ms on sharp latency spikes
+  const m: number[] = new Array(n).fill(0);
+  m[0] = slope[0];
+  m[n - 1] = slope[n - 2];
+  for (let i = 1; i < n - 1; i++) {
+    if (slope[i - 1] * slope[i] <= 0) {
+      m[i] = 0;
+    } else {
+      m[i] = (slope[i - 1] + slope[i]) / 2;
+    }
+  }
+
+  for (let i = 0; i < n - 1; i++) {
+    if (Math.abs(slope[i]) < 1e-6) {
+      m[i] = 0;
+      m[i + 1] = 0;
+      continue;
+    }
+    const alpha = m[i] / slope[i];
+    const beta = m[i + 1] / slope[i];
+    const h = Math.hypot(alpha, beta);
+    if (h > 3) {
+      const tau = 3 / h;
+      m[i] = tau * alpha * slope[i];
+      m[i + 1] = tau * beta * slope[i];
+    }
+  }
+
+  let d = `M ${xs[0].toFixed(2)},${ys[0].toFixed(2)}`;
+  for (let i = 0; i < n - 1; i++) {
+    const step = dx[i] / 3;
+    const cx1 = xs[i] + step;
+    const cy1 = ys[i] + m[i] * step;
+    const cx2 = xs[i + 1] - step;
+    const cy2 = ys[i + 1] - m[i + 1] * step;
+    d += ` C ${cx1.toFixed(2)},${cy1.toFixed(2)} ${cx2.toFixed(2)},${cy2.toFixed(2)} ${xs[i + 1].toFixed(2)},${ys[i + 1].toFixed(2)}`;
+  }
+  return d;
+}
+
 function ResponseTimeChart({ checks, windowH, incidents }: { checks: Check[]; windowH: ChartWindow; incidents: Incident[] }) {
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const plotRef = useRef<HTMLDivElement>(null);
+
   const windowMs: Record<ChartWindow, number> = {
     "1h":  1 * 3600_000,
     "3h":  3 * 3600_000,
@@ -252,12 +319,10 @@ function ResponseTimeChart({ checks, windowH, incidents }: { checks: Check[]; wi
   const pts = [...checks].filter((c) => new Date(c.checked_at).getTime() >= cutoff).reverse();
 
   // Safety net: if a check's timestamp falls inside an open (unresolved) incident window,
-  // treat it as a failure regardless of the success field value. This guards against stale
-  // uptime_checks_log rows (written by Node.js prober) showing green dots while the Go
-  // Engine has the monitor marked DOWN via uptime_incidents.
+  // treat it as a failure regardless of the success field value.
   const isInsideOpenIncident = (checkedAtMs: number): boolean =>
     incidents.some((inc) => {
-      if (inc.resolved_at) return false; // only open incidents
+      if (inc.resolved_at) return false;
       return checkedAtMs >= new Date(inc.started_at).getTime();
     });
 
@@ -269,7 +334,7 @@ function ResponseTimeChart({ checks, windowH, incidents }: { checks: Check[]; wi
     );
   }
 
-  const W = 1200, H = 200, PADX = 8, PADY = 20;
+  const W = 1200, H = 200, PADX = 14, PADY = 18;
   const times = pts.map((c) => new Date(c.checked_at).getTime());
   const rtms  = pts.map((c) => c.response_time_ms);
   const tMin  = Math.min(...times), tMax = Math.max(...times);
@@ -278,8 +343,15 @@ function ResponseTimeChart({ checks, windowH, incidents }: { checks: Check[]; wi
   const tx = (t: number) => tMax === tMin ? W / 2 : PADX + ((t - tMin) / (tMax - tMin)) * (W - PADX * 2);
   const ty = (r: number) => H - PADY - (r / rMax) * (H - PADY * 2);
 
-  const linePts  = pts.map((_, i) => `${tx(times[i])},${ty(rtms[i])}`).join(" ");
-  const areaPts  = `${tx(times[0])},${H} ` + pts.map((_, i) => `${tx(times[i])},${ty(rtms[i])}`).join(" ") + ` ${tx(times[times.length - 1])},${H}`;
+  const xs = times.map((t) => tx(t));
+  const ys = rtms.map((r) => ty(r));
+  const baselineY = ty(0);
+
+  const smoothLinePath = buildMonotoneSplinePath(xs, ys);
+  const smoothAreaPath =
+    xs.length === 1
+      ? ""
+      : `${smoothLinePath} L ${xs[xs.length - 1].toFixed(2)},${baselineY.toFixed(2)} L ${xs[0].toFixed(2)},${baselineY.toFixed(2)} Z`;
 
   // Compute latency stats based on valid successful responses
   const successRtms = pts.filter((c) => c.success).map((c) => c.response_time_ms);
@@ -293,73 +365,206 @@ function ResponseTimeChart({ checks, windowH, incidents }: { checks: Check[]; wi
     return `${ms} ms`;
   };
 
-  // Y-axis labels
-  const yLabels = [0.25, 0.5, 0.75, 1.0].map((f) => ({
+  const formatShortTime = (ms: number) =>
+    new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+  // Y-axis ticks (top 100% down to baseline 0ms)
+  const yLabels = [1.0, 0.75, 0.5, 0.25, 0].map((f) => ({
     y: ty(rMax * f),
-    label: `${Math.round(rMax * f)}ms`,
+    label: f === 0 ? "0 ms" : `${Math.round(rMax * f)} ms`,
   }));
+
+  const activeIdx = hoveredIdx !== null && hoveredIdx >= 0 && hoveredIdx < pts.length ? hoveredIdx : null;
+  const activePoint = activeIdx !== null ? pts[activeIdx] : null;
+  const activeLeftPct = activeIdx !== null ? (xs[activeIdx] / W) * 100 : 0;
+  const activeTopPct = activeIdx !== null ? (ys[activeIdx] / H) * 100 : 0;
+
+  const handlePointerMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const el = plotRef.current;
+    if (!el || xs.length === 0) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const svgX = ((e.clientX - rect.left) / rect.width) * W;
+    let best = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < xs.length; i++) {
+      const dist = Math.abs(xs[i] - svgX);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = i;
+      }
+    }
+    setHoveredIdx(best);
+  };
+
+  const denseNodes = pts.length > 72;
 
   return (
     <div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ height: 220 }} preserveAspectRatio="none">
-        <defs>
-          <linearGradient id="chartGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#6366f1" stopOpacity="0.35" />
-            <stop offset="85%" stopColor="#6366f1" stopOpacity="0.03" />
-          </linearGradient>
-          <filter id="glow">
-            <feGaussianBlur stdDeviation="3" result="blur" />
-            <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
-          </filter>
-        </defs>
+      <div className="flex items-stretch gap-2">
+        <div
+          ref={plotRef}
+          onMouseMove={handlePointerMove}
+          onMouseLeave={() => setHoveredIdx(null)}
+          className="relative min-w-0 flex-1 select-none cursor-crosshair"
+          style={{ height: 220 }}
+        >
+          {/* Crisp solid vector line & dashed grid */}
+          <svg viewBox={`0 0 ${W} ${H}`} className="h-full w-full overflow-visible" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="rtAreaGrad" gradientUnits="userSpaceOnUse" x1="0" y1={PADY} x2="0" y2={baselineY}>
+                <stop offset="0%" stopColor="#6366f1" stopOpacity="0.20" />
+                <stop offset="65%" stopColor="#6366f1" stopOpacity="0.04" />
+                <stop offset="100%" stopColor="#6366f1" stopOpacity="0" />
+              </linearGradient>
+            </defs>
 
-        {/* Horizontal grid */}
-        {yLabels.map(({ y, label }) => (
-          <g key={label}>
-            <line x1={PADX} y1={y} x2={W - PADX} y2={y} stroke="#27272a" strokeWidth="1" strokeDasharray="5,5" />
-            <text x={W - PADX + 4} y={y + 4} fill="#52525b" fontSize="18" textAnchor="start">{label}</text>
-          </g>
-        ))}
+            {/* Horizontal precision grid */}
+            {yLabels.map(({ y, label }) => (
+              <line
+                key={label}
+                x1={0}
+                y1={y}
+                x2={W}
+                y2={y}
+                stroke={label === "0 ms" ? "#3f3f46" : "#27272a"}
+                strokeWidth="1"
+                vectorEffect="non-scaling-stroke"
+                strokeDasharray={label === "0 ms" ? undefined : "4,5"}
+              />
+            ))}
 
-        {/* Area fill */}
-        <polygon points={areaPts} fill="url(#chartGrad)" />
+            {/* Average latency reference hairline */}
+            {avg !== null && (
+              <line
+                x1={0}
+                y1={ty(avg)}
+                x2={W}
+                y2={ty(avg)}
+                stroke="#818cf8"
+                strokeOpacity="0.45"
+                strokeWidth="1"
+                strokeDasharray="3,4"
+                vectorEffect="non-scaling-stroke"
+              />
+            )}
 
-        {/* Down incident vertical lines — also fires for stale-success dots inside open incident */}
-        {pts.map((c, i) => {
-          const insideIncident = !c.suppressed_by_window_id && isInsideOpenIncident(times[i]);
-          return (!c.success || insideIncident) && !c.suppressed_by_window_id ? (
-            <line key={`vl${i}`} x1={tx(times[i])} y1={PADY} x2={tx(times[i])} y2={H - PADY}
-              stroke="#ef4444" strokeWidth="2" strokeOpacity="0.45" />
-          ) : null;
-        })}
+            {/* Subtle area fill */}
+            {smoothAreaPath && <path d={smoothAreaPath} fill="url(#rtAreaGrad)" />}
 
-        {/* Main line */}
-        <polyline points={linePts} fill="none" stroke="#818cf8" strokeWidth="2.5"
-          strokeLinejoin="round" strokeLinecap="round" filter="url(#glow)" />
+            {/* Crisp solid single-color monotone spline line */}
+            {xs.length > 1 && (
+              <path
+                d={smoothLinePath}
+                fill="none"
+                stroke="#818cf8"
+                strokeWidth="2.2"
+                strokeLinejoin="round"
+                strokeLinecap="round"
+                vectorEffect="non-scaling-stroke"
+              />
+            )}
+          </svg>
 
-        {/* Dots — green for success, red for failure/open-incident, gray for maintenance */}
-        {pts.map((c, i) => {
-          // A dot is a failure if: check failed OR it falls inside an open incident window
-          // (guards against stale success=true rows from Node.js prober when Go Engine is active)
-          const insideIncident = !c.suppressed_by_window_id && isInsideOpenIncident(times[i]);
-          const isFailure = !c.success || insideIncident;
-          let fill = isFailure ? "#ef4444" : "#22c55e";
-          let stroke = isFailure ? "#dc2626" : "#16a34a";
-          if (c.suppressed_by_window_id) {
-            fill = "#6b7280";
-            stroke = "#4b5563";
-          }
-          return (
-            <circle key={`dot${i}`}
-              cx={tx(times[i])} cy={ty(rtms[i])}
-              r={pts.length < 50 ? 4 : 3}
-              fill={fill}
-              stroke={stroke}
-              strokeWidth="1.5"
+          {/* Active hover vertical crosshair */}
+          {activeIdx !== null && (
+            <div
+              style={{ left: `${activeLeftPct}%` }}
+              className="pointer-events-none absolute top-2 bottom-2 w-px -translate-x-1/2 bg-zinc-400/50"
             />
-          );
-        })}
-      </svg>
+          )}
+
+          {/* Small, crisp 1:1 solid dots (never stretched into ovals) */}
+          {pts.map((c, i) => {
+            const insideIncident = !c.suppressed_by_window_id && isInsideOpenIncident(times[i]);
+            const isFailure = !c.success || insideIncident;
+            const isMaint = Boolean(c.suppressed_by_window_id);
+            const isActive = i === activeIdx;
+
+            const left = `${(xs[i] / W) * 100}%`;
+            const top = `${(ys[i] / H) * 100}%`;
+
+            let nodeClass = denseNodes
+              ? "h-[4.5px] w-[4.5px] rounded-full bg-emerald-400 ring-1 ring-[#18181b]"
+              : "h-[5.5px] w-[5.5px] rounded-full bg-emerald-400 ring-1 ring-[#18181b]";
+
+            if (isMaint) {
+              nodeClass = "h-[5px] w-[5px] rounded-full bg-zinc-500 ring-1 ring-[#18181b]";
+            } else if (isFailure) {
+              nodeClass = "h-[6.5px] w-[6.5px] rounded-full bg-red-500 ring-1 ring-[#18181b]";
+            }
+
+            return (
+              <span
+                key={`node${i}`}
+                style={{ left, top }}
+                className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 transition-transform duration-150 ${nodeClass} ${
+                  isActive ? "z-20 scale-[1.7] ring-2 ring-white/45" : "z-10"
+                }`}
+              />
+            );
+          })}
+
+          {/* Interactive HUD tooltip */}
+          {activePoint && activeIdx !== null && (
+            <div
+              style={{
+                left: `${Math.min(Math.max(activeLeftPct, 12), 88)}%`,
+                top: activeTopPct > 45 ? `${activeTopPct - 8}%` : `${activeTopPct + 10}%`,
+                transform: activeTopPct > 45 ? "translate(-50%, -100%)" : "translate(-50%, 0%)",
+              }}
+              className="pointer-events-none absolute z-30 min-w-[168px] rounded-lg border border-zinc-700/90 bg-[#141418]/95 px-3 py-2 text-xs shadow-xl backdrop-blur-md"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <span className="flex items-center gap-1.5 font-semibold text-white">
+                  <span
+                    className={`inline-block h-2 w-2 rounded-full ${
+                      activePoint.suppressed_by_window_id
+                        ? "bg-zinc-400"
+                        : !activePoint.success || isInsideOpenIncident(times[activeIdx])
+                          ? "bg-red-500"
+                          : "bg-emerald-400"
+                    }`}
+                  />
+                  {formatLatency(rtms[activeIdx])}
+                </span>
+                {avg !== null && activePoint.success && (
+                  <span
+                    className={`font-mono text-[10px] ${
+                      rtms[activeIdx] > avg ? "text-amber-400" : "text-emerald-400"
+                    }`}
+                  >
+                    {rtms[activeIdx] >= avg ? `+${rtms[activeIdx] - avg}` : `${rtms[activeIdx] - avg}`} ms
+                  </span>
+                )}
+              </div>
+              <p className="mt-1 font-mono text-[10.5px] text-zinc-400">
+                {formatDateTime(activePoint.checked_at)}
+              </p>
+            </div>
+          )}
+        </div>
+
+        {/* Crisp non-stretched right-side Y-axis values aligned to grid lines */}
+        <div className="relative w-16 shrink-0 select-none" style={{ height: 220 }}>
+          {yLabels.map(({ y, label }) => (
+            <span
+              key={label}
+              style={{ top: `${(y / H) * 100}%` }}
+              className="absolute right-0 -translate-y-1/2 whitespace-nowrap font-mono text-[11px] font-medium tabular-nums text-zinc-400"
+            >
+              {label}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      {/* Bottom X-axis time markers aligned under plot area */}
+      <div className="mt-1.5 flex justify-between pr-[72px] font-mono text-[10.5px] text-zinc-500">
+        <span>{formatShortTime(tMin)}</span>
+        {tMax > tMin && <span>{formatShortTime(Math.round((tMin + tMax) / 2))}</span>}
+        <span>{tMax === tMin ? "Now" : formatShortTime(tMax)}</span>
+      </div>
 
       {/* Stats row */}
       <div className="mt-4 flex justify-center gap-10">
@@ -386,13 +591,25 @@ function ResponseTimeChart({ checks, windowH, incidents }: { checks: Check[]; wi
 
 // ─── Stat Card ────────────────────────────────────────────────────────────────
 
-function StatCard({ label, children, accent, wide }: {
-  label: string; children: React.ReactNode; accent?: string; wide?: boolean;
+const CARD_3D_BASE =
+  "group relative overflow-hidden flex flex-col rounded-2xl border bg-gradient-to-b from-[#232329] via-[#18181c] to-[#121215] p-5 shadow-[0_14px_28px_-10px_rgba(0,0,0,0.9),0_2px_6px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.12),inset_0_-2px_0_rgba(0,0,0,0.55)] transition-all duration-300 ease-out hover:-translate-y-1 hover:border-zinc-500/80 hover:shadow-[0_22px_38px_-10px_rgba(0,0,0,0.95),0_0_24px_-6px_rgba(255,255,255,0.08),inset_0_1px_0_rgba(255,255,255,0.2)]";
+
+function StatCard({ label, badge, children, accent, wide }: {
+  label: string; badge?: string; children: React.ReactNode; accent?: string; wide?: boolean;
 }) {
   return (
-    <div className={`flex flex-col rounded-xl border bg-zinc-950 p-5 ${accent ?? "border-zinc-800"} ${wide ? "col-span-2" : ""}`}>
-      <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500">{label}</span>
-      <div className="mt-3 flex-1">{children}</div>
+    <div className={`${CARD_3D_BASE} ${accent ?? "border-zinc-700/75"} ${wide ? "col-span-2" : ""}`}>
+      <span className="pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent" />
+      <span className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/[0.06] to-transparent transition-transform duration-700 ease-out group-hover:translate-x-full" />
+      <div className="relative z-10 flex items-center justify-between gap-2">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">{label}</span>
+        {badge && (
+          <span className="rounded-md border border-zinc-700/80 bg-[#26262e] px-2 py-0.5 font-mono text-[10px] font-semibold text-zinc-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
+            {badge}
+          </span>
+        )}
+      </div>
+      <div className="relative z-10 mt-3 flex-1">{children}</div>
     </div>
   );
 }
@@ -488,8 +705,7 @@ function MonitorDetailPageInner() {
 
   // Incident page
   const [incidentPage, setIncidentPage] = useState(5);
-
-  const pollRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
+  const [pollCycle, setPollCycle] = useState(0);
 
   // ── 1-second ticker — keeps timeAgo() and uptimeSinceDuration() live ────────
   const [, setTick] = useState(0);
@@ -541,14 +757,36 @@ function MonitorDetailPageInner() {
     fetchChecks(checkPage, checkFilter, checkWindow);
   }, [fetchChecks, checkPage, checkFilter, checkWindow]);
 
-  // Auto-refresh every 15s
+  // Punctual deadline-aware refresh: wakes right after next check is due (+400ms), or retries every 2s until updated
   useEffect(() => {
-    pollRef.current = setInterval(() => {
-      fetchData(true);
-      fetchChecks(checkPage, checkFilter, checkWindow);
-    }, 15_000);
-    return () => clearInterval(pollRef.current);
-  }, [fetchData, fetchChecks, checkPage, checkFilter, checkWindow]);
+    const mon = data?.monitor;
+    let delayMs = 15_000;
+    if (mon && !mon.is_paused && mon.monitor_type !== "heartbeat" && mon.interval_seconds > 0) {
+      const lastMs = mon.last_checked_at ? new Date(mon.last_checked_at).getTime() : 0;
+      if (lastMs > 0) {
+        const nextDueMs = lastMs + mon.interval_seconds * 1000 + 400;
+        const delta = nextDueMs - Date.now();
+        delayMs = delta > 0 ? Math.min(delta, 15_000) : 2_000;
+      } else {
+        delayMs = 3_000;
+      }
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        await Promise.all([
+          fetchData(true),
+          fetchChecks(checkPage, checkFilter, checkWindow),
+        ]);
+      } finally {
+        if (!cancelled) setPollCycle((c) => c + 1);
+      }
+    }, delayMs);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [pollCycle, data?.monitor?.last_checked_at, data?.monitor?.interval_seconds, data?.monitor?.is_paused, data?.monitor?.monitor_type, fetchData, fetchChecks, checkPage, checkFilter, checkWindow]);
 
   // Reset to page 1 when filter/window changes
   function applyCheckFilter(f: CheckFilter) { setCheckFilter(f); setCheckPage(1); }
@@ -647,6 +885,97 @@ function MonitorDetailPageInner() {
   const s7d  = summary["7d"];
   const s30d = summary["30d"];
 
+  const cardStateKey = monitor.under_maintenance
+    ? "maintenance"
+    : monitor.is_paused || monitor.status === "paused"
+      ? "paused"
+      : monitor.status === "down"
+        ? "down"
+        : latestCheckFailed
+          ? "degraded"
+          : monitor.status === "up"
+            ? "up"
+            : "pending";
+
+  const cardTheme = {
+    up: {
+      iconSrc: "/server_security_transparent.webp",
+      borderGradient:
+        "radial-gradient(96px 68px at 0% 0%, #4ade80 0%, #22c55e 34%, rgba(34,197,94,0.24) 64%, transparent 86%), " +
+        "radial-gradient(96px 68px at 100% 100%, #4ade80 0%, #22c55e 34%, rgba(34,197,94,0.24) 64%, transparent 86%), " +
+        "linear-gradient(155deg, rgba(255,255,255,0.20) 0%, rgba(255,255,255,0.09) 48%, rgba(255,255,255,0.20) 100%)",
+      innerCornerTint: "rgba(34, 197, 94, 0.12)",
+      dotClass: "bg-emerald-500",
+      dividerGradient: "linear-gradient(180deg, transparent 0%, rgba(34,197,94,0.68) 50%, transparent 100%)",
+      dividerShadow: "none",
+      activityText: "text-emerald-400",
+      headingText: "text-white",
+    },
+    down: {
+      iconSrc: "/Blocked%20Server%20Security%20Icon.png",
+      borderGradient:
+        "radial-gradient(96px 68px at 0% 0%, #f87171 0%, #ef4444 34%, rgba(239,68,68,0.26) 64%, transparent 86%), " +
+        "radial-gradient(96px 68px at 100% 100%, #f87171 0%, #ef4444 34%, rgba(239,68,68,0.26) 64%, transparent 86%), " +
+        "linear-gradient(155deg, rgba(255,255,255,0.20) 0%, rgba(255,255,255,0.09) 48%, rgba(255,255,255,0.20) 100%)",
+      innerCornerTint: "rgba(239, 68, 68, 0.14)",
+      dotClass: "bg-red-500",
+      dividerGradient: "linear-gradient(180deg, transparent 0%, rgba(239,68,68,0.72) 50%, transparent 100%)",
+      dividerShadow: "none",
+      activityText: "text-red-400",
+      headingText: "text-white",
+    },
+    degraded: {
+      iconSrc: "/Blocked%20Server%20Security%20Icon.png",
+      borderGradient:
+        "radial-gradient(96px 68px at 0% 0%, #fbbf24 0%, #f59e0b 34%, rgba(245,158,11,0.24) 64%, transparent 86%), " +
+        "radial-gradient(96px 68px at 100% 100%, #fbbf24 0%, #f59e0b 34%, rgba(245,158,11,0.24) 64%, transparent 86%), " +
+        "linear-gradient(155deg, rgba(255,255,255,0.20) 0%, rgba(255,255,255,0.09) 48%, rgba(255,255,255,0.20) 100%)",
+      innerCornerTint: "rgba(245, 158, 11, 0.12)",
+      dotClass: "bg-amber-500",
+      dividerGradient: "linear-gradient(180deg, transparent 0%, rgba(245,158,11,0.68) 50%, transparent 100%)",
+      dividerShadow: "none",
+      activityText: "text-amber-400",
+      headingText: "text-white",
+    },
+    paused: {
+      iconSrc: "/server_security_transparent.webp",
+      borderGradient:
+        "linear-gradient(155deg, rgba(255,255,255,0.18) 0%, rgba(255,255,255,0.08) 50%, rgba(255,255,255,0.18) 100%)",
+      innerCornerTint: "rgba(161, 161, 170, 0.08)",
+      dotClass: "bg-zinc-400",
+      dividerGradient: "linear-gradient(180deg, transparent 0%, rgba(161,161,170,0.5) 50%, transparent 100%)",
+      dividerShadow: "none",
+      activityText: "text-zinc-400",
+      headingText: "text-zinc-200",
+    },
+    maintenance: {
+      iconSrc: "/server_security_transparent.webp",
+      borderGradient:
+        "radial-gradient(96px 68px at 0% 0%, #fbbf24 0%, #f59e0b 34%, rgba(245,158,11,0.22) 64%, transparent 86%), " +
+        "radial-gradient(96px 68px at 100% 100%, #fbbf24 0%, #f59e0b 34%, rgba(245,158,11,0.22) 64%, transparent 86%), " +
+        "linear-gradient(155deg, rgba(255,255,255,0.20) 0%, rgba(255,255,255,0.08) 50%, rgba(255,255,255,0.20) 100%)",
+      innerCornerTint: "rgba(245, 158, 11, 0.11)",
+      dotClass: "bg-amber-500",
+      dividerGradient: "linear-gradient(180deg, transparent 0%, rgba(245,158,11,0.6) 50%, transparent 100%)",
+      dividerShadow: "none",
+      activityText: "text-amber-400",
+      headingText: "text-white",
+    },
+    pending: {
+      iconSrc: "/server_security_transparent.webp",
+      borderGradient:
+        "radial-gradient(96px 68px at 0% 0%, #facc15 0%, #eab308 34%, rgba(234,179,8,0.22) 64%, transparent 86%), " +
+        "radial-gradient(96px 68px at 100% 100%, #facc15 0%, #eab308 34%, rgba(234,179,8,0.22) 64%, transparent 86%), " +
+        "linear-gradient(155deg, rgba(255,255,255,0.20) 0%, rgba(255,255,255,0.08) 50%, rgba(255,255,255,0.20) 100%)",
+      innerCornerTint: "rgba(234, 179, 8, 0.11)",
+      dotClass: "bg-yellow-400",
+      dividerGradient: "linear-gradient(180deg, transparent 0%, rgba(234,179,8,0.6) 50%, transparent 100%)",
+      dividerShadow: "none",
+      activityText: "text-yellow-400",
+      headingText: "text-white",
+    },
+  }[cardStateKey];
+
   const checkWindowOptions: { label: string; value: ChartWindow | "all" }[] = [
     { label: "All time", value: "all" },
     { label: "1h",       value: "1h" },
@@ -712,19 +1041,19 @@ function MonitorDetailPageInner() {
             <div className="flex shrink-0 flex-col items-end gap-2 sm:ml-auto">
               <div className="flex items-center gap-2">
                 <button onClick={() => fetchData(false)} title="Refresh"
-                  className="grid h-9 w-9 place-items-center rounded-lg border border-zinc-800 text-zinc-400 transition hover:border-zinc-600 hover:text-white">
+                  className="grid h-9 w-9 place-items-center rounded-lg border border-zinc-700/80 bg-[#18181b] text-zinc-300 transition hover:border-zinc-600 hover:bg-[#242429] hover:text-white">
                   <RefreshCw className="h-4 w-4" />
                 </button>
                 {canEdit && (
                   <button onClick={handlePauseToggle} disabled={pausing}
-                    className="inline-flex h-9 items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-900 px-3 text-sm font-semibold text-zinc-300 transition hover:bg-zinc-800 disabled:cursor-wait disabled:opacity-50">
+                    className="inline-flex h-9 items-center gap-2 rounded-lg border border-zinc-700/80 bg-[#18181b] px-3 text-sm font-semibold text-zinc-200 transition hover:border-zinc-600 hover:bg-[#242429] disabled:cursor-wait disabled:opacity-50">
                     {pausing ? <Loader2 className="h-4 w-4 animate-spin" /> : monitor.is_paused ? <Play className="h-4 w-4 text-emerald-400" /> : <Pause className="h-4 w-4" />}
                     {monitor.is_paused ? "Resume" : "Pause"}
                   </button>
                 )}
                 {canAdmin && (
                   <button onClick={() => { setShowDeleteModal(true); setDeleteError(null); }} title="Delete monitor"
-                    className="grid h-9 w-9 place-items-center rounded-lg border border-zinc-800 text-zinc-500 transition hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-400">
+                    className="grid h-9 w-9 place-items-center rounded-lg border border-zinc-700/80 bg-[#18181b] text-zinc-400 transition hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-400">
                     <Trash2 className="h-4 w-4" />
                   </button>
                 )}
@@ -755,107 +1084,210 @@ function MonitorDetailPageInner() {
           )}
 
           {/* ── Status cards: 5-column grid ── */}
-          {/*
-            Col layout (lg):
-            [Status + Last check — merged wide] [MTBF] [24h — wider] [7d] [30d]
-            = col-span-2  +  col-span-1  +  col-span-2  +  col-span-1  +  col-span-1
-            total = 7 cols on lg
-          */}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+          <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-4 lg:grid-cols-[2.15fr_0.78fr_1.22fr_0.82fr_0.82fr]">
 
-            {/* ① Status + Last Check — merged */}
-            <div className={`col-span-2 flex flex-col rounded-xl border bg-zinc-950 p-5
-              ${latestCheckFailed ? "border-amber-500/30" : monitor.status === "up" ? "border-emerald-500/30" : monitor.status === "down" ? "border-red-500/30" : "border-zinc-800"}`}>
-              <div className="flex items-start justify-between gap-3">
-                {/* Status side */}
-                <div>
-                  <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Current status</span>
-                  <div className="mt-2 flex items-center gap-2">
-                    {statusConfig.icon}
-                    <span className={`text-2xl font-bold ${latestCheckFailed ? "text-amber-400" : monitor.status === "up" ? "text-emerald-400" : monitor.status === "down" ? "text-red-400" : "text-zinc-300"}`}>
-                      {statusConfig.label}
-                    </span>
+            {/* ① Status + Last Check — Clean Symmetric Corner Border Card (No Overglow) */}
+            <div
+              className="group relative col-span-2 lg:col-span-1 rounded-[22px] p-[1.5px] shadow-[0_14px_28px_-10px_rgba(0,0,0,0.9),0_2px_6px_rgba(0,0,0,0.6)] transition-all duration-300 ease-out hover:-translate-y-1"
+              style={{ background: cardTheme.borderGradient }}
+            >
+              {/* Inner 3D slate body matching sibling cards inside the continuous 1.5px border */}
+              <div
+                className="relative z-10 flex h-full w-full flex-col justify-between overflow-hidden rounded-[20.5px] bg-gradient-to-b from-[#232329] via-[#18181c] to-[#121215] px-4 py-4 xl:px-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),inset_0_-2px_0_rgba(0,0,0,0.55)]"
+              >
+                {/* Soft inner corner illumination & smooth curved dark-glass reflection (no harsh lines) */}
+                <svg
+                  aria-hidden
+                  viewBox="0 0 460 190"
+                  preserveAspectRatio="none"
+                  className="pointer-events-none absolute inset-0 h-full w-full"
+                >
+                  <defs>
+                    <linearGradient id={`cardGlassRightSweep-${monitor.id}`} x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0%" stopColor="rgba(255,255,255,0.042)" />
+                      <stop offset="50%" stopColor="rgba(255,255,255,0.012)" />
+                      <stop offset="100%" stopColor="rgba(0,0,0,0)" />
+                    </linearGradient>
+                    <radialGradient id={`cardTopLeftGlow-${monitor.id}`} cx="0%" cy="0%" r="45%">
+                      <stop offset="0%" stopColor={cardTheme.innerCornerTint} />
+                      <stop offset="100%" stopColor="rgba(0,0,0,0)" />
+                    </radialGradient>
+                    <radialGradient id={`cardBottomRightGlow-${monitor.id}`} cx="100%" cy="100%" r="45%">
+                      <stop offset="0%" stopColor={cardTheme.innerCornerTint} />
+                      <stop offset="100%" stopColor="rgba(0,0,0,0)" />
+                    </radialGradient>
+                  </defs>
+                  {/* Large smooth dark glass reflection sweeping across right half */}
+                  <path
+                    d="M 278 0 C 266 72, 232 136, 176 190 L 460 190 L 460 0 Z"
+                    fill={`url(#cardGlassRightSweep-${monitor.id})`}
+                  />
+                  {/* Soft restrained radial corner tints */}
+                  <rect x="0" y="0" width="220" height="120" fill={`url(#cardTopLeftGlow-${monitor.id})`} />
+                  <rect x="240" y="70" width="220" height="120" fill={`url(#cardBottomRightGlow-${monitor.id})`} />
+                </svg>
+
+                {/* Subtle hover glass sweep */}
+                <span aria-hidden className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/[0.035] to-transparent transition-transform duration-700 ease-out group-hover:translate-x-full" />
+
+                {/* Card Foreground Content */}
+                <div className="relative z-10 flex h-full items-stretch justify-between gap-2.5 xl:gap-3">
+                  {/* Left section: Pills row + Large 3D server graphic & Up/Down label */}
+                  <div className="flex min-w-0 flex-1 flex-col justify-between gap-2">
+                    {/* Top pill badge — System Status only with flat solid status dot */}
+                    <div className="flex items-center">
+                      <span className="inline-flex items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+                        <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${cardTheme.dotClass}`} />
+                        <span className="whitespace-nowrap text-[11px] xl:text-[11.5px] font-medium tracking-tight text-zinc-200">
+                          System Status
+                        </span>
+                      </span>
+                    </div>
+
+                    {/* Prominent Server 3D asset + large bold label + duration */}
+                    <div className="flex items-center gap-2.5 xl:gap-3.5">
+                      <Image
+                        src={cardTheme.iconSrc}
+                        alt={statusConfig.label}
+                        width={92}
+                        height={92}
+                        unoptimized
+                        className="-ml-1 h-[74px] w-[74px] xl:h-[88px] xl:w-[88px] shrink-0 select-none object-contain drop-shadow-[0_8px_18px_rgba(0,0,0,0.85)] transition-transform duration-300 group-hover:scale-105"
+                      />
+                      <div className="min-w-0">
+                        <span className={`block text-[32px] xl:text-[38px] leading-[0.95] font-bold tracking-[-0.025em] ${cardTheme.headingText}`}>
+                          {statusConfig.label}
+                        </span>
+                        {monitor.status === "up" && !latestCheckFailed && up_since && (
+                          <div className="mt-2 flex items-center gap-1.5 whitespace-nowrap text-[11.5px] xl:text-[12.5px] text-zinc-400">
+                            <Clock className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+                            <span>
+                              Up for <strong className="font-semibold text-white">{uptimeSinceDuration(up_since)}</strong>
+                            </span>
+                          </div>
+                        )}
+                        {latestCheckFailed && (
+                          <div className="mt-2 flex flex-col gap-0.5">
+                            <p className="text-xs font-medium text-amber-400">Last check failed</p>
+                            <p className="text-[11px] text-zinc-400">Verification retry in progress</p>
+                          </div>
+                        )}
+                        {monitor.status === "down" && (
+                          <div className="mt-2 flex flex-col gap-1.5">
+                            <div className="flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-red-400">
+                              <Clock className="h-3.5 w-3.5 shrink-0" />
+                              <span>Incident ongoing</span>
+                            </div>
+                            {incidents.find((i) => !i.resolved_at) && (
+                              <Link
+                                href={appendWorkspaceQuery(`/dashboard/uptime-cron/incidents/${incidents.find((i) => !i.resolved_at)?.id}`, workspaceId)}
+                                className="inline-flex max-w-max items-center gap-1 rounded-lg border border-red-500/35 bg-red-500/15 px-2 py-0.5 text-[11px] font-semibold text-red-300 transition hover:bg-red-500/25"
+                              >
+                                View Incident <ExternalLink className="h-3 w-3" />
+                              </Link>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
                   </div>
-                  {monitor.status === "up" && !latestCheckFailed && up_since && (
-                    <p className="mt-1.5 text-xs text-zinc-500">Up for <span className="text-zinc-300">{uptimeSinceDuration(up_since)}</span></p>
-                  )}
-                  {latestCheckFailed && (
-                    <div className="mt-1.5 flex flex-col gap-0.5">
-                      <p className="text-xs text-amber-400/90 font-medium">Last check failed</p>
-                      <p className="text-[11px] text-zinc-500">Verification retry in progress</p>
+
+                  {/* Center vertical glowing divider */}
+                  <div
+                    className="my-2.5 w-px shrink-0 self-stretch"
+                    style={{
+                      background: cardTheme.dividerGradient,
+                      boxShadow: cardTheme.dividerShadow,
+                    }}
+                  />
+
+                  {/* Right section: Centered Calendar Last Check + Time ago + Pill */}
+                  <div className="flex shrink-0 flex-col items-center justify-between py-1 pl-1 xl:pl-2 pr-0.5 text-center sm:min-w-[104px] xl:min-w-[126px]">
+                    <div className="flex items-center gap-1.5 whitespace-nowrap text-[11.5px] xl:text-[12px] font-medium text-zinc-400">
+                      <Calendar className="h-3.5 w-3.5 text-zinc-400" />
+                      <span>Last Check</span>
                     </div>
-                  )}
-                  {monitor.status === "down" && (
-                    <div className="mt-2.5 flex flex-col gap-1.5">
-                      <p className="text-xs text-red-400/70">Incident ongoing</p>
-                      {incidents.find((i) => !i.resolved_at) && (
-                        <Link href={appendWorkspaceQuery(`/dashboard/uptime-cron/incidents/${incidents.find((i) => !i.resolved_at)?.id}`, workspaceId)}
-                          className="inline-flex max-w-max items-center gap-1.5 rounded-md bg-red-500/10 px-2.5 py-1 text-xs font-semibold text-red-400 border border-red-500/20 hover:bg-red-500/20 transition">
-                          View Incident <ExternalLink className="h-3 w-3" />
-                        </Link>
-                      )}
+                    <p className="whitespace-nowrap text-[19px] xl:text-[23px] leading-tight font-bold tabular-nums tracking-tight text-white">
+                      {timeAgo(monitor.last_checked_at)}
+                    </p>
+                    <div className="inline-flex items-center gap-1.5 xl:gap-2 whitespace-nowrap rounded-full border border-white/[0.1] bg-white/[0.03] px-2.5 xl:px-3.5 py-1 xl:py-1.5 text-[11px] xl:text-[12px] text-zinc-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+                      <Activity className={`h-3.5 w-3.5 ${cardTheme.activityText}`} />
+                      <span>
+                        Every <strong className="font-semibold text-white">{formatInterval(monitor.interval_seconds)}</strong>
+                      </span>
                     </div>
-                  )}
-                </div>
-                {/* Divider */}
-                <div className="h-full w-px bg-zinc-800" />
-                {/* Last check side */}
-                <div>
-                  <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Last check</span>
-                  <p className="mt-2 text-xl font-bold text-white">{timeAgo(monitor.last_checked_at)}</p>
-                  <p className="mt-1.5 text-xs text-zinc-500">Every <span className="text-zinc-300">{formatInterval(monitor.interval_seconds)}</span></p>
+                  </div>
                 </div>
               </div>
             </div>
 
             {/* ② MTBF */}
-            <StatCard label="MTBF">
-              <p className="text-2xl font-bold tabular-nums text-white">{mtbfDisplay(mtbf_hours)}</p>
-              <p className="mt-1 text-xs text-zinc-500">Mean time between failures</p>
+            <StatCard label="MTBF" badge="AVG">
+              <p className="text-2xl font-bold tracking-tight tabular-nums text-white">{mtbfDisplay(mtbf_hours)}</p>
+              <p className="mt-1.5 text-xs text-zinc-400">Mean time between failures</p>
             </StatCard>
 
-            {/* ③ Last 12 hours (Raw Checks) — wider (col-span-2) */}
-            <div className="col-span-2 flex flex-col rounded-xl border border-zinc-800 bg-zinc-950 p-5">
-              <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Last 12 hours</span>
-              <div className="mt-3 flex items-baseline gap-3">
-                <p className={`text-3xl font-bold tabular-nums ${uptimePctColor(s24.uptime_pct)}`}>
+            {/* ③ Last 12 hours (Raw Checks) */}
+            <div className={`${CARD_3D_BASE} col-span-2 lg:col-span-1 border-zinc-700/75`}>
+              <span className="pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent" />
+              <span className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/[0.06] to-transparent transition-transform duration-700 ease-out group-hover:translate-x-full" />
+              <div className="relative z-10 flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Last 12 hours</span>
+                <span className="rounded-md border border-zinc-700/80 bg-[#26262e] px-2 py-0.5 font-mono text-[10px] font-semibold text-zinc-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
+                  LIVE
+                </span>
+              </div>
+              <div className="relative z-10 mt-3 flex items-baseline gap-3">
+                <p className={`text-3xl font-bold tracking-tight tabular-nums ${uptimePctColor(s24.uptime_pct)}`}>
                   {s24.uptime_pct !== null ? `${Number(s24.uptime_pct).toFixed(2)}%` : "—"}
                 </p>
-                <span className="text-sm text-zinc-500">{s24.incident_count} incident{s24.incident_count !== 1 ? "s" : ""}</span>
+                <span className="rounded-full border border-zinc-700/70 bg-[#222229] px-2 py-0.5 text-[11px] font-medium text-zinc-300">
+                  {s24.incident_count} incident{s24.incident_count !== 1 ? "s" : ""}
+                </span>
               </div>
-              <div className="mt-3 flex-1">
+              <div className="relative z-10 mt-3 flex-1">
                 <UptimeBar checks={chartChecks} />
               </div>
-              <div className="mt-2 flex justify-between text-[10px] text-zinc-700">
+              <div className="relative z-10 mt-2 flex justify-between text-[10px] font-mono text-zinc-500">
                 <span>12h ago</span><span>Now</span>
               </div>
             </div>
 
             {/* ④ Last 7 days */}
-            <StatCard label="Last 7 days">
-              <p className={`text-2xl font-bold tabular-nums ${uptimePctColor(s7d.uptime_pct)}`}>
+            <StatCard label="Last 7 days" badge="7D">
+              <p className={`text-2xl font-bold tracking-tight tabular-nums ${uptimePctColor(s7d.uptime_pct)}`}>
                 {s7d.uptime_pct !== null ? `${Number(s7d.uptime_pct).toFixed(3)}%` : "—"}
               </p>
-              <p className="mt-1 text-xs text-zinc-500">{s7d.incident_count} incident{s7d.incident_count !== 1 ? "s" : ""}</p>
+              <p className="mt-1.5 text-xs text-zinc-400">{s7d.incident_count} incident{s7d.incident_count !== 1 ? "s" : ""}</p>
             </StatCard>
 
             {/* ⑤ Last 30 days */}
-            <StatCard label="Last 30 days">
-              <p className={`text-2xl font-bold tabular-nums ${uptimePctColor(s30d.uptime_pct)}`}>
+            <StatCard label="Last 30 days" badge="30D">
+              <p className={`text-2xl font-bold tracking-tight tabular-nums ${uptimePctColor(s30d.uptime_pct)}`}>
                 {s30d.uptime_pct !== null ? `${Number(s30d.uptime_pct).toFixed(3)}%` : "—"}
               </p>
-              <p className="mt-1 text-xs text-zinc-500">{s30d.incident_count} incident{s30d.incident_count !== 1 ? "s" : ""}</p>
+              <p className="mt-1.5 text-xs text-zinc-400">{s30d.incident_count} incident{s30d.incident_count !== 1 ? "s" : ""}</p>
             </StatCard>
           </div>
 
           {/* ── Response time chart ── */}
-          <section className="rounded-xl border border-zinc-800 bg-zinc-950 p-6">
+          <section className="rounded-xl border border-zinc-700/75 bg-[#18181b] p-6 shadow-sm">
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-sm font-bold text-white">Response time</h2>
-              {/* Legend */}
-              <div className="flex items-center gap-4 text-xs text-zinc-500">
-                <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-full bg-emerald-500" />Success</span>
-                <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-full bg-red-500" />Failure</span>
+              {/* Legend matching chart node markers */}
+              <div className="flex flex-wrap items-center gap-4 text-xs text-zinc-400">
+                <span className="flex items-center gap-1.5">
+                  <span className="inline-block h-2 w-2 rounded-full bg-emerald-400" />
+                  Success
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="inline-block h-2 w-2 rounded-full bg-red-500" />
+                  Failure
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="inline-block h-0.5 w-3.5 border-t border-dashed border-indigo-400/75" />
+                  Avg
+                </span>
               </div>
               {/* Window selector */}
               <div className="flex overflow-hidden rounded-lg border border-zinc-700">
@@ -872,10 +1304,10 @@ function MonitorDetailPageInner() {
           </section>
 
           {/* ── Latest incidents ── */}
-          <section className="rounded-xl border border-zinc-800 bg-zinc-950">
-            <div className="flex items-center justify-between border-b border-zinc-800 px-6 py-4">
+          <section className="overflow-hidden rounded-xl border border-zinc-700/75 bg-[#161619] shadow-sm">
+            <div className="flex items-center justify-between border-b border-zinc-700/75 bg-[#202025] px-6 py-4">
               <h2 className="text-sm font-bold text-white">Latest incidents</h2>
-              <span className="text-xs text-zinc-500">{incidents.length} total</span>
+              <span className="text-xs text-zinc-400">{incidents.length} total</span>
             </div>
 
             {incidents.length === 0 ? (
@@ -928,11 +1360,11 @@ function MonitorDetailPageInner() {
           </section>
 
           {/* ── Checks log (backend-paginated, filtered) ── */}
-          <section className="rounded-xl border border-zinc-800 bg-zinc-950">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 px-6 py-4">
+          <section className="overflow-hidden rounded-xl border border-zinc-700/75 bg-[#161619] shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-700/75 bg-[#202025] px-6 py-4">
               <h2 className="text-sm font-bold text-white">Check logs</h2>
               {checkPagination && (
-                <span className="text-xs text-zinc-500">{checkPagination.total} total checks</span>
+                <span className="text-xs text-zinc-400">{checkPagination.total} total checks</span>
               )}
             </div>
 

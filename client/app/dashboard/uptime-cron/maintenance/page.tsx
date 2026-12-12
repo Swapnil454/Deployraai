@@ -298,7 +298,7 @@ function MaintenanceWindowsPageInner() {
     }, {} as Record<string, MonitorItem[]>);
 
     return (
-      <main className="w-full min-w-0 flex-auto shrink-0 bg-[#09090b] px-6 py-7 pb-16 text-zinc-100 lg:px-10">
+      <main className="w-full min-w-0 flex-auto shrink-0 bg-black px-6 py-7 pb-16 text-zinc-100 lg:px-10">
         <form onSubmit={handleSubmit} className="mx-auto w-full max-w-7xl space-y-6">
           <div>
             <button
@@ -307,13 +307,13 @@ function MaintenanceWindowsPageInner() {
                 setIsCreating(false);
                 setFormError(null);
               }}
-              className="mb-4 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-zinc-500 transition-colors hover:text-zinc-200"
+              className="mb-4 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-zinc-400 transition-colors hover:text-zinc-100"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>Back to maintenance</span>
             </button>
 
-            <header className="flex flex-col justify-between gap-4 border-b border-[#1f2026] pb-6 sm:flex-row sm:items-end">
+            <header className="flex flex-col justify-between gap-4 border-b border-zinc-800 pb-6 sm:flex-row sm:items-end">
               <div>
                 <p className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.16em] text-zinc-400">
                   {workspaceTeamName
@@ -349,8 +349,8 @@ function MaintenanceWindowsPageInner() {
           )}
 
           {/* Section 1: Schedule */}
-          <section className="overflow-hidden rounded-lg border border-[#1f2026] bg-[#0c0d11]">
-            <div className="border-b border-[#1f2026] bg-[#111217] px-5 py-3">
+          <section className="overflow-hidden rounded-xl border border-zinc-700/75 bg-[#161619] shadow-sm">
+            <div className="border-b border-zinc-700/75 bg-[#202025] px-5 py-3">
               <h2 className="text-[13.5px] font-semibold text-white">
                 1. Schedule &amp; timing
               </h2>
@@ -368,7 +368,7 @@ function MaintenanceWindowsPageInner() {
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                     placeholder="e.g. Weekly Database Migration"
-                    className="h-10 w-full rounded-lg border border-[#23252d] bg-[#090a0d] px-3 text-[13.5px] text-white placeholder-zinc-600 outline-none transition-colors focus:border-zinc-500"
+                    className="h-10 w-full rounded-lg border border-zinc-700/80 bg-[#111114] px-3 text-[13.5px] text-white placeholder-zinc-500 outline-none transition-colors focus:border-zinc-500"
                   />
                 </label>
 
@@ -376,7 +376,7 @@ function MaintenanceWindowsPageInner() {
                   <span className="mb-1.5 block text-[12.5px] font-medium text-zinc-300">
                     Recurrence
                   </span>
-                  <div className="grid h-10 grid-cols-2 rounded-lg border border-[#23252d] bg-[#090a0d] p-1">
+                  <div className="grid h-10 grid-cols-2 rounded-lg border border-zinc-700/80 bg-[#111114] p-1">
                     <button
                       type="button"
                       onClick={() =>
@@ -384,7 +384,7 @@ function MaintenanceWindowsPageInner() {
                       }
                       className={`rounded-md text-[12.5px] font-medium transition-colors ${
                         formData.recurrence_type === "one_time"
-                          ? "bg-[#1a1d26] text-white"
+                          ? "bg-[#26262e] text-white"
                           : "text-zinc-400 hover:text-zinc-200"
                       }`}
                     >
@@ -397,7 +397,7 @@ function MaintenanceWindowsPageInner() {
                       }
                       className={`rounded-md text-[12.5px] font-medium transition-colors ${
                         formData.recurrence_type === "weekly"
-                          ? "bg-[#1a1d26] text-white"
+                          ? "bg-[#26262e] text-white"
                           : "text-zinc-400 hover:text-zinc-200"
                       }`}
                     >
@@ -423,7 +423,7 @@ function MaintenanceWindowsPageInner() {
                           duration_minutes: Math.max(1, parseInt(e.target.value, 10) || 1),
                         })
                       }
-                      className="h-10 w-full rounded-lg border border-[#23252d] bg-[#090a0d] pl-3 pr-14 text-[13.5px] text-white outline-none transition-colors focus:border-zinc-500"
+                      className="h-10 w-full rounded-lg border border-zinc-700/80 bg-[#111114] pl-3 pr-14 text-[13.5px] text-white outline-none transition-colors focus:border-zinc-500"
                     />
                     <span className="pointer-events-none absolute right-3 text-[12px] text-zinc-500">
                       min
@@ -450,7 +450,7 @@ function MaintenanceWindowsPageInner() {
                               className={`h-10 w-10 rounded-lg border text-[12px] font-semibold transition-colors ${
                                 selected
                                   ? "border-white bg-white text-black"
-                                  : "border-[#23252d] bg-[#090a0d] text-zinc-400 hover:border-[#323540] hover:text-zinc-200"
+                                  : "border-zinc-700/80 bg-[#111114] text-zinc-400 hover:border-zinc-500 hover:text-zinc-200"
                               }`}
                             >
                               {day.label}
@@ -471,7 +471,7 @@ function MaintenanceWindowsPageInner() {
                         onChange={(e) =>
                           setFormData({ ...formData, start_time: e.target.value })
                         }
-                        className="h-10 w-full rounded-lg border border-[#23252d] bg-[#090a0d] px-3 text-[13.5px] text-white outline-none transition-colors focus:border-zinc-500 [color-scheme:dark]"
+                        className="h-10 w-full rounded-lg border border-zinc-700/80 bg-[#111114] px-3 text-[13.5px] text-white outline-none transition-colors focus:border-zinc-500 [color-scheme:dark]"
                       />
                     </label>
                   </>
@@ -487,7 +487,7 @@ function MaintenanceWindowsPageInner() {
                       onChange={(e) =>
                         setFormData({ ...formData, one_time_start_at: e.target.value })
                       }
-                      className="h-10 w-full rounded-lg border border-[#23252d] bg-[#090a0d] px-3 text-[13.5px] text-white outline-none transition-colors focus:border-zinc-500 [color-scheme:dark]"
+                      className="h-10 w-full rounded-lg border border-zinc-700/80 bg-[#111114] px-3 text-[13.5px] text-white outline-none transition-colors focus:border-zinc-500 [color-scheme:dark]"
                     />
                   </label>
                 )}
@@ -505,7 +505,7 @@ function MaintenanceWindowsPageInner() {
                     onChange={(e) =>
                       setFormData({ ...formData, timezone: e.target.value })
                     }
-                    className="h-10 w-full rounded-lg border border-[#23252d] bg-[#090a0d] px-3 text-[13.5px] text-white outline-none transition-colors focus:border-zinc-500"
+                    className="h-10 w-full rounded-lg border border-zinc-700/80 bg-[#111114] px-3 text-[13.5px] text-white outline-none transition-colors focus:border-zinc-500"
                   >
                     {timezones.map((tz) => (
                       <option key={tz} value={tz}>
@@ -513,15 +513,15 @@ function MaintenanceWindowsPageInner() {
                       </option>
                     ))}
                   </select>
-                  <span className="mt-1.5 block text-[11px] text-zinc-500">
+                  <span className="mt-1.5 block text-[11px] text-zinc-400">
                     Evaluated strictly in this timezone (automatic DST handling).
                   </span>
                 </label>
               </div>
 
               {/* Quick Duration Presets */}
-              <div className="flex flex-wrap items-center gap-2 border-t border-[#181920] pt-4">
-                <span className="text-[11.5px] text-zinc-500">Quick duration:</span>
+              <div className="flex flex-wrap items-center gap-2 border-t border-zinc-800/90 pt-4">
+                <span className="text-[11.5px] text-zinc-400">Quick duration:</span>
                 {DURATION_PRESETS.map((mins) => (
                   <button
                     key={mins}
@@ -529,8 +529,8 @@ function MaintenanceWindowsPageInner() {
                     onClick={() => setFormData((f) => ({ ...f, duration_minutes: mins }))}
                     className={`rounded-md border px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
                       formData.duration_minutes === mins
-                        ? "border-zinc-400 bg-[#1a1d26] text-white"
-                        : "border-[#23252d] bg-[#090a0d] text-zinc-400 hover:text-zinc-200"
+                        ? "border-zinc-400 bg-[#26262e] text-white"
+                        : "border-zinc-700/80 bg-[#111114] text-zinc-300 hover:border-zinc-500 hover:text-white"
                     }`}
                   >
                     {mins >= 60 ? `${mins / 60}h` : `${mins}m`}
@@ -541,8 +541,8 @@ function MaintenanceWindowsPageInner() {
           </section>
 
           {/* Section 2: Monitor Scope */}
-          <section className="overflow-hidden rounded-lg border border-[#1f2026] bg-[#0c0d11]">
-            <div className="flex flex-col justify-between gap-3 border-b border-[#1f2026] bg-[#111217] px-5 py-3 sm:flex-row sm:items-center">
+          <section className="overflow-hidden rounded-xl border border-zinc-700/75 bg-[#161619] shadow-sm">
+            <div className="flex flex-col justify-between gap-3 border-b border-zinc-700/75 bg-[#202025] px-5 py-3 sm:flex-row sm:items-center">
               <div>
                 <h2 className="text-[13.5px] font-semibold text-white">2. Monitor Scope</h2>
                 <p className="text-[12px] text-zinc-400">
@@ -550,7 +550,7 @@ function MaintenanceWindowsPageInner() {
                 </p>
               </div>
               <div className="flex items-center gap-2">
-                <span className="rounded-md border border-[#23252d] bg-[#161820] px-2.5 py-1 text-[11.5px] font-medium text-zinc-300">
+                <span className="rounded-md border border-zinc-700/80 bg-[#242429] px-2.5 py-1 text-[11.5px] font-medium text-zinc-200">
                   {formData.monitor_ids.length === 0
                     ? "All monitors"
                     : `${formData.monitor_ids.length} selected`}
@@ -559,7 +559,7 @@ function MaintenanceWindowsPageInner() {
                   <button
                     type="button"
                     onClick={() => setFormData((f) => ({ ...f, monitor_ids: [] }))}
-                    className="rounded-md border border-[#23252d] bg-[#090a0d] px-2.5 py-1 text-[11.5px] font-medium text-zinc-400 hover:text-white"
+                    className="rounded-md border border-zinc-700/80 bg-[#18181b] px-2.5 py-1 text-[11.5px] font-medium text-zinc-300 hover:text-white"
                   >
                     Clear
                   </button>
@@ -568,30 +568,30 @@ function MaintenanceWindowsPageInner() {
             </div>
 
             <div className="space-y-4 p-5">
-              <label className="flex h-9 max-w-md items-center gap-2 rounded-lg border border-[#23252d] bg-[#090a0d] px-3 focus-within:border-zinc-500">
-                <Search className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+              <label className="flex h-9 max-w-md items-center gap-2 rounded-lg border border-zinc-700/80 bg-[#111114] px-3 focus-within:border-zinc-500">
+                <Search className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
                 <input
                   type="text"
                   value={monitorQuery}
                   onChange={(e) => setMonitorQuery(e.target.value)}
                   placeholder="Filter monitors by URL, host, or group..."
-                  className="w-full bg-transparent text-[13px] text-white outline-none placeholder:text-zinc-600"
+                  className="w-full bg-transparent text-[13px] text-white outline-none placeholder:text-zinc-500"
                 />
               </label>
 
               {monitors.length === 0 ? (
-                <p className="py-6 text-center text-[13px] text-zinc-500">
+                <p className="py-6 text-center text-[13px] text-zinc-400">
                   No monitors found in this workspace.
                 </p>
               ) : filteredMonitors.length === 0 ? (
-                <p className="py-6 text-center text-[13px] text-zinc-500">
+                <p className="py-6 text-center text-[13px] text-zinc-400">
                   No monitors match &quot;{monitorQuery}&quot;.
                 </p>
               ) : (
                 <div className="max-h-[340px] space-y-5 overflow-y-auto pr-1">
                   {Object.entries(groupedMonitors).map(([group, groupMonitors]) => (
                     <div key={group} className="space-y-2">
-                      <h3 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                      <h3 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
                         {group}
                       </h3>
                       <div className="grid gap-2.5 sm:grid-cols-2">
@@ -604,15 +604,15 @@ function MaintenanceWindowsPageInner() {
                               onClick={() => toggleMonitor(m.id)}
                               className={`flex items-center gap-3 rounded-lg border px-3.5 py-2.5 text-left transition-colors ${
                                 checked
-                                  ? "border-white/40 bg-[#171a22]"
-                                  : "border-[#222530] bg-[#111319] hover:border-[#323644]"
+                                  ? "border-white/50 bg-[#25252c]"
+                                  : "border-zinc-700/80 bg-[#18181b] hover:border-zinc-600"
                               }`}
                             >
                               <span
                                 className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
                                   checked
                                     ? "border-white bg-white text-black"
-                                    : "border-[#2e313d] bg-[#090a0d] text-transparent"
+                                    : "border-zinc-600 bg-[#141417] text-transparent"
                                 }`}
                               >
                                 <Check className="h-3 w-3 stroke-[2.75]" />
@@ -637,14 +637,14 @@ function MaintenanceWindowsPageInner() {
           </section>
 
           {/* Bottom Bar */}
-          <div className="flex items-center justify-end gap-3 border-t border-[#1f2026] pt-5">
+          <div className="flex items-center justify-end gap-3 border-t border-zinc-800 pt-5">
             <button
               type="button"
               onClick={() => {
                 setIsCreating(false);
                 setFormError(null);
               }}
-              className="inline-flex h-9 items-center rounded-lg border border-[#23252d] bg-[#111217] px-4 text-[13px] font-medium text-zinc-300 transition-colors hover:border-[#323540] hover:text-white"
+              className="inline-flex h-9 items-center rounded-lg border border-zinc-700/80 bg-[#18181b] px-4 text-[13px] font-medium text-zinc-200 transition-colors hover:border-zinc-600 hover:bg-[#242429] hover:text-white"
             >
               Cancel
             </button>
@@ -677,21 +677,23 @@ function MaintenanceWindowsPageInner() {
   );
 
   return (
-    <main className="w-full min-w-0 flex-auto shrink-0 bg-[#09090b] px-6 py-7 pb-16 text-zinc-100 lg:px-10">
+    <main className="w-full min-w-0 flex-auto shrink-0 bg-black px-6 py-7 pb-16 text-zinc-100 lg:px-10">
       <div className="mx-auto w-full max-w-7xl space-y-6">
-        <header className="flex flex-col justify-between gap-4 border-b border-[#1f2026] pb-6 md:flex-row md:items-end">
+        <header className="flex flex-col justify-between gap-4 border-b border-zinc-800 pb-6 md:flex-row md:items-end">
           <div>
             <p className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.16em] text-zinc-400">
               {workspaceTeamName
                 ? `Uptime Cron Job (${workspaceTeamName}) · ${workspaceRole}`
                 : "Uptime Monitoring"}
             </p>
-            <h1 className="flex items-center gap-2.5 text-2xl font-semibold tracking-tight text-white">
-              <ShieldAlert className="h-5 w-5 text-zinc-300" />
+            <h1 className="flex items-center gap-3 text-2xl font-semibold tracking-tight text-white">
+              <span className="grid h-9 w-9 place-items-center rounded-lg border border-zinc-700/80 bg-[#18181b] text-zinc-100 shadow-sm">
+                <ShieldAlert className="h-4 w-4" />
+              </span>
               <span>Maintenance windows</span>
-              {loading && <Loader2 className="h-4 w-4 animate-spin text-zinc-500" />}
+              {loading && <Loader2 className="h-4 w-4 animate-spin text-zinc-400" />}
             </h1>
-            <p className="mt-1.5 text-[13.5px] text-zinc-400">
+            <p className="mt-2 text-[13.5px] text-zinc-400">
               Plan scheduled downtime without triggering incident alerts or noisy notifications.
             </p>
           </div>
@@ -702,7 +704,7 @@ function MaintenanceWindowsPageInner() {
               onClick={() => void reloadAll()}
               disabled={refreshing}
               title="Refresh"
-              className="grid h-9 w-9 place-items-center rounded-lg border border-[#23252d] bg-[#111217] text-zinc-400 transition-colors hover:border-[#323540] hover:text-white disabled:opacity-50"
+              className="grid h-9 w-9 place-items-center rounded-lg border border-zinc-700/80 bg-[#18181b] text-zinc-300 transition-colors hover:border-zinc-600 hover:bg-[#242429] hover:text-white disabled:opacity-50"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
             </button>
@@ -722,37 +724,37 @@ function MaintenanceWindowsPageInner() {
           </div>
         </header>
 
-        {/* Summary KPI Strip */}
-        <div className="grid grid-cols-2 overflow-hidden rounded-lg border border-[#1f2026] bg-[#0c0d11] sm:grid-cols-4">
-          <div className="border-b border-r border-[#1f2026] px-4 py-3.5 sm:border-b-0">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+        {/* Solid KPI Boxes */}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="rounded-xl border border-zinc-700/75 bg-[#18181b] px-4 py-4 shadow-sm transition-colors hover:border-zinc-600">
+            <p className="text-[11.5px] font-medium text-zinc-300">
               Windows
             </p>
-            <p className="mt-1 text-xl font-semibold tabular-nums text-white">
+            <p className="mt-2 text-2xl font-bold tracking-tight tabular-nums text-white">
               {windows.length}
             </p>
           </div>
-          <div className="border-b border-[#1f2026] px-4 py-3.5 sm:border-b-0 sm:border-r">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+          <div className="rounded-xl border border-zinc-700/75 bg-[#18181b] px-4 py-4 shadow-sm transition-colors hover:border-zinc-600">
+            <p className="text-[11.5px] font-medium text-zinc-300">
               Active Now
             </p>
-            <p className="mt-1 text-xl font-semibold tabular-nums text-emerald-400">
+            <p className="mt-2 text-2xl font-bold tracking-tight tabular-nums text-emerald-400">
               {activeWindowsCount}
             </p>
           </div>
-          <div className="border-r border-[#1f2026] px-4 py-3.5">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+          <div className="rounded-xl border border-zinc-700/75 bg-[#18181b] px-4 py-4 shadow-sm transition-colors hover:border-zinc-600">
+            <p className="text-[11.5px] font-medium text-zinc-300">
               Checks Suppressed
             </p>
-            <p className="mt-1 text-xl font-semibold tabular-nums text-white">
+            <p className="mt-2 text-2xl font-bold tracking-tight tabular-nums text-white">
               {totalSuppressedCount}
             </p>
           </div>
-          <div className="px-4 py-3.5">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+          <div className="rounded-xl border border-zinc-700/75 bg-[#18181b] px-4 py-4 shadow-sm transition-colors hover:border-zinc-600">
+            <p className="text-[11.5px] font-medium text-zinc-300">
               Errors Silenced
             </p>
-            <p className="mt-1 text-xl font-semibold tabular-nums text-zinc-300">
+            <p className="mt-2 text-2xl font-bold tracking-tight tabular-nums text-zinc-200">
               {failedSuppressedCount}
             </p>
           </div>
@@ -760,16 +762,16 @@ function MaintenanceWindowsPageInner() {
 
         {/* Content */}
         {loading ? (
-          <div className="flex min-h-[260px] items-center justify-center rounded-lg border border-[#1f2026] bg-[#0c0d11]">
+          <div className="flex min-h-[260px] items-center justify-center rounded-xl border border-zinc-700/75 bg-[#18181b]">
             <Loader2 className="h-6 w-6 animate-spin text-zinc-500" />
           </div>
         ) : error ? (
-          <div className="rounded-lg border border-[#361b1e] bg-[#140e0f] px-4 py-6 text-center text-[13px] text-red-300">
+          <div className="rounded-xl border border-[#361b1e] bg-[#140e0f] px-4 py-6 text-center text-[13px] text-red-300">
             {error}
           </div>
         ) : windows.length === 0 ? (
-          <section className="flex min-h-[300px] flex-col items-center justify-center rounded-lg border border-[#1f2026] bg-[#0c0d11] p-8 text-center">
-            <span className="grid h-11 w-11 place-items-center rounded-lg border border-[#23252d] bg-[#14161d] text-zinc-400">
+          <section className="flex min-h-[300px] flex-col items-center justify-center rounded-xl border border-zinc-700/75 bg-[#18181b] p-8 text-center shadow-sm">
+            <span className="grid h-11 w-11 place-items-center rounded-xl border border-zinc-700 bg-[#242429] text-zinc-200">
               <ShieldAlert className="h-5 w-5" />
             </span>
             <h2 className="mt-4 text-base font-semibold text-white">
@@ -797,8 +799,8 @@ function MaintenanceWindowsPageInner() {
             {windows.map((w) => (
               <div
                 key={w.id}
-                className={`flex flex-col rounded-lg border border-[#1f2026] bg-[#0c0d11] p-5 transition-opacity ${
-                  w.active ? "" : "opacity-65"
+                className={`flex flex-col rounded-xl border border-zinc-700/75 bg-[#18181b] p-5 shadow-sm transition-all hover:border-zinc-600 ${
+                  w.active ? "" : "opacity-70"
                 }`}
               >
                 <div className="mb-4 flex items-start justify-between gap-2">
@@ -812,7 +814,7 @@ function MaintenanceWindowsPageInner() {
                     className={`shrink-0 inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors disabled:cursor-default ${
                       w.active
                         ? "border-[#1a3326] bg-[#0e1a14] text-emerald-400 hover:bg-[#13241b]"
-                        : "border-[#272a34] bg-[#14161c] text-zinc-400 hover:text-zinc-200"
+                        : "border-zinc-700 bg-[#242429] text-zinc-300 hover:text-white"
                     }`}
                   >
                     <span
@@ -850,16 +852,16 @@ function MaintenanceWindowsPageInner() {
                 </div>
 
                 <div className="mb-4 grid grid-cols-2 gap-2">
-                  <div className="rounded-md border border-[#1c1e26] bg-[#090a0d] px-3 py-2">
-                    <span className="block text-[10.5px] font-medium uppercase tracking-wider text-zinc-500">
+                  <div className="rounded-lg border border-zinc-700/75 bg-[#202025] px-3 py-2">
+                    <span className="block text-[10.5px] font-medium uppercase tracking-wider text-zinc-400">
                       Suppressed
                     </span>
                     <span className="mt-0.5 block text-base font-semibold tabular-nums text-white">
                       {w.total_suppressed_checks || 0}
                     </span>
                   </div>
-                  <div className="rounded-md border border-[#1c1e26] bg-[#090a0d] px-3 py-2">
-                    <span className="block text-[10.5px] font-medium uppercase tracking-wider text-zinc-500">
+                  <div className="rounded-lg border border-zinc-700/75 bg-[#202025] px-3 py-2">
+                    <span className="block text-[10.5px] font-medium uppercase tracking-wider text-zinc-400">
                       Errors silenced
                     </span>
                     <span className="mt-0.5 block text-base font-semibold tabular-nums text-red-400">
@@ -868,7 +870,7 @@ function MaintenanceWindowsPageInner() {
                   </div>
                 </div>
 
-                <div className="mt-auto flex items-center justify-between border-t border-[#181920] pt-3.5">
+                <div className="mt-auto flex items-center justify-between border-t border-zinc-800/90 pt-3.5">
                   <span className="truncate font-mono text-[11.5px] text-zinc-500">
                     {w.timezone}
                   </span>
@@ -905,7 +907,7 @@ function MaintenanceWindowsPageInner() {
 
 export default function MaintenanceWindowsPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#09090b]" />}>
+    <Suspense fallback={<div className="min-h-screen bg-black" />}>
       <MaintenanceWindowsPageInner />
     </Suspense>
   );

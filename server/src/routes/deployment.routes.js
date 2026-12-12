@@ -13,6 +13,12 @@ import {
   cancelDeployment
 } from "../controllers/deployment.controller.js";
 import { applyConfigFix } from "../controllers/configFix.controller.js";
+import {
+  getDeploymentResources,
+  getDeploymentSourceTree,
+  getDeploymentSourceFile,
+  getDeploymentOpenGraph,
+} from "../controllers/deploymentInspector.controller.js";
 import { requireAuth } from "../middleware/auth.middleware.js";
 
 const router = express.Router();
@@ -25,6 +31,10 @@ router.post("/:projectId/full", triggerFullDeployment);
 
 router.get("/", getUserDeployments);
 router.get("/:deploymentId", getDeployment);
+router.get("/:deploymentId/resources", getDeploymentResources);
+router.get("/:deploymentId/source", getDeploymentSourceTree);
+router.get("/:deploymentId/source/file", getDeploymentSourceFile);
+router.get("/:deploymentId/open-graph", getDeploymentOpenGraph);
 router.post("/:deploymentId/sync", syncDeployment);
 router.post("/:deploymentId/explain-error", explainDeploymentError);
 router.post("/:deploymentId/retry", retryDeployment);

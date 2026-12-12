@@ -8,10 +8,6 @@ const DEPLOYRA_EMAIL_LOGO_URL =
   process.env.DEPLOYRA_EMAIL_LOGO_URL ||
   "https://res.cloudinary.com/djhuduvrr/image/upload/v1787775599/deployraai_logo_lgkg7l.png";
 
-const DEPLOYRA_EMAIL_ICON_URL =
-  process.env.DEPLOYRA_EMAIL_ICON_URL ||
-  `${DEFAULT_FRONTEND_URL}/images/deployra-icon.png`;
-
 export const escapeEmailHtml = (val) =>
   String(val ?? "")
     .replace(/&/g, "&amp;")
@@ -154,16 +150,7 @@ export function buildMonitorAlertEmail({
                 <tr>
                   <td align="left" valign="middle" style="padding-right:8px;">
                     <a href="${escapeEmailHtml(dashboardUrl)}" target="_blank" style="text-decoration:none;color:#ffffff;display:inline-block;">
-                      <table role="presentation" cellpadding="0" cellspacing="0" border="0">
-                        <tr>
-                          <td valign="middle" style="padding-right:8px;">
-                            <img src="${escapeEmailHtml(DEPLOYRA_EMAIL_ICON_URL)}" alt="" width="22" height="22" style="display:block;width:22px;height:22px;border-radius:5px;" />
-                          </td>
-                          <td valign="middle">
-                            <img src="${escapeEmailHtml(DEPLOYRA_EMAIL_LOGO_URL)}" alt="Deployra" height="22" style="display:block;height:22px;width:auto;max-width:140px;" />
-                          </td>
-                        </tr>
-                      </table>
+                      <img src="${escapeEmailHtml(DEPLOYRA_EMAIL_LOGO_URL)}" alt="Deployra" height="24" style="display:block;height:24px;width:auto;max-width:150px;" />
                     </a>
                   </td>
                   <td align="right" valign="middle" style="white-space:nowrap;">

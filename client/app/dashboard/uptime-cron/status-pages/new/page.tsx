@@ -159,7 +159,7 @@ function NewStatusPageInner() {
 
   if (loading) {
     return (
-      <div className="flex w-full flex-auto shrink-0 items-center justify-center bg-[#09090b]">
+      <div className="flex w-full flex-auto shrink-0 items-center justify-center bg-black">
         <Loader2 className="h-6 w-6 animate-spin text-zinc-500" />
       </div>
     );
@@ -167,8 +167,8 @@ function NewStatusPageInner() {
 
   if (!canEdit) {
     return (
-      <main className="w-full flex-auto shrink-0 bg-[#09090b] px-6 py-12 text-zinc-100 lg:px-10">
-        <div className="mx-auto max-w-xl rounded-xl border border-[#1f2026] bg-[#0c0d11] p-8 text-center">
+      <main className="w-full flex-auto shrink-0 bg-black px-6 py-12 text-zinc-100 lg:px-10">
+        <div className="mx-auto max-w-xl rounded-xl border border-zinc-700/75 bg-[#18181b] p-8 text-center shadow-sm">
           <h1 className="text-lg font-semibold text-white">Viewer access is read-only</h1>
           <p className="mt-2 text-[13px] text-zinc-400">
             Viewers cannot create or modify status pages. Ask the team owner or an admin for Editor access.
@@ -185,18 +185,18 @@ function NewStatusPageInner() {
   }
 
   return (
-    <main className="w-full flex-auto shrink-0 bg-[#09090b] px-6 py-7 pb-16 text-zinc-100 lg:px-10">
+    <main className="w-full flex-auto shrink-0 bg-black px-6 py-7 pb-16 text-zinc-100 lg:px-10">
       <form onSubmit={handleSave} className="mx-auto w-full max-w-7xl space-y-6">
         <div>
           <Link
             href={appendWorkspaceQuery("/dashboard/uptime-cron/status-pages", workspaceId)}
-            className="mb-4 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-zinc-500 transition-colors hover:text-zinc-200"
+            className="mb-4 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-zinc-400 transition-colors hover:text-zinc-100"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Back to status pages</span>
           </Link>
 
-          <header className="flex flex-col justify-between gap-4 border-b border-[#1f2026] pb-6 sm:flex-row sm:items-end">
+          <header className="flex flex-col justify-between gap-4 border-b border-zinc-800 pb-6 sm:flex-row sm:items-end">
             <div>
               <p className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.16em] text-zinc-400">
                 Status Pages
@@ -238,8 +238,8 @@ function NewStatusPageInner() {
         )}
 
         {/* Section 1: General Settings */}
-        <section className="overflow-hidden rounded-lg border border-[#1f2026] bg-[#0c0d11]">
-          <div className="border-b border-[#1f2026] bg-[#111217] px-5 py-3">
+        <section className="overflow-hidden rounded-xl border border-zinc-700/75 bg-[#161619] shadow-sm">
+          <div className="border-b border-zinc-700/75 bg-[#202025] px-5 py-3">
             <h2 className="text-[13.5px] font-semibold text-white">1. General settings</h2>
           </div>
 
@@ -254,7 +254,7 @@ function NewStatusPageInner() {
                 value={title}
                 onChange={(e) => handleTitleChange(e.target.value)}
                 placeholder="e.g. Deployra Systems"
-                className="h-10 w-full rounded-lg border border-[#23252d] bg-[#090a0d] px-3 text-[13.5px] text-white placeholder-zinc-600 outline-none transition-colors focus:border-zinc-500"
+                className="h-10 w-full rounded-lg border border-zinc-700/80 bg-[#111114] px-3 text-[13.5px] text-white placeholder-zinc-500 outline-none transition-colors focus:border-zinc-500"
               />
             </label>
 
@@ -268,7 +268,7 @@ function NewStatusPageInner() {
               onStatusChange={handleSlugStatusChange}
             />
 
-            <div className="flex h-10 items-center justify-between gap-3 rounded-lg border border-[#23252d] bg-[#0e1015] px-3.5 lg:col-span-4 lg:mt-[24px]">
+            <div className="flex h-10 items-center justify-between gap-3 rounded-lg border border-zinc-700/80 bg-[#202025] px-3.5 lg:col-span-4 lg:mt-[24px]">
               {canAdmin ? (
                 <>
                   <div className="flex min-w-0 items-center gap-2.5">
@@ -343,10 +343,10 @@ function NewStatusPageInner() {
         />
 
         {/* Bottom Actions */}
-        <div className="flex items-center justify-end gap-3 border-t border-[#1f2026] pt-5">
+        <div className="flex items-center justify-end gap-3 border-t border-zinc-800 pt-5">
           <Link
             href={appendWorkspaceQuery("/dashboard/uptime-cron/status-pages", workspaceId)}
-            className="inline-flex h-9 items-center rounded-lg border border-[#23252d] bg-[#111217] px-4 text-[13px] font-medium text-zinc-300 transition-colors hover:border-[#323540] hover:text-white"
+            className="inline-flex h-9 items-center rounded-lg border border-zinc-700/80 bg-[#18181b] px-4 text-[13px] font-medium text-zinc-200 transition-colors hover:border-zinc-600 hover:bg-[#242429] hover:text-white"
           >
             Cancel
           </Link>
@@ -378,7 +378,7 @@ function NewStatusPageInner() {
 
 export default function NewStatusPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#09090b]" />}>
+    <Suspense fallback={<div className="min-h-screen bg-black" />}>
       <NewStatusPageInner />
     </Suspense>
   );

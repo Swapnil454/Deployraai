@@ -9,7 +9,7 @@ export const logsRouter: FastifyPluginAsync = async (app) => {
     const safeLimit = Math.min(parseInt(limit), 500);
 
     let query = `
-      SELECT timestamp, level, message, request_id, region, deploy_id, source, raw
+      SELECT timestamp, level, message, request_id, region, deploy_id, source, attributes, raw
       FROM logs
       WHERE project_id = {projectId: String}
     `;

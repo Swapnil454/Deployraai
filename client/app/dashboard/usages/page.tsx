@@ -53,10 +53,14 @@ function StepDot(props: any) {
   const { cx, cy, fill } = props;
   if (!cx || !cy) return null;
   return (
-    <g>
-      <circle cx={cx} cy={cy} r={5} fill={fill} opacity={0.9} />
-      <circle cx={cx} cy={cy} r={9} fill={fill} opacity={0.18} />
-    </g>
+    <circle
+      cx={cx}
+      cy={cy}
+      r={4}
+      fill={fill}
+      stroke="#151519"
+      strokeWidth={1.5}
+    />
   );
 }
 
@@ -68,11 +72,11 @@ function SharedTooltip({ active, payload, label, color, range }: any) {
     ? d.toLocaleString()
     : d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
   return (
-    <div className="bg-[#0d0d0d] border border-zinc-800 p-3 rounded-lg shadow-2xl min-w-[140px]">
-      <p className="text-zinc-400 text-xs mb-2 font-medium">{dateStr}</p>
+    <div className="bg-[#1c1c22] border border-zinc-700 p-3 rounded-lg shadow-xl min-w-[140px]">
+      <p className="text-zinc-300 text-xs mb-2 font-medium">{dateStr}</p>
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-2">
-          <div className="w-2 h-2 rounded-sm" style={{ backgroundColor: color }} />
+          <div className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: color }} />
           <span className="text-xs text-zinc-300 font-medium">Requests</span>
         </div>
         <span className="text-sm font-bold text-white">{payload[0].value}</span>
@@ -127,26 +131,16 @@ function MetricChart({
     return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
   };
 
-  // accent glow colours per style
-  const glowStyle = { boxShadow: `0 0 40px ${color}18` };
-
   return (
     <div
-      className="w-full border border-zinc-800/80 bg-zinc-950/60 backdrop-blur-xl rounded-xl flex flex-col shadow-2xl transition-all duration-300 hover:border-zinc-700/60 relative group overflow-hidden"
-      style={glowStyle}
+      className="w-full border border-zinc-700/80 bg-[#18181b] rounded-xl flex flex-col shadow-[0_12px_28px_-14px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.06)] transition-colors duration-200 hover:border-zinc-600 relative"
     >
-      {/* Corner glow */}
-      <div
-        className="absolute -top-10 -right-10 w-52 h-52 rounded-full blur-3xl opacity-0 group-hover:opacity-100 transition-opacity duration-700 pointer-events-none"
-        style={{ background: `radial-gradient(circle, ${color}20 0%, transparent 70%)` }}
-      />
-
       {/* Header */}
-      <div className="p-5 border-b border-zinc-800/50 flex items-center justify-between relative z-20">
+      <div className="px-6 py-4 border-b border-zinc-700/75 bg-[#202026] rounded-t-xl flex items-center justify-between relative z-20">
         <div>
-          <h3 className="text-zinc-500 font-medium text-xs uppercase tracking-wider mb-1">{title}</h3>
-          <p className="text-3xl font-extrabold text-white tracking-tight">
-            {loading ? <Loader2 className="h-6 w-6 animate-spin text-zinc-600" /> : total}
+          <h3 className="text-zinc-300 font-semibold text-xs uppercase tracking-wider mb-1">{title}</h3>
+          <p className="text-3xl font-bold text-white tracking-tight tabular-nums">
+            {loading ? <Loader2 className="h-6 w-6 animate-spin text-zinc-500" /> : total}
           </p>
         </div>
 
@@ -154,20 +148,20 @@ function MetricChart({
         <div className="relative">
           <button
             onClick={() => setDropdownOpen(!dropdownOpen)}
-            className="flex items-center gap-2 bg-[#0a0a0a] border border-zinc-800/80 text-zinc-300 text-xs rounded-md px-3 py-1.5 hover:border-zinc-700 hover:bg-[#111] transition-colors"
+            className="flex items-center gap-2 bg-[#272730] border border-zinc-600/80 text-white text-xs font-medium rounded-lg px-3.5 py-2 hover:border-zinc-500 hover:bg-[#31313c] transition-colors"
           >
             {RANGES.find((r) => r.value === range)?.label}
-            <ChevronDown className={`w-3 h-3 transition-transform ${dropdownOpen ? "rotate-180" : ""}`} />
+            <ChevronDown className={`w-3.5 h-3.5 text-zinc-400 transition-transform ${dropdownOpen ? "rotate-180 text-white" : ""}`} />
           </button>
           {dropdownOpen && (
             <>
               <div className="fixed inset-0 z-40" onClick={() => setDropdownOpen(false)} />
-              <div className="absolute right-0 mt-2 w-28 bg-[#0a0a0a] border border-zinc-800 rounded-md shadow-2xl z-50 py-1 flex flex-col overflow-hidden">
+              <div className="absolute right-0 mt-2 w-32 bg-[#1c1c22] border border-zinc-700 rounded-xl shadow-2xl z-50 p-1.5 flex flex-col">
                 {RANGES.map((r) => (
                   <button
                     key={r.value}
                     onClick={() => { setRange(r.value); setDropdownOpen(false); }}
-                    className={`text-left px-4 py-2 text-xs transition-colors hover:bg-zinc-800/50 ${range === r.value ? "text-white bg-zinc-800/30 font-medium" : "text-zinc-400"}`}
+                    className={`text-left px-3 py-1.5 rounded-lg text-xs transition-colors ${range === r.value ? "text-white bg-[#2c2c36] font-semibold" : "text-zinc-300 hover:bg-[#25252e] hover:text-white"}`}
                   >
                     {r.label}
                   </button>
@@ -179,37 +173,37 @@ function MetricChart({
       </div>
 
       {/* Chart body */}
-      <div className="h-[220px] w-full bg-[#000] rounded-b-xl relative z-10">
+      <div className="h-[230px] w-full bg-[#151519] rounded-b-xl px-2 pb-2 pt-1 relative z-10">
         {loading && data.length === 0 ? (
           <div className="w-full h-full flex items-center justify-center">
-            <Loader2 className="h-6 w-6 animate-spin text-zinc-800" />
+            <Loader2 className="h-6 w-6 animate-spin text-zinc-600" />
           </div>
         ) : (
           <ResponsiveContainer width="100%" height="100%">
 
             {/* ── Style 1: Smooth gradient area ─────────────────────────── */}
             {chartStyle === "area" ? (
-              <AreaChart data={data} margin={{ top: 20, right: 8, left: -22, bottom: 0 }}>
+              <AreaChart data={data} margin={{ top: 20, right: 12, left: -18, bottom: 2 }}>
                 <defs>
                   <linearGradient id={`grad-${feature}`} x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%"   stopColor={color} stopOpacity={0.5} />
+                    <stop offset="0%"   stopColor={color} stopOpacity={0.28} />
                     <stop offset="100%" stopColor={color} stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="2 4" vertical={false} stroke="#1a1a1a" />
-                <XAxis dataKey="date" tickFormatter={formatXAxis} stroke="#333" fontSize={10} tickLine={false} axisLine={false} dy={8} minTickGap={28} />
-                <YAxis stroke="#333" fontSize={10} tickLine={false} axisLine={false} allowDecimals={false} />
+                <CartesianGrid strokeDasharray="3 4" vertical={false} stroke="#26262f" />
+                <XAxis dataKey="date" tickFormatter={formatXAxis} stroke="#71717a" fontSize={11} tickLine={false} axisLine={false} dy={8} minTickGap={28} />
+                <YAxis stroke="#71717a" fontSize={11} tickLine={false} axisLine={false} allowDecimals={false} />
                 <Tooltip content={<SharedTooltip color={color} range={range} />} cursor={{ stroke: color, strokeWidth: 1, strokeOpacity: 0.3, strokeDasharray: "4 3" }} />
-                <Area type="monotone" dataKey="value" stroke={color} strokeWidth={2.5} fillOpacity={1} fill={`url(#grad-${feature})`} animationDuration={900} activeDot={{ r: 5, strokeWidth: 0, fill: color, style: { filter: `drop-shadow(0 0 6px ${color})` } }} />
+                <Area type="monotone" dataKey="value" stroke={color} strokeWidth={2.2} fillOpacity={1} fill={`url(#grad-${feature})`} animationDuration={900} activeDot={{ r: 4.5, strokeWidth: 1.5, stroke: "#151519", fill: color }} />
               </AreaChart>
 
             /* ── Style 2: Segmented square blocks ───────────────────────── */
             ) : chartStyle === "blocks" ? (
-              <BarChart data={data} margin={{ top: 16, right: 8, left: -22, bottom: 0 }} barCategoryGap="18%">
-                <CartesianGrid strokeDasharray="2 4" vertical={false} stroke="#1a1a1a" />
-                <XAxis dataKey="date" tickFormatter={formatXAxis} stroke="#333" fontSize={10} tickLine={false} axisLine={false} dy={8} minTickGap={28} />
-                <YAxis stroke="#333" fontSize={10} tickLine={false} axisLine={false} allowDecimals={false} />
-                <Tooltip content={<SharedTooltip color={color} range={range} />} cursor={{ fill: `${color}08` }} />
+              <BarChart data={data} margin={{ top: 16, right: 12, left: -18, bottom: 2 }} barCategoryGap="18%">
+                <CartesianGrid strokeDasharray="3 4" vertical={false} stroke="#26262f" />
+                <XAxis dataKey="date" tickFormatter={formatXAxis} stroke="#71717a" fontSize={11} tickLine={false} axisLine={false} dy={8} minTickGap={28} />
+                <YAxis stroke="#71717a" fontSize={11} tickLine={false} axisLine={false} allowDecimals={false} />
+                <Tooltip content={<SharedTooltip color={color} range={range} />} cursor={{ fill: "rgba(255,255,255,0.03)" }} />
                 <Bar dataKey="value" shape={<SquareBlockBar fill={color} />} radius={[2, 2, 0, 0]}>
                   {data.map((_, i) => (
                     <Cell key={i} fill={color} />
@@ -219,33 +213,33 @@ function MetricChart({
 
             /* ── Style 3: Thin bars + overlay line (Composed) ───────────── */
             ) : chartStyle === "bars-line" ? (
-              <ComposedChart data={data} margin={{ top: 20, right: 8, left: -22, bottom: 0 }}>
+              <ComposedChart data={data} margin={{ top: 20, right: 12, left: -18, bottom: 2 }}>
                 <defs>
                   <linearGradient id={`bar-grad-${feature}`} x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%"   stopColor={color} stopOpacity={0.6} />
-                    <stop offset="100%" stopColor={color} stopOpacity={0.1} />
+                    <stop offset="0%"   stopColor={color} stopOpacity={0.55} />
+                    <stop offset="100%" stopColor={color} stopOpacity={0.12} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="2 4" vertical={false} stroke="#1a1a1a" />
-                <XAxis dataKey="date" tickFormatter={formatXAxis} stroke="#333" fontSize={10} tickLine={false} axisLine={false} dy={8} minTickGap={28} />
-                <YAxis stroke="#333" fontSize={10} tickLine={false} axisLine={false} allowDecimals={false} />
-                <Tooltip content={<SharedTooltip color={color} range={range} />} cursor={{ fill: `${color}08` }} />
+                <CartesianGrid strokeDasharray="3 4" vertical={false} stroke="#26262f" />
+                <XAxis dataKey="date" tickFormatter={formatXAxis} stroke="#71717a" fontSize={11} tickLine={false} axisLine={false} dy={8} minTickGap={28} />
+                <YAxis stroke="#71717a" fontSize={11} tickLine={false} axisLine={false} allowDecimals={false} />
+                <Tooltip content={<SharedTooltip color={color} range={range} />} cursor={{ fill: "rgba(255,255,255,0.03)" }} />
                 <Bar dataKey="value" fill={`url(#bar-grad-${feature})`} radius={[3, 3, 0, 0]} barSize={10} />
-                <Line type="monotone" dataKey="value" stroke={color} strokeWidth={2.5} dot={false} activeDot={{ r: 5, fill: color, strokeWidth: 0, style: { filter: `drop-shadow(0 0 5px ${color})` } }} />
+                <Line type="monotone" dataKey="value" stroke={color} strokeWidth={2.2} dot={false} activeDot={{ r: 4.5, fill: color, strokeWidth: 1.5, stroke: "#151519" }} />
               </ComposedChart>
 
-            /* ── Style 4: Stepped staircase with glowing dots ───────────── */
+            /* ── Style 4: Stepped staircase with crisp dots ────────────── */
             ) : (
-              <AreaChart data={data} margin={{ top: 20, right: 8, left: -22, bottom: 0 }}>
+              <AreaChart data={data} margin={{ top: 20, right: 12, left: -18, bottom: 2 }}>
                 <defs>
                   <linearGradient id={`step-grad-${feature}`} x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%"   stopColor={color} stopOpacity={0.35} />
-                    <stop offset="100%" stopColor={color} stopOpacity={0.03} />
+                    <stop offset="0%"   stopColor={color} stopOpacity={0.28} />
+                    <stop offset="100%" stopColor={color} stopOpacity={0.02} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="2 4" vertical={false} stroke="#1a1a1a" />
-                <XAxis dataKey="date" tickFormatter={formatXAxis} stroke="#333" fontSize={10} tickLine={false} axisLine={false} dy={8} minTickGap={28} />
-                <YAxis stroke="#333" fontSize={10} tickLine={false} axisLine={false} allowDecimals={false} />
+                <CartesianGrid strokeDasharray="3 4" vertical={false} stroke="#26262f" />
+                <XAxis dataKey="date" tickFormatter={formatXAxis} stroke="#71717a" fontSize={11} tickLine={false} axisLine={false} dy={8} minTickGap={28} />
+                <YAxis stroke="#71717a" fontSize={11} tickLine={false} axisLine={false} allowDecimals={false} />
                 <Tooltip content={<SharedTooltip color={color} range={range} />} cursor={{ stroke: color, strokeWidth: 1, strokeOpacity: 0.25, strokeDasharray: "4 3" }} />
                 <Area
                   type="stepAfter"
@@ -256,7 +250,7 @@ function MetricChart({
                   fill={`url(#step-grad-${feature})`}
                   animationDuration={900}
                   dot={<StepDot fill={color} />}
-                  activeDot={{ r: 6, fill: color, strokeWidth: 0, style: { filter: `drop-shadow(0 0 7px ${color})` } }}
+                  activeDot={{ r: 5, fill: color, strokeWidth: 1.5, stroke: "#151519" }}
                 />
               </AreaChart>
             )}
@@ -325,7 +319,7 @@ function UsagesContent() {
   };
 
   return (
-    <div className="w-full flex flex-col min-h-full">
+    <div className="w-full flex flex-col min-h-full bg-black">
       <div className="p-8 w-full flex-1">
         <div className="max-w-[1440px] w-full mx-auto">
 
@@ -337,8 +331,7 @@ function UsagesContent() {
           </div>
 
           {/* ── 4 charts, each with a different shape ── */}
-          <div className="w-full mb-12 grid grid-cols-1 lg:grid-cols-2 gap-6 relative">
-            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[400px] bg-blue-500/4 blur-[130px] rounded-full pointer-events-none" />
+          <div className="w-full mb-10 grid grid-cols-1 lg:grid-cols-2 gap-6 relative">
 
             {/* 1 – Smooth area (hero metric) */}
             <MetricChart
@@ -378,59 +371,59 @@ function UsagesContent() {
           </div>
 
           {/* ── Recent Activity table ── */}
-          <div className="w-full border border-zinc-800 bg-[#0a0a0a] rounded-xl overflow-hidden mb-12">
-            <div className="p-5 border-b border-zinc-800">
-              <div className="flex items-center gap-2">
-                <Activity className="h-5 w-5 text-zinc-400" />
-                <h3 className="text-lg font-semibold text-white tracking-tight">Recent AI Activity</h3>
+          <div className="w-full border border-zinc-700/80 bg-[#18181b] rounded-xl overflow-hidden mb-12 shadow-[0_12px_28px_-14px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.06)]">
+            <div className="px-6 py-4 border-b border-zinc-700/75 bg-[#202026]">
+              <div className="flex items-center gap-2.5">
+                <Activity className="h-5 w-5 text-zinc-300" />
+                <h3 className="text-base font-semibold text-white tracking-tight">Recent AI Activity</h3>
               </div>
             </div>
 
             {loadingActivity ? (
               <div className="py-12 flex justify-center">
-                <Loader2 className="h-6 w-6 animate-spin text-zinc-600" />
+                <Loader2 className="h-6 w-6 animate-spin text-zinc-500" />
               </div>
             ) : recentActivity.length > 0 ? (
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-zinc-800/50 bg-zinc-900/10">
-                      <th className="py-3 px-5 text-xs font-semibold text-zinc-400 uppercase tracking-wider">Timestamp</th>
-                      <th className="py-3 px-5 text-xs font-semibold text-zinc-400 uppercase tracking-wider">Project</th>
-                      <th className="py-3 px-5 text-xs font-semibold text-zinc-400 uppercase tracking-wider">Action</th>
-                      <th className="py-3 px-5 text-xs font-semibold text-zinc-400 uppercase tracking-wider">Status</th>
+                    <tr className="border-b border-zinc-800 bg-[#1a1a20]">
+                      <th className="py-3 px-6 text-xs font-semibold text-zinc-400 uppercase tracking-wider">Timestamp</th>
+                      <th className="py-3 px-6 text-xs font-semibold text-zinc-400 uppercase tracking-wider">Project</th>
+                      <th className="py-3 px-6 text-xs font-semibold text-zinc-400 uppercase tracking-wider">Action</th>
+                      <th className="py-3 px-6 text-xs font-semibold text-zinc-400 uppercase tracking-wider">Status</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-zinc-800/50">
+                  <tbody className="divide-y divide-zinc-800/80">
                     {recentActivity.map((activity: any) => {
                       const fc = featureColors[activity.feature] || "#6366f1";
                       return (
-                        <tr key={activity._id} className="hover:bg-zinc-800/20 transition-colors">
-                          <td className="py-3 px-5 text-sm text-zinc-300 whitespace-nowrap font-mono">
+                        <tr key={activity._id} className="hover:bg-[#1f1f25] transition-colors">
+                          <td className="py-3.5 px-6 text-sm text-zinc-300 whitespace-nowrap">
                             {formatDateTime(activity.createdAt)}
                           </td>
-                          <td className="py-3 px-5">
+                          <td className="py-3.5 px-6">
                             {activity.projectId ? (
                               <div className="flex flex-col">
-                                <span className="text-sm font-medium text-zinc-200">{activity.projectId.repoName}</span>
-                                <span className="text-xs text-zinc-500">{activity.projectId.repoFullName}</span>
+                                <span className="text-sm font-medium text-white">{activity.projectId.repoName}</span>
+                                <span className="text-xs text-zinc-400">{activity.projectId.repoFullName}</span>
                               </div>
                             ) : (
                               <span className="text-sm text-zinc-500 italic">Unknown Project</span>
                             )}
                           </td>
-                          <td className="py-3 px-5">
+                          <td className="py-3.5 px-6">
                             <div
                               className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium border"
-                              style={{ background: `${fc}12`, color: fc, borderColor: `${fc}30` }}
+                              style={{ background: `${fc}14`, color: fc, borderColor: `${fc}35` }}
                             >
                               {getFeatureLabel(activity.feature)}
                             </div>
                           </td>
-                          <td className="py-3 px-5">
-                            <div className="flex items-center gap-1.5">
-                              <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_4px_#22c55e]" />
-                              <span className="text-sm text-zinc-300">Completed</span>
+                          <td className="py-3.5 px-6">
+                            <div className="flex items-center gap-2">
+                              <div className="w-2 h-2 rounded-full bg-emerald-500" />
+                              <span className="text-sm text-zinc-200">Completed</span>
                             </div>
                           </td>
                         </tr>
@@ -441,8 +434,8 @@ function UsagesContent() {
               </div>
             ) : (
               <div className="py-12 flex flex-col items-center justify-center text-center">
-                <Bot className="h-10 w-10 text-zinc-700 mb-3" />
-                <p className="text-zinc-400 font-medium">No recent AI activity found</p>
+                <Bot className="h-10 w-10 text-zinc-600 mb-3" />
+                <p className="text-zinc-300 font-medium">No recent AI activity found</p>
                 <p className="text-xs text-zinc-500 mt-1">Activities will appear here once you use AI features.</p>
               </div>
             )}

@@ -170,7 +170,7 @@ export async function generateProfilingPr({ project, user, github, repoOwner, re
       const helperRel = `src/tracepilot-browser-profiler.${isTs ? "ts" : "js"}`;
       const helperPath = getPath(helperRel);
 
-      const helperCode = `// Browser-safe Continuous Profiling (W3C JS Self-Profiling + LongTask + Heap)
+      const helperCode = `// Browser-safe Continuous Profiling (W3C JS Self-Profiling + LongAnimationFrame + LongTask + Heap)
 const PROFILE_ENDPOINT = '${profileEndpoint}';
 const PROJECT_ID = '${projectId}';
 const SERVICE_NAME = '${serviceName}';
@@ -194,25 +194,47 @@ export function startBrowserProfiling() {
     profilerInstance = null;
   }
 
-  // 2. Universal Main-Thread LongTask & Script Attribution fallback
+  // 2. Universal Main-Thread LongTask, LoAF & Measure Observers
   try {
     if (typeof PerformanceObserver === 'function') {
-      const obs = new PerformanceObserver((list) => {
-        for (const entry of list.getEntries()) {
-          const duration = Math.max(1, Math.round(entry.duration));
-          const attribution = entry.attribution?.[0]?.containerName || entry.attribution?.[0]?.name || 'script';
-          buffer.push({
-            stackTrace: ['browser', 'main-thread', entry.entryType || 'longtask', String(attribution)],
-            value: duration * 1000,
-          });
-        }
-      });
-      obs.observe({ entryTypes: ['longtask', 'measure'] });
+      const supported = PerformanceObserver.supportedEntryTypes || [];
+      if (supported.includes('long-animation-frame')) {
+        const loafObs = new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            const scripts = Array.isArray(entry.scripts) && entry.scripts.length > 0 ? entry.scripts : [null];
+            for (const s of scripts) {
+              const fn = s?.sourceFunctionName || s?.invoker || 'frame-work';
+              const src = s?.sourceURL ? String(s.sourceURL).split('/').pop() : 'script';
+              const dur = Math.max(1, Math.round((s?.duration || entry.duration || 10) * 1000));
+              buffer.push({
+                stackTrace: ['browser', 'render-loop', window.location.pathname || '/', String(src), String(fn)],
+                value: dur,
+              });
+            }
+          }
+        });
+        loafObs.observe({ type: 'long-animation-frame', buffered: true });
+      }
+      const obsTypes = ['longtask', 'measure'].filter((t) => supported.includes(t));
+      if (obsTypes.length > 0) {
+        const obs = new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            const duration = Math.max(1, Math.round(entry.duration));
+            const attribution = entry.attribution?.[0]?.containerName || entry.attribution?.[0]?.name || entry.name || 'script';
+            buffer.push({
+              stackTrace: ['browser', 'main-thread', entry.entryType || 'longtask', String(attribution)],
+              value: duration * 1000,
+            });
+          }
+        });
+        obs.observe({ entryTypes: obsTypes });
+      }
     }
   } catch {}
 
   const postSamples = (profileType, samples) => {
     if (!samples || samples.length === 0) return;
+    const payload = JSON.stringify({ profileType, serviceName: SERVICE_NAME, samples });
     fetch(PROFILE_ENDPOINT, {
       method: 'POST',
       headers: {
@@ -221,22 +243,33 @@ export function startBrowserProfiling() {
         'x-service-name': SERVICE_NAME,
         'x-profile-type': profileType,
       },
-      body: JSON.stringify({ profileType, serviceName: SERVICE_NAME, samples }),
-      keepalive: true,
+      body: payload,
+      keepalive: payload.length < 60000,
     }).catch(() => {});
   };
 
   const flush = async () => {
     const cpuSamples = buffer.splice(0, buffer.length);
 
-    // Sample initial navigation + paint if buffer had no longtasks yet
+    // Sample navigation/paint/resource timings when no blocking tasks were buffered
     if (cpuSamples.length === 0) {
+      const route = window.location.pathname || '/';
       const nav = performance.getEntriesByType('navigation')[0];
       if (nav) {
         cpuSamples.push({
-          stackTrace: ['browser', 'page-lifecycle', window.location.pathname || '/'],
+          stackTrace: ['browser', 'page-lifecycle', route, 'dom-interactive'],
           value: Math.max(1000, Math.round((nav.domInteractive || 50) * 1000)),
         });
+      }
+      const resources = performance.getEntriesByType('resource').slice(-10);
+      for (const r of resources) {
+        const name = String(r.name || '').split('?')[0].split('/').pop() || r.initiatorType || 'asset';
+        if (name && !String(r.name || '').includes('/profiles/v1/profiles')) {
+          cpuSamples.push({
+            stackTrace: ['browser', 'network-parse', route, r.initiatorType || 'fetch', name],
+            value: Math.max(1000, Math.round((r.duration || 5) * 1000)),
+          });
+        }
       }
     }
 
@@ -269,11 +302,18 @@ export function startBrowserProfiling() {
 
     const mem = performance.memory;
     if (mem?.usedJSHeapSize) {
+      const route = window.location.pathname || '/';
       postSamples('memory', [
         {
-          stackTrace: ['browser', 'v8-heap', window.location.pathname || '/'],
+          stackTrace: ['browser', 'v8-heap', route, 'usedJSHeapSize'],
           value: Math.round(mem.usedJSHeapSize),
         },
+        ...(mem.totalJSHeapSize
+          ? [{
+              stackTrace: ['browser', 'v8-heap', route, 'heapOverhead'],
+              value: Math.max(1, Math.round(mem.totalJSHeapSize - mem.usedJSHeapSize)),
+            }]
+          : []),
       ]);
     }
   };
@@ -307,11 +347,24 @@ Return ONLY the raw modified file content (no markdown fences).`;
     }
 
     // CASE B: Node.js Backends & Next.js Node server runtime
+    // Dual-engine: uses @datadog/pprof when its native binary loads on the host ABI,
+    // and automatically falls back to built-in V8 node:inspector + node:v8 (zero native dependencies, works on Node 18-24+).
     if (NODE_BACKEND_FRAMEWORKS.has(fw) || fw === "next") {
       const pkgJson = svc.manifests?.pkgJson ? structuredClone(svc.manifests.pkgJson) : null;
-      if (pkgJson && svc.manifests?.pkgFile) {
-        if (!pkgJson.dependencies) pkgJson.dependencies = {};
-        pkgJson.dependencies["@datadog/pprof"] = "^5.14.4";
+      const hasLockfile = Array.isArray(detected.cleanTree) && detected.cleanTree.includes(getPath("package-lock.json"));
+      const existingPprofVer =
+        pkgJson?.dependencies?.["@datadog/pprof"] ||
+        pkgJson?.optionalDependencies?.["@datadog/pprof"] ||
+        null;
+      const hasBrokenOrOldPprof = Boolean(existingPprofVer && /(^\^?3\.|^\^?4\.|3\.7\.0)/.test(String(existingPprofVer)));
+
+      if (pkgJson && svc.manifests?.pkgFile && (hasBrokenOrOldPprof || (!existingPprofVer && !hasLockfile))) {
+        if (pkgJson.dependencies?.["@datadog/pprof"]) {
+          pkgJson.dependencies["@datadog/pprof"] = "^5.21.0";
+        } else {
+          if (!pkgJson.optionalDependencies) pkgJson.optionalDependencies = {};
+          pkgJson.optionalDependencies["@datadog/pprof"] = "^5.21.0";
+        }
         await addBlob(getPath("package.json"), JSON.stringify(pkgJson, null, 2));
       }
 
@@ -334,17 +387,25 @@ Return ONLY the raw modified file content (no markdown fences).`;
 
       const nodeHelperCode = `${
         isEsm
-          ? "import * as pprof from '@datadog/pprof';"
-          : "const pprof = require('@datadog/pprof');"
+          ? "import inspector from 'node:inspector';\nimport v8 from 'node:v8';\nimport { createRequire } from 'node:module';\nconst _require = createRequire(import.meta.url);"
+          : "const inspector = require('node:inspector');\nconst v8 = require('node:v8');\nconst _require = require;"
       }
 
 const PROFILE_ENDPOINT = process.env.TRACEPILOT_PROFILE_URL || '${profileEndpoint}';
 const PROJECT_ID = process.env.TRACEPILOT_PROJECT_ID || '${projectId}';
 const SERVICE_NAME = process.env.TRACEPILOT_SERVICE_NAME || '${serviceName}';
 
+let pprof = null;
+try {
+  const mod = _require('@datadog/pprof');
+  if (mod?.time?.profile && mod?.heap?.profile && mod?.encode) {
+    pprof = mod;
+  }
+} catch {}
+
 let profilerStarted = false;
 
-async function postProfile(buf, profileType) {
+async function postBinaryProfile(buf, profileType) {
   if (!buf || !buf.length) return;
   try {
     const res = await fetch(PROFILE_ENDPOINT, {
@@ -357,12 +418,95 @@ async function postProfile(buf, profileType) {
       },
       body: buf,
     });
-    if (!res.ok) {
-      console.warn('[TracePilot Profiler] Upload returned HTTP ' + res.status);
-    }
+    if (!res.ok) console.warn('[TracePilot Profiler] Upload HTTP ' + res.status);
   } catch (err) {
     console.warn('[TracePilot Profiler] Upload skipped:', err?.message || err);
   }
+}
+
+async function postJsonSamples(samples, profileType) {
+  if (!samples || !samples.length) return;
+  try {
+    const res = await fetch(PROFILE_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-project-id': PROJECT_ID,
+        'x-service-name': SERVICE_NAME,
+        'x-profile-type': profileType,
+      },
+      body: JSON.stringify({ profileType, serviceName: SERVICE_NAME, samples }),
+    });
+    if (!res.ok) console.warn('[TracePilot Profiler] JSON upload HTTP ' + res.status);
+  } catch (err) {
+    console.warn('[TracePilot Profiler] JSON upload skipped:', err?.message || err);
+  }
+}
+
+function buildV8CpuSamples(profile) {
+  const nodes = profile?.nodes || [];
+  const nodeMap = new Map();
+  const parentMap = new Map();
+  for (const n of nodes) {
+    nodeMap.set(n.id, n);
+    if (Array.isArray(n.children)) {
+      for (const cid of n.children) parentMap.set(cid, n.id);
+    }
+  }
+  const agg = new Map();
+  for (const n of nodes) {
+    const hits = Number(n.hitCount || 0);
+    if (hits <= 0) continue;
+    const stack = [];
+    let cur = n;
+    const seen = new Set();
+    while (cur && !seen.has(cur.id)) {
+      seen.add(cur.id);
+      const cf = cur.callFrame || {};
+      const fn = cf.functionName || '(anonymous)';
+      if (fn !== '(root)' && fn !== '(idle)') {
+        const file = cf.url ? String(cf.url).split('/').pop() : 'native';
+        stack.unshift(fn + ' (' + file + ':' + ((cf.lineNumber ?? 0) + 1) + ')');
+      }
+      const pid = parentMap.get(cur.id);
+      cur = pid !== undefined ? nodeMap.get(pid) : undefined;
+    }
+    if (stack.length > 0) {
+      const key = stack.join(';');
+      agg.set(key, (agg.get(key) || 0) + hits * 1000000);
+    }
+  }
+  const list = Array.from(agg.entries()).map(([k, value]) => ({
+    stackTrace: ['nodejs', ...k.split(';')],
+    value,
+  }));
+  if (list.length === 0) {
+    list.push({ stackTrace: ['nodejs', 'event-loop', 'idle'], value: 1000000 });
+  }
+  return list;
+}
+
+function captureCpuViaInspector(durationMs = 5000) {
+  return new Promise((resolve, reject) => {
+    const session = new inspector.Session();
+    session.connect();
+    session.post('Profiler.enable', (err) => {
+      if (err) { try { session.disconnect(); } catch {} return reject(err); }
+      session.post('Profiler.setSamplingInterval', { interval: 1000 }, () => {
+        session.post('Profiler.start', (err2) => {
+          if (err2) { try { session.disconnect(); } catch {} return reject(err2); }
+          const t = setTimeout(() => {
+            session.post('Profiler.stop', (err3, res) => {
+              try { session.disconnect(); } catch {}
+              if (err3) return reject(err3);
+              resolve(buildV8CpuSamples(res?.profile));
+            });
+          }, durationMs);
+          t.unref?.();
+        });
+      });
+    });
+  });
 }
 
 ${isEsm ? "export " : ""}function startNodeProfiling() {
@@ -370,10 +514,13 @@ ${isEsm ? "export " : ""}function startNodeProfiling() {
   if (${fw === "next" ? "process.env.NEXT_RUNTIME && process.env.NEXT_RUNTIME !== 'nodejs'" : "false"}) return;
   profilerStarted = true;
 
-  try {
-    pprof.heap.start(128 * 1024, 64);
-  } catch (err) {
-    console.warn('[TracePilot Profiler] Heap profiler init failed:', err?.message || err);
+  if (pprof) {
+    try {
+      pprof.heap.start(128 * 1024, 64);
+    } catch (err) {
+      console.warn('[TracePilot Profiler] Native heap init failed, using V8 inspector fallback:', err?.message || err);
+      pprof = null;
+    }
   }
 
   let running = false;
@@ -381,13 +528,26 @@ ${isEsm ? "export " : ""}function startNodeProfiling() {
     if (running) return;
     running = true;
     try {
-      const cpuProf = await pprof.time.profile({ durationMillis: 5000 });
-      const cpuBuf = await pprof.encode(cpuProf);
-      await postProfile(cpuBuf, 'cpu');
+      if (pprof) {
+        const cpuProf = await pprof.time.profile({ durationMillis: 5000 });
+        const cpuBuf = await pprof.encode(cpuProf);
+        await postBinaryProfile(cpuBuf, 'cpu');
 
-      const heapProf = pprof.heap.profile();
-      const heapBuf = await pprof.encode(heapProf);
-      await postProfile(heapBuf, 'memory');
+        const heapProf = pprof.heap.profile();
+        const heapBuf = await pprof.encode(heapProf);
+        await postBinaryProfile(heapBuf, 'memory');
+      } else {
+        const cpuSamples = await captureCpuViaInspector(5000);
+        await postJsonSamples(cpuSamples, 'cpu');
+
+        const heapSamples = v8.getHeapSpaceStatistics()
+          .map((s) => ({
+            stackTrace: ['nodejs', 'v8-heap', s.space_name],
+            value: Math.max(0, Math.round(s.space_used_size)),
+          }))
+          .filter((s) => s.value > 0);
+        await postJsonSamples(heapSamples, 'memory');
+      }
     } catch (err) {
       console.warn('[TracePilot Profiler] Sample error:', err?.message || err);
     } finally {
@@ -600,8 +760,8 @@ export async function verifyProfilingDeep({ project, user, req }) {
     }
   }
 
-  // 3. GitHub check for open profiling PR or profiler files
-  const repoCheck = { checked: false, profilerFound: false, openPrUrl: null, openPrNumber: null, matchedFiles: [] };
+  // 3. GitHub check for open profiling PR, profiler files, or incompatible @datadog/pprof versions
+  const repoCheck = { checked: false, profilerFound: false, openPrUrl: null, openPrNumber: null, matchedFiles: [], warnings: [] };
   if (user?.githubAccessTokenEncrypted) {
     try {
       const { GitHubService } = await import("../providers/github.service.js");
@@ -623,7 +783,18 @@ export async function verifyProfilingDeep({ project, user, req }) {
         const pkgPaths = tree.filter((p) => p === "package.json" || (p.endsWith("/package.json") && !p.includes("node_modules"))).slice(0, 4);
         for (const pp of pkgPaths) {
           const pkgFile = await github.getFileContent(repoOwner, repoName, pp, branch).catch(() => null);
-          if (pkgFile?.content?.includes("@datadog/pprof")) profilerMatches.push(pp);
+          if (pkgFile?.content?.includes("@datadog/pprof")) {
+            profilerMatches.push(pp);
+            try {
+              const pkgJson = JSON.parse(pkgFile.content);
+              const ver = String(pkgJson?.dependencies?.["@datadog/pprof"] || pkgJson?.optionalDependencies?.["@datadog/pprof"] || "");
+              if (/3\.7\.0/.test(ver)) {
+                repoCheck.warnings.push(`${pp} pins @datadog/pprof@${ver}, which does not exist on npm and breaks builds.`);
+              } else if (/(^\^?3\.|^\^?4\.)/.test(ver)) {
+                repoCheck.warnings.push(`${pp} uses legacy @datadog/pprof@${ver} (lacks Node 22/24 prebuilds). Re-run AI Inject to add node:inspector fallback.`);
+              }
+            } catch {}
+          }
         }
 
         try {
@@ -644,6 +815,58 @@ export async function verifyProfilingDeep({ project, user, req }) {
         repoCheck.checked = true;
         repoCheck.matchedFiles = profilerMatches;
         repoCheck.profilerFound = profilerMatches.length > 0;
+      }
+    } catch {}
+  }
+
+  // 3b. ClickHouse spans diagnostics when 0 samples are present (detects CORS / upload failures or Node 24 ABI issues)
+  const diagnostics = [...(repoCheck.warnings || [])];
+  if (services.length === 0 && !clickhouseError) {
+    try {
+      const { clickhouse } = await import("../../config/clickhouse.js");
+      const failRs = await clickhouse.query({
+        query: `
+          SELECT count() AS cnt,
+                 any(attributes['http.status_code']) AS statusCode,
+                 any(attributes['http.status_text']) AS statusText,
+                 any(attributes['http.url']) AS url
+          FROM spans
+          WHERE project_id IN ({ids:Array(String)})
+            AND start_time >= now() - INTERVAL 24 HOUR
+            AND position(lower(toString(attributes['http.url'])), '/profiles/v1/profiles') > 0
+            AND toString(attributes['http.status_code']) != '202'
+        `,
+        query_params: { ids: candidateIds },
+        format: "JSONEachRow",
+      });
+      const failRows = await failRs.json();
+      const failedCount = Number(failRows?.[0]?.cnt || 0);
+      if (failedCount > 0) {
+        const sc = String(failRows[0].statusCode || "0");
+        const st = String(failRows[0].statusText || "Failed to fetch");
+        diagnostics.push(
+          sc === "0"
+            ? `Browser profiler attempted ${failedCount} POST(s) to ${failRows[0].url || "ingest endpoint"} but hit network/CORS error ("${st}"). Ensure the DeployAI ingest server is updated/deployed with Access-Control-Allow-Headers including traceparent.`
+            : `Profiler endpoint returned HTTP ${sc} (${st}) on ${failedCount} upload attempt(s).`
+        );
+      }
+
+      const rtRs = await clickhouse.query({
+        query: `
+          SELECT any(attributes['process.runtime.version']) AS nodeVer
+          FROM spans
+          WHERE project_id IN ({ids:Array(String)})
+            AND start_time >= now() - INTERVAL 24 HOUR
+            AND attributes['process.runtime.name'] = 'nodejs'
+        `,
+        query_params: { ids: candidateIds },
+        format: "JSONEachRow",
+      });
+      const rtRows = await rtRs.json();
+      const nodeVer = String(rtRows?.[0]?.nodeVer || "").trim();
+      const major = Number(nodeVer.split(".")[0] || 0);
+      if (major >= 22 && !repoCheck.matchedFiles?.some((f) => f.includes("tracepilot-node-profiler"))) {
+        diagnostics.push(`Backend is running Node.js v${nodeVer} without tracepilot-node-profiler (V8 node:inspector fallback); @datadog/pprof lacks prebuilt binaries on Node ${major}. Run Analyze & Auto-Inject (AI) to upgrade backend profiling.`);
       }
     } catch {}
   }
@@ -680,6 +903,8 @@ export async function verifyProfilingDeep({ project, user, req }) {
   if (!verified) {
     if (clickhouseError) {
       message = `ClickHouse error while querying profiles: ${clickhouseError}`;
+    } else if (diagnostics.length > 0) {
+      message = diagnostics.join(" ");
     } else if (repoCheck.openPrNumber && !repoCheck.profilerFound) {
       message = `Profiling PR #${repoCheck.openPrNumber} is still open on GitHub. Merge it and redeploy before verifying.`;
     } else if (repoCheck.checked && !repoCheck.profilerFound) {
@@ -696,6 +921,7 @@ export async function verifyProfilingDeep({ project, user, req }) {
     memorySamples,
     lastEventAt: lastEventAt ? lastEventAt.toISOString() : null,
     repoCheck,
+    diagnostics,
     liveProbe,
     clickhouseError,
     message,
