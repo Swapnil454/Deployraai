@@ -25,6 +25,8 @@ import logPipelinesRoutes from "./routes/logPipelines.routes.js";
 import incidentRoutes from "./routes/incident.routes.js";
 import internalRoutes from "./routes/internal.routes.js";
 import uptimeCronRoutes from "./routes/uptimeCron.routes.js";
+import firewallRoutes from "./routes/firewall.routes.js";
+import { getPublicFirewallPolicy } from "./controllers/firewall.controller.js";
 import "./workflows/index.js"; // Register workflows
 
 const app = express();
@@ -53,6 +55,16 @@ app.use("/api/observability/rum", openIngestCors);
 app.use("/api/observability/vitals", openIngestCors);
 app.use("/api/observability/v1/vitals", openIngestCors);
 app.use("/api/observability/profiles/v1", openIngestCors);
+
+const firewallPolicyLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 600,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: "Too many policy polls" },
+});
+app.options("/api/firewall/:projectId/policy", openIngestCors);
+app.get("/api/firewall/:projectId/policy", openIngestCors, firewallPolicyLimiter, getPublicFirewallPolicy);
 
 app.use("/api/analytics", async (req, res, next) => {
     try {
@@ -120,6 +132,7 @@ app.use("/api/projects", incidentRoutes);
 app.use("/api/public/status", statusRoutes);
 app.use("/api/internal", internalRoutes);
 app.use("/api/uptime-cron", uptimeCronRoutes);
+app.use("/api/firewall", firewallRoutes);
 
 // Generic /api mounts MUST go last to prevent their global middleware from swallowing specific routes
 app.use("/api", domainRoutes);

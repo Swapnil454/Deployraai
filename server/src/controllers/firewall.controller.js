@@ -1,0 +1,961 @@
+import crypto from "crypto";
+import net from "net";
+import dns from "dns/promises";
+import Project from "../models/Project.js";
+import Deployment from "../models/Deployment.js";
+import DomainSetup from "../models/DomainSetup.js";
+import ConnectedAccount from "../models/ConnectedAccount.js";
+import User from "../models/User.js";
+import { FirewallConfig, FirewallAuditLog } from "../models/FirewallConfig.js";
+import { BoundedCache } from "../utils/BoundedCache.js";
+import { decryptSecret } from "../utils/encryption.js";
+import { GitHubService } from "../services/providers/github.service.js";
+import {
+  getVercelToken,
+  updateVercelAttackMode,
+  updateVercelFirewallConfig,
+} from "../services/providers/vercel.service.js";
+
+const policyCache = new BoundedCache(2000);
+const integrityCache = new BoundedCache(200);
+const POLICY_INVALID_SENTINEL = Object.freeze({ notFound: true });
+
+const ALLOWED_ACTIONS = new Set(["allow", "deny", "challenge", "log", "rate_limit"]);
+const ALLOWED_FIELDS = new Set(["path", "ip", "country", "user_agent", "method", "query"]);
+const ALLOWED_OPERATORS = new Set(["eq", "neq", "contains", "starts_with"]);
+const ALLOWED_BOT_MODES = new Set(["off", "log", "challenge", "block"]);
+
+const MAX_CUSTOM_RULES = 100;
+const MAX_IP_ENTRIES = 500;
+const MAX_HTML_SCAN_BYTES = 512 * 1024; // 512 KB cap protects Node heap during integrity scans
+
+const PRIVATE_IP_PATTERNS = [
+  /^127\./,
+  /^10\./,
+  /^192\.168\./,
+  /^172\.(1[6-9]|2\d|3[01])\./,
+  /^169\.254\./,
+  /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./,
+  /^0\./,
+  /^::1$/,
+  /^fc00:/i,
+  /^fd/i,
+  /^fe80:/i,
+];
+
+function isPrivateOrLoopbackHost(hostname) {
+  if (!hostname) return true;
+  const lower = String(hostname).toLowerCase().trim();
+  if (lower === "localhost" || lower.endsWith(".local") || lower.endsWith(".internal")) {
+    return true;
+  }
+  const ipType = net.isIP(lower);
+  if (ipType === 4 || ipType === 6) {
+    return PRIVATE_IP_PATTERNS.some((re) => re.test(lower));
+  }
+  return false;
+}
+
+async function assertTargetHostSafe(parsedUrl) {
+  if (!parsedUrl || (parsedUrl.protocol !== "https:" && parsedUrl.protocol !== "http:")) {
+    throw new Error("Invalid URL protocol");
+  }
+  if (isPrivateOrLoopbackHost(parsedUrl.hostname)) {
+    throw new Error(`Scanning private or loopback host (${parsedUrl.hostname}) is forbidden`);
+  }
+  const [v4, v6] = await Promise.all([
+    dns.resolve4(parsedUrl.hostname).catch(() => []),
+    dns.resolve6(parsedUrl.hostname).catch(() => []),
+  ]);
+  const addrs = [...v4, ...v6];
+  if (addrs.length === 0) {
+    throw new Error(`Hostname ${parsedUrl.hostname} did not resolve`);
+  }
+  if (addrs.some((addr) => PRIVATE_IP_PATTERNS.some((re) => re.test(addr)))) {
+    throw new Error(`DNS resolved ${parsedUrl.hostname} to a restricted IP`);
+  }
+}
+
+function invalidateProjectPolicyCache(projectDocOrId) {
+  if (!projectDocOrId) return;
+  if (typeof projectDocOrId === "string") {
+    policyCache.delete(projectDocOrId);
+    return;
+  }
+  if (projectDocOrId._id) policyCache.delete(String(projectDocOrId._id));
+  if (projectDocOrId.slug) policyCache.delete(projectDocOrId.slug);
+  if (projectDocOrId.analytics?.rumWriteKey) policyCache.delete(projectDocOrId.analytics.rumWriteKey);
+}
+
+function buildPublicPolicyPayload(configDoc) {
+  return {
+    firewallEnabled: configDoc?.firewallEnabled !== false,
+    attackModeEnabled: Boolean(configDoc?.attackModeEnabled),
+    systemMitigationsEnabled: configDoc?.systemMitigationsEnabled !== false,
+    botProtectionMode: ALLOWED_BOT_MODES.has(configDoc?.botProtectionMode)
+      ? configDoc.botProtectionMode
+      : "off",
+    rules: Array.isArray(configDoc?.rules)
+      ? configDoc.rules.map((r) => ({
+          id: r.id,
+          name: r.name,
+          enabled: r.enabled !== false,
+          priority: Number(r.priority || 100),
+          action: r.action,
+          conditionField: r.conditionField,
+          operator: r.operator || "starts_with",
+          value: r.value,
+          rateLimitMax: Number(r.rateLimitMax || 60),
+          rateLimitWindowSec: Number(r.rateLimitWindowSec || 60),
+        }))
+      : [],
+    ipBlocks: Array.isArray(configDoc?.ipBlocks)
+      ? configDoc.ipBlocks.map((ip) => ({
+          id: ip.id,
+          ipOrCidr: ip.ipOrCidr,
+          action: ip.action === "bypass" ? "bypass" : "deny",
+          notes: ip.notes || "",
+        }))
+      : [],
+    updatedAt: configDoc?.updatedAt ? new Date(configDoc.updatedAt).toISOString() : new Date().toISOString(),
+  };
+}
+
+async function resolveProjectByIdentifier(rawId) {
+  const clean = String(rawId || "").trim();
+  if (!clean || !/^[a-zA-Z0-9_.:-]{6,128}$/.test(clean)) return null;
+  const orClauses = [{ slug: clean }, { "analytics.rumWriteKey": clean }];
+  if (/^[0-9a-fA-F]{24}$/.test(clean)) {
+    orClauses.unshift({ _id: clean });
+  }
+  return Project.findOne({ $or: orClauses })
+    .select("_id userId repoOwner repoName repoFullName slug defaultBranch selectedBranch analytics configuration")
+    .lean()
+    .catch(() => null);
+}
+
+async function ensureFirewallConfig(projectId, userId) {
+  let doc = await FirewallConfig.findOne({ projectId });
+  if (!doc) {
+    doc = await FirewallConfig.create({
+      projectId,
+      userId,
+      firewallEnabled: true,
+      attackModeEnabled: false,
+      systemMitigationsEnabled: true,
+      botProtectionMode: "off",
+      rules: [],
+      ipBlocks: [],
+    });
+  }
+  return doc;
+}
+
+async function recordAuditLog({ projectId, userId, actor, actionType, summary, details }) {
+  try {
+    return await FirewallAuditLog.create({
+      projectId,
+      userId,
+      actor: actor || "workspace-user",
+      actionType,
+      summary,
+      details,
+    });
+  } catch (err) {
+    console.warn("[Firewall] Failed to write audit log:", err?.message);
+    return null;
+  }
+}
+
+async function syncFirewallToVercelBestEffort(userId, projectDoc, configDoc, mode = "full") {
+  const vercelProjectId = projectDoc?.configuration?.vercelProjectId;
+  if (!vercelProjectId) {
+    return { synced: false, skipped: true, reason: "No Vercel project linked" };
+  }
+
+  let token = null;
+  try {
+    token = await getVercelToken(userId);
+  } catch {
+    token = null;
+  }
+  if (!token) {
+    return { synced: false, skipped: true, reason: "Vercel account not connected" };
+  }
+
+  try {
+    if (mode === "attack_mode" || mode === "full") {
+      await updateVercelAttackMode(token, vercelProjectId, Boolean(configDoc.attackModeEnabled));
+    }
+    if (mode === "config" || mode === "full") {
+      const ips = (configDoc.ipBlocks || []).slice(0, 100).map((entry) => ({
+        ip: entry.ipOrCidr,
+        action: entry.action === "bypass" ? "bypass" : "deny",
+        notes: entry.notes || "",
+      }));
+      await updateVercelFirewallConfig(token, vercelProjectId, {
+        firewallEnabled: Boolean(configDoc.firewallEnabled),
+        ips,
+      });
+    }
+    const syncState = { synced: true, lastSyncedAt: new Date(), error: null };
+    await FirewallConfig.updateOne({ _id: configDoc._id }, { $set: { vercelSync: syncState } });
+    return syncState;
+  } catch (err) {
+    const errMsg = err?.message || "Vercel firewall sync unavailable on current plan";
+    const syncState = { synced: false, lastSyncedAt: new Date(), error: errMsg.slice(0, 240) };
+    await FirewallConfig.updateOne({ _id: configDoc._id }, { $set: { vercelSync: syncState } }).catch(() => {});
+    return syncState;
+  }
+}
+
+function normalizeHttpsUrl(raw) {
+  if (!raw || typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return `https://${trimmed}`;
+}
+
+async function resolveProjectLiveUrls(projectId) {
+  const [domains, deployments] = await Promise.all([
+    DomainSetup.find({
+      projectId,
+      status: { $in: ["active", "partially_active", "pending_dns", "verifying"] },
+    })
+      .sort({ isPrimary: -1, updatedAt: -1 })
+      .limit(5)
+      .lean(),
+    Deployment.find({
+      projectId,
+      type: { $in: ["frontend", "full"] },
+      status: { $in: ["success", "completed"] },
+    })
+      .sort({ createdAt: -1 })
+      .limit(5)
+      .lean(),
+  ]);
+
+  const candidates = [];
+  for (const d of domains) {
+    if (d.frontendDomain) candidates.push(normalizeHttpsUrl(d.frontendDomain));
+    if (d.wwwDomain) candidates.push(normalizeHttpsUrl(d.wwwDomain));
+    if (d.rootDomain) candidates.push(normalizeHttpsUrl(d.rootDomain));
+  }
+  for (const dep of deployments) {
+    candidates.push(
+      normalizeHttpsUrl(dep.finalSummary?.frontendUrl),
+      normalizeHttpsUrl(dep.deploymentUrl),
+      normalizeHttpsUrl(dep.previewUrl),
+      normalizeHttpsUrl(dep.providerUrl)
+    );
+  }
+
+  const unique = [];
+  const seen = new Set();
+  for (const urlStr of candidates) {
+    if (!urlStr) continue;
+    try {
+      const parsed = new URL(urlStr);
+      if (isPrivateOrLoopbackHost(parsed.hostname)) continue;
+      const origin = parsed.origin;
+      if (!seen.has(origin)) {
+        seen.add(origin);
+        unique.push(origin);
+      }
+    } catch {
+      // Ignore malformed URLs
+    }
+  }
+  return unique;
+}
+
+// ---------------------------------------------------------------------------
+// 1. Public Edge/Middleware Policy Endpoint (cached in BoundedCache)
+// ---------------------------------------------------------------------------
+export const getPublicFirewallPolicy = async (req, res) => {
+  try {
+    const projectId = String(req.params.projectId || "").trim();
+    if (!projectId || !/^[a-zA-Z0-9_.:-]{6,128}$/.test(projectId)) {
+      return res.status(400).json({ error: "Invalid projectId" });
+    }
+
+    const cached = policyCache.get(projectId);
+    if (cached) {
+      if (cached === POLICY_INVALID_SENTINEL) {
+        return res.status(404).json({ error: "Project not found" });
+      }
+      res.set("Cache-Control", "public, max-age=15, s-maxage=30, stale-while-revalidate=30");
+      return res.json(cached);
+    }
+
+    const project = await resolveProjectByIdentifier(projectId);
+    if (!project) {
+      policyCache.set(projectId, POLICY_INVALID_SENTINEL, 15_000);
+      return res.status(404).json({ error: "Project not found" });
+    }
+
+    const configDoc = await FirewallConfig.findOne({ projectId: project._id }).lean();
+    const payload = buildPublicPolicyPayload(configDoc);
+    policyCache.set(projectId, payload, 30_000);
+    policyCache.set(String(project._id), payload, 30_000);
+
+    res.set("Cache-Control", "public, max-age=15, s-maxage=30, stale-while-revalidate=30");
+    return res.json(payload);
+  } catch (err) {
+    console.error("[Firewall] getPublicFirewallPolicy failed:", err?.message);
+    return res.status(500).json({ error: "Failed to load firewall policy" });
+  }
+};
+
+// ---------------------------------------------------------------------------
+// 2. Dashboard Config + Audit Log + Capabilities
+// ---------------------------------------------------------------------------
+export const getFirewallOverviewConfig = async (req, res) => {
+  try {
+    const projectId = String(req.params.projectId || "").trim();
+    const project = await Project.findById(projectId)
+      .select("_id userId repoOwner repoName repoFullName slug analytics configuration")
+      .lean();
+    if (!project) return res.status(404).json({ error: "Project not found" });
+
+    const [configDoc, auditLogs, liveUrls] = await Promise.all([
+      ensureFirewallConfig(project._id, req.user.userId),
+      FirewallAuditLog.find({ projectId: project._id })
+        .sort({ createdAt: -1 })
+        .limit(50)
+        .lean(),
+      resolveProjectLiveUrls(project._id),
+    ]);
+
+    return res.json({
+      config: configDoc.toObject ? configDoc.toObject() : configDoc,
+      auditLogs,
+      capabilities: {
+        hasVercel: Boolean(project.configuration?.vercelProjectId),
+        vercelProjectId: project.configuration?.vercelProjectId || null,
+        frontendPlatform: project.configuration?.frontendPlatform || null,
+        backendPlatform: project.configuration?.backendPlatform || null,
+        trackingId: project.analytics?.trackingId || null,
+        rumWriteKey: project.analytics?.rumWriteKey || null,
+        liveUrl: liveUrls[0] || null,
+        liveUrls,
+      },
+    });
+  } catch (err) {
+    console.error("[Firewall] getFirewallOverviewConfig failed:", err?.message);
+    return res.status(500).json({ error: "Failed to load firewall configuration" });
+  }
+};
+
+// ---------------------------------------------------------------------------
+// 3. Settings Update (Attack Mode, System Mitigations, Bot Protection)
+// ---------------------------------------------------------------------------
+export const updateFirewallSettings = async (req, res) => {
+  try {
+    const projectId = String(req.params.projectId || "").trim();
+    const project = await Project.findById(projectId)
+      .select("_id userId slug analytics configuration")
+      .lean();
+    if (!project) return res.status(404).json({ error: "Project not found" });
+
+    const configDoc = await ensureFirewallConfig(project._id, req.user.userId);
+    const updates = {};
+    const changedFields = [];
+
+    if (typeof req.body?.firewallEnabled === "boolean" && req.body.firewallEnabled !== configDoc.firewallEnabled) {
+      updates.firewallEnabled = req.body.firewallEnabled;
+      changedFields.push(`Firewall ${req.body.firewallEnabled ? "enabled" : "disabled"}`);
+    }
+    if (typeof req.body?.attackModeEnabled === "boolean" && req.body.attackModeEnabled !== configDoc.attackModeEnabled) {
+      updates.attackModeEnabled = req.body.attackModeEnabled;
+      changedFields.push(`Attack Challenge Mode ${req.body.attackModeEnabled ? "enabled" : "disabled"}`);
+    }
+    if (
+      typeof req.body?.systemMitigationsEnabled === "boolean" &&
+      req.body.systemMitigationsEnabled !== configDoc.systemMitigationsEnabled
+    ) {
+      updates.systemMitigationsEnabled = req.body.systemMitigationsEnabled;
+      changedFields.push(`System Mitigations ${req.body.systemMitigationsEnabled ? "enabled" : "paused"}`);
+    }
+    if (typeof req.body?.botProtectionMode === "string") {
+      if (!ALLOWED_BOT_MODES.has(req.body.botProtectionMode)) {
+        return res.status(400).json({ error: "Invalid botProtectionMode" });
+      }
+      if (req.body.botProtectionMode !== configDoc.botProtectionMode) {
+        updates.botProtectionMode = req.body.botProtectionMode;
+        changedFields.push(`Bot Protection set to ${req.body.botProtectionMode}`);
+      }
+    }
+
+    if (Object.keys(updates).length > 0) {
+      Object.assign(configDoc, updates);
+      await configDoc.save();
+    }
+
+    invalidateProjectPolicyCache(project);
+
+    const summary = changedFields.length > 0 ? changedFields.join(" · ") : "Firewall settings saved";
+    const [auditLog, vercelSync] = await Promise.all([
+      recordAuditLog({
+        projectId: project._id,
+        userId: req.user.userId,
+        actor: req.user.email || req.user.username || "workspace-user",
+        actionType: typeof updates.attackModeEnabled === "boolean" ? "attack_mode_updated" : "settings_updated",
+        summary,
+        details: updates,
+      }),
+      syncFirewallToVercelBestEffort(
+        req.user.userId,
+        project,
+        configDoc,
+        typeof updates.attackModeEnabled === "boolean" ? "attack_mode" : "config"
+      ),
+    ]);
+
+    const freshConfig = await FirewallConfig.findById(configDoc._id).lean();
+    return res.json({ config: freshConfig, auditLog, vercelSync });
+  } catch (err) {
+    console.error("[Firewall] updateFirewallSettings failed:", err?.message);
+    return res.status(500).json({ error: "Failed to update firewall settings" });
+  }
+};
+
+// ---------------------------------------------------------------------------
+// 4. Custom WAF Rules CRUD
+// ---------------------------------------------------------------------------
+export const createFirewallRule = async (req, res) => {
+  try {
+    const projectId = String(req.params.projectId || "").trim();
+    const project = await Project.findById(projectId).select("_id slug analytics configuration").lean();
+    if (!project) return res.status(404).json({ error: "Project not found" });
+
+    const { name, action, conditionField, operator, value, priority, rateLimitMax, rateLimitWindowSec } = req.body || {};
+
+    const cleanName = String(name || "").trim().slice(0, 80);
+    const cleanValue = String(value || "").trim();
+    if (!cleanName || !cleanValue || cleanValue.length > 256) {
+      return res.status(400).json({ error: "Rule name and condition value (1..256 chars) are required" });
+    }
+    if (!ALLOWED_ACTIONS.has(action)) {
+      return res.status(400).json({ error: "Invalid rule action" });
+    }
+    if (!ALLOWED_FIELDS.has(conditionField)) {
+      return res.status(400).json({ error: "Invalid rule conditionField" });
+    }
+    const cleanOperator = ALLOWED_OPERATORS.has(operator) ? operator : "starts_with";
+
+    const configDoc = await ensureFirewallConfig(project._id, req.user.userId);
+    if ((configDoc.rules || []).length >= MAX_CUSTOM_RULES) {
+      return res.status(400).json({ error: `Maximum ${MAX_CUSTOM_RULES} custom firewall rules per project` });
+    }
+
+    const newRule = {
+      id: `rule_${crypto.randomBytes(6).toString("hex")}`,
+      name: cleanName,
+      enabled: true,
+      priority: Math.max(1, Math.min(1000, Math.round(Number(priority) || 100))),
+      action,
+      conditionField,
+      operator: cleanOperator,
+      value: cleanValue,
+      rateLimitMax: Math.max(1, Math.min(10000, Math.round(Number(rateLimitMax) || 60))),
+      rateLimitWindowSec: Math.max(1, Math.min(3600, Math.round(Number(rateLimitWindowSec) || 60))),
+    };
+
+    configDoc.rules.push(newRule);
+    await configDoc.save();
+    invalidateProjectPolicyCache(project);
+
+    const auditLog = await recordAuditLog({
+      projectId: project._id,
+      userId: req.user.userId,
+      actor: req.user.email || req.user.username || "workspace-user",
+      actionType: "rule_created",
+      summary: `Created ${newRule.action.toUpperCase()} rule "${newRule.name}" (${newRule.conditionField} ${newRule.operator} ${newRule.value})`,
+      details: newRule,
+    });
+
+    return res.status(201).json({ config: configDoc.toObject(), rule: newRule, auditLog });
+  } catch (err) {
+    console.error("[Firewall] createFirewallRule failed:", err?.message);
+    return res.status(500).json({ error: "Failed to create firewall rule" });
+  }
+};
+
+export const toggleFirewallRule = async (req, res) => {
+  try {
+    const projectId = String(req.params.projectId || "").trim();
+    const ruleId = String(req.params.ruleId || "").trim();
+    const project = await Project.findById(projectId).select("_id slug analytics").lean();
+    if (!project) return res.status(404).json({ error: "Project not found" });
+
+    const configDoc = await ensureFirewallConfig(project._id, req.user.userId);
+    const rule = (configDoc.rules || []).find((r) => r.id === ruleId);
+    if (!rule) return res.status(404).json({ error: "Rule not found" });
+
+    rule.enabled = typeof req.body?.enabled === "boolean" ? req.body.enabled : !rule.enabled;
+    await configDoc.save();
+    invalidateProjectPolicyCache(project);
+
+    const auditLog = await recordAuditLog({
+      projectId: project._id,
+      userId: req.user.userId,
+      actor: req.user.email || req.user.username || "workspace-user",
+      actionType: "rule_toggled",
+      summary: `${rule.enabled ? "Enabled" : "Paused"} rule "${rule.name}"`,
+      details: { ruleId, enabled: rule.enabled },
+    });
+
+    return res.json({ config: configDoc.toObject(), rule, auditLog });
+  } catch (err) {
+    console.error("[Firewall] toggleFirewallRule failed:", err?.message);
+    return res.status(500).json({ error: "Failed to toggle firewall rule" });
+  }
+};
+
+export const deleteFirewallRule = async (req, res) => {
+  try {
+    const projectId = String(req.params.projectId || "").trim();
+    const ruleId = String(req.params.ruleId || "").trim();
+    const project = await Project.findById(projectId).select("_id slug analytics").lean();
+    if (!project) return res.status(404).json({ error: "Project not found" });
+
+    const configDoc = await ensureFirewallConfig(project._id, req.user.userId);
+    const existing = (configDoc.rules || []).find((r) => r.id === ruleId);
+    if (!existing) return res.status(404).json({ error: "Rule not found" });
+
+    configDoc.rules = configDoc.rules.filter((r) => r.id !== ruleId);
+    await configDoc.save();
+    invalidateProjectPolicyCache(project);
+
+    const auditLog = await recordAuditLog({
+      projectId: project._id,
+      userId: req.user.userId,
+      actor: req.user.email || req.user.username || "workspace-user",
+      actionType: "rule_deleted",
+      summary: `Deleted rule "${existing.name}"`,
+      details: { ruleId, name: existing.name },
+    });
+
+    return res.json({ config: configDoc.toObject(), auditLog });
+  } catch (err) {
+    console.error("[Firewall] deleteFirewallRule failed:", err?.message);
+    return res.status(500).json({ error: "Failed to delete firewall rule" });
+  }
+};
+
+// ---------------------------------------------------------------------------
+// 5. Persistent IP Actions (Block / Bypass)
+// ---------------------------------------------------------------------------
+export const addIpBlock = async (req, res) => {
+  try {
+    const projectId = String(req.params.projectId || "").trim();
+    const project = await Project.findById(projectId).select("_id slug analytics configuration").lean();
+    if (!project) return res.status(404).json({ error: "Project not found" });
+
+    const ipOrCidr = String(req.body?.ipOrCidr || "").trim();
+    const action = req.body?.action === "bypass" ? "bypass" : "deny";
+    const notes = String(req.body?.notes || "").trim().slice(0, 140);
+
+    if (!/^[0-9a-fA-F.:\/]{3,64}$/.test(ipOrCidr)) {
+      return res.status(400).json({ error: "Valid IPv4, IPv6, or CIDR address is required" });
+    }
+
+    const configDoc = await ensureFirewallConfig(project._id, req.user.userId);
+    if ((configDoc.ipBlocks || []).length >= MAX_IP_ENTRIES) {
+      return res.status(400).json({ error: `Maximum ${MAX_IP_ENTRIES} IP entries per project` });
+    }
+    if (configDoc.ipBlocks.some((e) => e.ipOrCidr === ipOrCidr)) {
+      return res.status(409).json({ error: "IP or CIDR is already configured" });
+    }
+
+    const entry = {
+      id: `ip_${crypto.randomBytes(6).toString("hex")}`,
+      ipOrCidr,
+      action,
+      notes,
+      createdAt: new Date(),
+    };
+    configDoc.ipBlocks.push(entry);
+    await configDoc.save();
+    invalidateProjectPolicyCache(project);
+
+    const [auditLog, vercelSync] = await Promise.all([
+      recordAuditLog({
+        projectId: project._id,
+        userId: req.user.userId,
+        actor: req.user.email || req.user.username || "workspace-user",
+        actionType: "ip_added",
+        summary: `Added IP ${action.toUpperCase()} for ${ipOrCidr}${notes ? ` (${notes})` : ""}`,
+        details: entry,
+      }),
+      syncFirewallToVercelBestEffort(req.user.userId, project, configDoc, "config"),
+    ]);
+
+    const freshConfig = await FirewallConfig.findById(configDoc._id).lean();
+    return res.status(201).json({ config: freshConfig, entry, auditLog, vercelSync });
+  } catch (err) {
+    console.error("[Firewall] addIpBlock failed:", err?.message);
+    return res.status(500).json({ error: "Failed to add IP rule" });
+  }
+};
+
+export const removeIpBlock = async (req, res) => {
+  try {
+    const projectId = String(req.params.projectId || "").trim();
+    const ipId = String(req.params.ipId || "").trim();
+    const project = await Project.findById(projectId).select("_id slug analytics configuration").lean();
+    if (!project) return res.status(404).json({ error: "Project not found" });
+
+    const configDoc = await ensureFirewallConfig(project._id, req.user.userId);
+    const existing = (configDoc.ipBlocks || []).find((e) => e.id === ipId);
+    if (!existing) return res.status(404).json({ error: "IP rule not found" });
+
+    configDoc.ipBlocks = configDoc.ipBlocks.filter((e) => e.id !== ipId);
+    await configDoc.save();
+    invalidateProjectPolicyCache(project);
+
+    const [auditLog, vercelSync] = await Promise.all([
+      recordAuditLog({
+        projectId: project._id,
+        userId: req.user.userId,
+        actor: req.user.email || req.user.username || "workspace-user",
+        actionType: "ip_removed",
+        summary: `Removed persistent ${existing.action} for ${existing.ipOrCidr}`,
+        details: { ipId, ipOrCidr: existing.ipOrCidr },
+      }),
+      syncFirewallToVercelBestEffort(req.user.userId, project, configDoc, "config"),
+    ]);
+
+    const freshConfig = await FirewallConfig.findById(configDoc._id).lean();
+    return res.json({ config: freshConfig, auditLog, vercelSync });
+  } catch (err) {
+    console.error("[Firewall] removeIpBlock failed:", err?.message);
+    return res.status(500).json({ error: "Failed to remove IP rule" });
+  }
+};
+
+// ---------------------------------------------------------------------------
+// 6. Lightweight Live Page Integrity Scanner (bounded 512 KB HTML read, SSRF-locked)
+// ---------------------------------------------------------------------------
+function inspectScriptsFromHtml(html, baseOrigin) {
+  const scripts = [];
+  const scriptRegex = /<script\b([^>]*)>/gi;
+  let match;
+  let count = 0;
+
+  while ((match = scriptRegex.exec(html)) !== null && count < 120) {
+    count++;
+    const attrs = match[1] || "";
+    const srcMatch = attrs.match(/\bsrc\s*=\s*["']([^"']+)["']/i);
+    const integrityMatch = attrs.match(/\bintegrity\s*=\s*["']([^"']+)["']/i);
+    const crossOriginMatch = attrs.match(/\bcrossorigin(?:\s*=\s*["']([^"']*)["'])?/i);
+    const typeMatch = attrs.match(/\btype\s*=\s*["']([^"']+)["']/i);
+
+    if (!srcMatch) {
+      scripts.push({
+        kind: "inline",
+        src: "(inline script)",
+        origin: baseOrigin,
+        hasSri: false,
+        crossOrigin: null,
+        type: typeMatch?.[1] || "text/javascript",
+      });
+      continue;
+    }
+
+    const rawSrc = srcMatch[1].trim();
+    let originType = "first-party";
+    let originHost = new URL(baseOrigin).hostname;
+    try {
+      const resolved = new URL(rawSrc, baseOrigin);
+      originHost = resolved.hostname;
+      if (resolved.origin !== baseOrigin) {
+        originType = "third-party";
+      }
+    } catch {
+      originType = "relative";
+    }
+
+    scripts.push({
+      kind: originType,
+      src: rawSrc.slice(0, 260),
+      origin: originHost,
+      hasSri: Boolean(integrityMatch?.[1]),
+      crossOrigin: crossOriginMatch ? crossOriginMatch[1] || "anonymous" : null,
+      type: typeMatch?.[1] || "text/javascript",
+    });
+  }
+  return scripts;
+}
+
+export const scanPageIntegrity = async (req, res) => {
+  try {
+    const projectId = String(req.params.projectId || "").trim();
+    const force = req.query.force === "1";
+    const liveUrls = await resolveProjectLiveUrls(projectId);
+    if (liveUrls.length === 0) {
+      return res.json({
+        scanned: false,
+        reason: "No deployed public frontend URL found for this project yet.",
+        targetUrl: null,
+        headers: {},
+        scripts: [],
+        score: null,
+      });
+    }
+
+    const requested = typeof req.query.url === "string" ? req.query.url.trim() : "";
+    let targetUrl = liveUrls[0];
+    if (requested) {
+      try {
+        const parsedReq = new URL(requested);
+        if (liveUrls.includes(parsedReq.origin)) {
+          targetUrl = parsedReq.origin;
+        }
+      } catch {
+        // Fallback to primary liveUrls[0]
+      }
+    }
+
+    const cacheKey = `${projectId}:${targetUrl}`;
+    if (!force) {
+      const cached = integrityCache.get(cacheKey);
+      if (cached) return res.json(cached);
+    }
+
+    const parsedTarget = new URL(targetUrl);
+    await assertTargetHostSafe(parsedTarget);
+
+    const response = await fetch(targetUrl, {
+      method: "GET",
+      redirect: "manual",
+      signal: AbortSignal.timeout(8000),
+      headers: {
+        "User-Agent": "DeployraPageIntegrityScanner/1.0",
+        Accept: "text/html,application/xhtml+xml",
+      },
+    });
+
+    const headerObj = {
+      contentSecurityPolicy: response.headers.get("content-security-policy") || null,
+      contentSecurityPolicyReportOnly: response.headers.get("content-security-policy-report-only") || null,
+      strictTransportSecurity: response.headers.get("strict-transport-security") || null,
+      xFrameOptions: response.headers.get("x-frame-options") || null,
+      xContentTypeOptions: response.headers.get("x-content-type-options") || null,
+      referrerPolicy: response.headers.get("referrer-policy") || null,
+      permissionsPolicy: response.headers.get("permissions-policy") || null,
+    };
+
+    let html = "";
+    if (response.body) {
+      const reader = response.body.getReader();
+      const chunks = [];
+      let totalBytes = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const remaining = MAX_HTML_SCAN_BYTES - totalBytes;
+        if (remaining <= 0) {
+          await reader.cancel().catch(() => {});
+          break;
+        }
+        if (value.byteLength > remaining) {
+          chunks.push(value.subarray(0, remaining));
+          totalBytes += remaining;
+          await reader.cancel().catch(() => {});
+          break;
+        }
+        chunks.push(value);
+        totalBytes += value.byteLength;
+      }
+      html = Buffer.concat(chunks.map((c) => Buffer.from(c))).toString("utf8");
+    }
+
+    const scripts = inspectScriptsFromHtml(html, parsedTarget.origin);
+    const thirdPartyCount = scripts.filter((s) => s.kind === "third-party").length;
+    const inlineCount = scripts.filter((s) => s.kind === "inline").length;
+    const thirdPartyWithSri = scripts.filter((s) => s.kind === "third-party" && s.hasSri).length;
+
+    let score = 40;
+    if (headerObj.contentSecurityPolicy) score += 25;
+    else if (headerObj.contentSecurityPolicyReportOnly) score += 10;
+    if (headerObj.strictTransportSecurity) score += 12;
+    if (headerObj.xFrameOptions) score += 8;
+    if (headerObj.xContentTypeOptions) score += 8;
+    if (headerObj.referrerPolicy) score += 7;
+    if (thirdPartyCount > 0 && thirdPartyWithSri < thirdPartyCount) {
+      score = Math.max(20, score - 10);
+    }
+
+    const result = {
+      scanned: true,
+      targetUrl,
+      statusCode: response.status,
+      scannedAt: new Date().toISOString(),
+      score: Math.min(100, score),
+      headers: headerObj,
+      summary: {
+        totalScripts: scripts.length,
+        firstPartyScripts: scripts.filter((s) => s.kind === "first-party").length,
+        thirdPartyScripts: thirdPartyCount,
+        inlineScripts: inlineCount,
+        thirdPartyWithSri,
+      },
+      scripts,
+    };
+
+    integrityCache.set(cacheKey, result, 60_000);
+    return res.json(result);
+  } catch (err) {
+    console.warn("[Firewall] scanPageIntegrity failed:", err?.message);
+    return res.json({
+      scanned: false,
+      reason: err?.message || "Failed to inspect target page",
+      targetUrl: null,
+      headers: {},
+      scripts: [],
+      score: null,
+    });
+  }
+};
+
+// ---------------------------------------------------------------------------
+// 7. Automated SDK Middleware PR Setup (@swapnil454/tracepilot/firewall)
+// ---------------------------------------------------------------------------
+async function getGithubTokenForUser(userId) {
+  const connected = await ConnectedAccount.findOne({
+    userId,
+    provider: "github",
+    status: "connected",
+  });
+  if (connected?.accessTokenEncrypted) return decryptSecret(connected.accessTokenEncrypted);
+  if (connected?.accessToken) return connected.accessToken;
+  const user = await User.findById(userId);
+  if (user?.githubAccessTokenEncrypted) return decryptSecret(user.githubAccessTokenEncrypted);
+  return null;
+}
+
+export const setupFirewallPr = async (req, res) => {
+  try {
+    const projectId = String(req.params.projectId || "").trim();
+    const project = await Project.findById(projectId).lean();
+    if (!project) return res.status(404).json({ error: "Project not found" });
+
+    const token = await getGithubTokenForUser(req.user.userId);
+    if (!token) {
+      return res.status(400).json({ error: "GitHub account is not connected" });
+    }
+
+    const gh = new GitHubService(token);
+    const owner = project.repoOwner;
+    const repo = project.repoName;
+    if (!owner || !repo) {
+      return res.status(400).json({ error: "Project does not have a linked GitHub repository" });
+    }
+
+    const baseBranch = project.selectedBranch || project.defaultBranch || (await gh.getDefaultBranch(owner, repo));
+    const baseSha = await gh.getBranchSha(owner, repo, baseBranch);
+    const tree = await gh.getRepoTree(owner, repo, baseSha);
+    const paths = (tree || []).filter((n) => n.type === "blob").map((n) => n.path);
+
+    const isNextApp = paths.some((p) => /(^|\/)(next\.config\.(ts|mjs|js))/.test(p));
+    const existingNextMw =
+      paths.find((p) => /(^|\/)(src\/)?(middleware|proxy)\.(ts|js)$/.test(p)) || null;
+    const packageJsonPath = paths.find((p) => /(^|\/)package\.json$/.test(p)) || "package.json";
+
+    const branchName = `deployra/firewall-sdk-${Date.now().toString(36)}`;
+    await gh.createBranch(owner, repo, branchName, baseSha);
+
+    // Ensure @swapnil454/tracepilot@^0.2.18 in package.json
+    const pkgFile = await gh.getFileContent(owner, repo, packageJsonPath, baseBranch);
+    if (pkgFile?.content) {
+      try {
+        const pkgJson = JSON.parse(pkgFile.content);
+        pkgJson.dependencies = pkgJson.dependencies || {};
+        pkgJson.dependencies["@swapnil454/tracepilot"] = "^0.2.18";
+        await gh.createOrUpdateFile(
+          owner,
+          repo,
+          packageJsonPath,
+          JSON.stringify(pkgJson, null, 2) + "\n",
+          "chore(firewall): add @swapnil454/tracepilot SDK for live firewall enforcement",
+          branchName,
+          pkgFile.sha
+        );
+      } catch {
+        // Non-fatal if package.json malformed
+      }
+    }
+
+    let targetPath;
+    if (isNextApp) {
+      const prefix = paths.some((p) => p.startsWith("src/app/") || p.startsWith("src/pages/"))
+        ? "src/"
+        : paths.some((p) => p.startsWith("client/app/"))
+          ? "client/"
+          : "";
+      targetPath = existingNextMw || `${prefix}middleware.ts`;
+      const existingMw = existingNextMw ? await gh.getFileContent(owner, repo, existingNextMw, baseBranch) : null;
+
+      if (existingMw?.content && existingMw.content.includes("withFirewall")) {
+        return res.json({ alreadyConfigured: true, filePath: targetPath });
+      }
+
+      const content = existingMw?.content
+        ? existingMw.content
+        : `import { NextResponse } from "next/server";\nimport { withFirewall } from "@swapnil454/tracepilot/firewall";\n\nexport const middleware = withFirewall(\n  () => NextResponse.next(),\n  {\n    projectId: "${project._id.toString()}",\n    policyRefreshMs: 15000,\n    failOpen: true,\n  }\n);\n\nexport const config = {\n  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],\n};\n`;
+
+      await gh.createOrUpdateFile(
+        owner,
+        repo,
+        targetPath,
+        content,
+        "feat(firewall): enable Deployra Edge Firewall & Rate Limiter middleware",
+        branchName,
+        existingMw?.sha
+      );
+    } else {
+      targetPath = "deployra-firewall.middleware.js";
+      const expressSnippet = `import { createFirewallMiddleware } from "@swapnil454/tracepilot/firewall";\n\n// Mount this near the top of your Express app before routes:\n// app.use(deployraFirewall);\nexport const deployraFirewall = createFirewallMiddleware({\n  projectId: "${project._id.toString()}",\n  policyRefreshMs: 15000,\n  failOpen: true,\n});\n`;
+      await gh.createOrUpdateFile(
+        owner,
+        repo,
+        targetPath,
+        expressSnippet,
+        "feat(firewall): add Deployra Express firewall middleware",
+        branchName
+      );
+    }
+
+    const pr = await gh.createPullRequest(
+      owner,
+      repo,
+      "feat(firewall): configure Deployra WAF & Edge Rate Limiting",
+      branchName,
+      baseBranch,
+      `Integrates \`@swapnil454/tracepilot/firewall\` (^0.2.18) for project \`${project.repoName}\`.\n\n- Zero-bloat policy evaluation & bounded sliding-window rate limiter\n- Fail-open background policy refresh every 15s\n- Batched blocked/challenged/allowed security telemetry to Deployra Firewall dashboard`
+    );
+
+    await recordAuditLog({
+      projectId: project._id,
+      userId: req.user.userId,
+      actor: req.user.email || req.user.username || "workspace-user",
+      actionType: "sdk_pr_opened",
+      summary: `Opened SDK integration PR #${pr.number} (${targetPath})`,
+      details: { prUrl: pr.html_url, branchName, targetPath },
+    });
+
+    return res.json({
+      prUrl: pr.html_url,
+      prNumber: pr.number,
+      branchName,
+      filePath: targetPath,
+      framework: isNextApp ? "nextjs" : "express",
+    });
+  } catch (err) {
+    console.error("[Firewall] setupFirewallPr failed:", err?.message);
+    return res.status(500).json({ error: err?.message || "Failed to create Firewall SDK PR" });
+  }
+};

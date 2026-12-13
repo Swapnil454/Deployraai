@@ -146,6 +146,29 @@ export async function initDb() {
 
     await clickhouse.command({
       query: `
+        CREATE TABLE IF NOT EXISTS firewall_events (
+          project_id LowCardinality(String),
+          action LowCardinality(String),
+          rule_id LowCardinality(String),
+          rule_name LowCardinality(String),
+          method LowCardinality(String),
+          path LowCardinality(String),
+          status_code UInt16,
+          country LowCardinality(String),
+          ip_hash FixedString(16),
+          bot_category LowCardinality(String),
+          user_agent LowCardinality(String),
+          reason LowCardinality(String),
+          timestamp DateTime64(3)
+        ) ENGINE = MergeTree()
+        PARTITION BY toYYYYMMDD(timestamp)
+        ORDER BY (project_id, action, timestamp, path)
+        TTL toDateTime(timestamp) + INTERVAL 30 DAY
+      `
+    });
+
+    await clickhouse.command({
+      query: `
         CREATE TABLE IF NOT EXISTS web_vitals (
           project_id LowCardinality(String),
           deploy_id LowCardinality(String),

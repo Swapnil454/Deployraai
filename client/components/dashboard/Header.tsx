@@ -24,6 +24,7 @@ const STATIC_TITLE_MAP: Record<string, HeaderMeta> = {
   "/dashboard/infrastructure": { title: "Infrastructure Metrics" },
   "/dashboard/analytics": { title: "Web Analytics" },
   "/dashboard/speed-insights": { title: "Speed Insights" },
+  "/dashboard/firewall": { title: "Firewall" },
   "/dashboard/domains": { title: "Domains" },
   "/dashboard/usages": { title: "Resource Usage" },
   "/dashboard/backend-usage": { title: "Backend Usage" },
@@ -141,6 +142,7 @@ function resolveHeaderMeta(
   if (pathname.startsWith("/dashboard/slos/")) return { section: "Observability", title: "Service Level Objectives" };
   if (pathname.startsWith("/dashboard/analytics/")) return { title: "Web Analytics" };
   if (pathname.startsWith("/dashboard/speed-insights/")) return { title: "Speed Insights" };
+  if (pathname.startsWith("/dashboard/firewall/")) return { title: "Firewall" };
   if (pathname.startsWith("/dashboard/domains/") && pathname.endsWith("/analytics")) {
     return { section: "Domains", title: "Domain Analytics" };
   }
@@ -188,6 +190,7 @@ function buildProjectSwitchPath(pathname: string, nextProjectId: string, project
   if (pathname.startsWith("/dashboard/slos")) return `/dashboard/slos/${nextProjectId}`;
   if (pathname.startsWith("/dashboard/analytics")) return `/dashboard/analytics/${nextProjectId}`;
   if (pathname.startsWith("/dashboard/speed-insights")) return `/dashboard/speed-insights/${nextProjectId}`;
+  if (pathname.startsWith("/dashboard/firewall")) return `/dashboard/firewall/${nextProjectId}`;
   if (pathname.startsWith("/dashboard/logs")) return `/dashboard/logs/${nextProjectId}`;
 
   if (pathname === "/dashboard/deployments" || pathname.startsWith("/dashboard/deployments/")) {
@@ -237,6 +240,7 @@ function buildClearProjectPath(pathname: string, deploymentType?: string | null)
   if (pathname.startsWith("/dashboard/slos")) return "/dashboard/slos";
   if (pathname.startsWith("/dashboard/analytics")) return "/dashboard/analytics";
   if (pathname.startsWith("/dashboard/speed-insights")) return "/dashboard/speed-insights";
+  if (pathname.startsWith("/dashboard/firewall")) return "/dashboard/firewall";
   if (pathname.startsWith("/dashboard/domains")) return "/dashboard/domains";
   if (pathname.startsWith("/dashboard/usages")) return "/dashboard/usages";
   if (pathname.startsWith("/dashboard/backend-usage")) return "/dashboard/backend-usage";

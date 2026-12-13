@@ -15,6 +15,7 @@ import { rumRouter } from './routes/rum.js';
 import { profilesRouter } from './routes/profiles.js';
 import { metricsRouter } from './routes/metrics.js';
 import { vitalsRouter } from './routes/vitals.js';
+import { firewallRouter } from './routes/firewall.js';
 
 const app = Fastify({
   logger: true,
@@ -74,6 +75,7 @@ app.register(adminRouter, { prefix: '/admin' });
 app.register(profilesRouter, { prefix: '/v1/profiles' });
 app.register(metricsRouter, { prefix: '/v1/metrics' });
 app.register(vitalsRouter, { prefix: '/v1/vitals' });
+app.register(firewallRouter, { prefix: '/v1/firewall' });
 
 import { sourcemapsRouter } from './routes/sourcemaps.js';
 app.register(sourcemapsRouter, { prefix: '/v1/sourcemaps' });

@@ -274,3 +274,34 @@ export const registerVercelLogDrain = async (token, vercelProjectId, internalPro
   return vercelAPI(token, 'POST', '/v1/integrations/log-drains', payload);
 };
 
+export const getVercelFirewallConfig = async (token, vercelProjectId) => {
+  return vercelAPI(
+    token,
+    'GET',
+    `/v1/security/firewall/config?projectId=${encodeURIComponent(vercelProjectId)}&configVersion=active`
+  );
+};
+
+export const updateVercelFirewallConfig = async (token, vercelProjectId, body) => {
+  return vercelAPI(
+    token,
+    'PUT',
+    `/v1/security/firewall/config?projectId=${encodeURIComponent(vercelProjectId)}`,
+    body
+  );
+};
+
+export const updateVercelAttackMode = async (token, vercelProjectId, attackModeEnabled) => {
+  const payload = attackModeEnabled
+    ? {
+        projectId: vercelProjectId,
+        attackModeEnabled: true,
+        attackModeActiveUntil: Date.now() + 60 * 60 * 1000,
+      }
+    : {
+        projectId: vercelProjectId,
+        attackModeEnabled: false,
+      };
+  return vercelAPI(token, 'POST', '/v1/security/attack-mode', payload);
+};
+
