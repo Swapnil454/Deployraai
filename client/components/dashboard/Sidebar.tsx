@@ -8,6 +8,11 @@ import {
   Activity,
   BarChart3,
   Bell,
+  BookOpen,
+  Bot,
+  Box,
+  Bug,
+  Camera,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -16,23 +21,33 @@ import {
   Cpu,
   CreditCard,
   Eye,
+  FileCheck2,
   FileCode2,
   FolderKanban,
   Gauge,
+  GitBranch,
+  GitPullRequest,
   Globe,
   Home,
   Layout,
+  LayoutGrid,
   LifeBuoy,
+  ListFilter,
   LogOut,
   Menu,
+  MessageSquare,
   MoreHorizontal,
   Plus,
+  Radar,
   Rocket,
   ScrollText,
   Search,
   Server,
   Settings,
   Shield,
+  Sparkles,
+  Trash2,
+  Variable,
   Workflow,
   X,
   Zap,
@@ -51,6 +66,11 @@ const SIDEBAR_ITEMS: { name: string; path: string; icon: LucideIcon }[] = [
   { name: "Analytics", path: "/dashboard/analytics", icon: BarChart3 },
   { name: "Speed Insights", path: "/dashboard/speed-insights", icon: Zap },
   { name: "Firewall", path: "/dashboard/firewall", icon: Shield },
+  { name: "Agent", path: "/dashboard/agent", icon: Sparkles },
+  { name: "Scans", path: "/dashboard/security/scans", icon: Radar },
+  { name: "Vulnerabilities", path: "/dashboard/security/vulnerabilities", icon: Bug },
+  { name: "Sandboxes", path: "/dashboard/sandboxes", icon: Box },
+  { name: "Environment Variables", path: "/dashboard/environments", icon: Variable },
   { name: "Domains", path: "/dashboard/domains", icon: Globe },
   { name: "Usages", path: "/dashboard/usages", icon: Gauge },
   { name: "Backend Usage", path: "/dashboard/backend-usage", icon: Cpu },
@@ -139,6 +159,50 @@ const SidebarInner = ({
   const router = useRouter();
   const searchParams = useSearchParams();
   const activeWorkspace = searchParams?.get("workspace") || "";
+  const activeFwTab = searchParams?.get("tab") || "overview";
+  const detectedProjectId =
+    pathname.match(/\/([0-9a-fA-F]{24})(?:\/|$)/)?.[1] ||
+    searchParams?.get("projectId") ||
+    "";
+  const isFirewallPath = pathname.startsWith("/dashboard/firewall/");
+  const [firewallMenuOpen, setFirewallMenuOpen] = useState(isFirewallPath);
+  const isAgentPath = pathname.startsWith("/dashboard/agent");
+  const [agentMenuOpen, setAgentMenuOpen] = useState(isAgentPath);
+  const isSandboxPath = pathname.startsWith("/dashboard/sandboxes");
+  const [sandboxMenuOpen, setSandboxMenuOpen] = useState(isSandboxPath);
+  const [agentThreads, setAgentThreads] = useState<any[]>([]);
+
+  useEffect(() => {
+    setFirewallMenuOpen(pathname.startsWith("/dashboard/firewall/"));
+    if (pathname.startsWith("/dashboard/agent")) {
+      setAgentMenuOpen(true);
+      setSandboxMenuOpen(false);
+    } else if (pathname.startsWith("/dashboard/sandboxes")) {
+      setSandboxMenuOpen(true);
+      setAgentMenuOpen(false);
+    }
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!agentMenuOpen) return;
+    let active = true;
+    const loadThreads = () => {
+      fetch(`${API_BASE}/agent/chat/threads`, { credentials: "include" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (active && Array.isArray(data?.threads)) {
+            setAgentThreads(data.threads);
+          }
+        })
+        .catch(() => {});
+    };
+    loadThreads();
+    window.addEventListener("agent-threads-updated", loadThreads);
+    return () => {
+      active = false;
+      window.removeEventListener("agent-threads-updated", loadThreads);
+    };
+  }, [agentMenuOpen]);
 
   const [joinedWorkspaces, setJoinedWorkspaces] = useState<JoinedWorkspace[]>([]);
   const [pendingInvitesCount, setPendingInvitesCount] = useState(0);
@@ -411,7 +475,9 @@ const SidebarInner = ({
         id: `nav-${item.name}`,
         title: item.name,
         subtitle: "Workspace",
-        href: item.path,
+        href: (item.name === "Environment Variables" || item.name === "Scans" || item.name === "Vulnerabilities") && detectedProjectId
+          ? `${item.path}/${detectedProjectId}`
+          : item.path,
         renderIcon: () => <ItemIcon className="h-4 w-4 text-zinc-300 shrink-0" />,
       };
     }),
@@ -490,6 +556,22 @@ const SidebarInner = ({
       href: "/dashboard/billing",
       keywords: "upgrade pro invoice stripe",
       renderIcon: () => <CreditCard className="h-4 w-4 text-zinc-300 shrink-0" />,
+    },
+    {
+      id: "sandbox-overview",
+      title: "Sandboxes Overview",
+      subtitle: "Sandboxes",
+      href: "/dashboard/sandboxes",
+      keywords: "sandbox isolated container modal coding agent gvisor",
+      renderIcon: () => <Box className="h-4 w-4 text-zinc-300 shrink-0" />,
+    },
+    {
+      id: "sandbox-snapshots",
+      title: "Sandbox Snapshots",
+      subtitle: "Sandboxes",
+      href: "/dashboard/sandboxes/snapshots",
+      keywords: "sandbox snapshot filesystem image modal",
+      renderIcon: () => <Camera className="h-4 w-4 text-zinc-300 shrink-0" />,
     },
   ];
 
@@ -854,8 +936,328 @@ const SidebarInner = ({
         </div>
 
         <nav className={`flex-1 ${isCollapsed && !isMobileOpen ? "px-2" : "pl-3 pr-2"} space-y-[2px] overflow-y-auto sidebar-scrollbar pb-4`}>
-          {SIDEBAR_ITEMS.map((item) => {
+          {agentMenuOpen && (!isCollapsed || isMobileOpen) ? (
+            <div className="space-y-1.5">
+              <button
+                type="button"
+                onClick={() => setAgentMenuOpen(false)}
+                className="mb-2 flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[14.5px] font-medium text-zinc-200 hover:bg-[#141418] hover:text-white border-b border-zinc-800/80 pb-2.5 transition-colors"
+              >
+                <ChevronLeft className="h-4 w-4 text-zinc-400" />
+                <span>Agent</span>
+              </button>
+
+              {(() => {
+                const usageHref = detectedProjectId
+                  ? `/dashboard/agent/usage?projectId=${encodeURIComponent(detectedProjectId)}`
+                  : "/dashboard/agent/usage";
+                const reviewsHref = detectedProjectId
+                  ? `/dashboard/agent/${detectedProjectId}`
+                  : "/dashboard/agent";
+                const isUsageActive = pathname.startsWith("/dashboard/agent/usage");
+                const isReviewsActive =
+                  pathname === "/dashboard/agent" ||
+                  (pathname.startsWith("/dashboard/agent/") &&
+                    !pathname.startsWith("/dashboard/agent/usage") &&
+                    !pathname.startsWith("/dashboard/agent/chat"));
+                return (
+                  <div className="space-y-0.5">
+                    <Link href={usageHref} className={navItemClass(isUsageActive)}>
+                      <BarChart3 className={`h-[17px] w-[17px] shrink-0 ${isUsageActive ? "text-white" : "text-zinc-400"}`} />
+                      <span className="truncate">Usage</span>
+                    </Link>
+                    <Link href={reviewsHref} className={navItemClass(isReviewsActive)}>
+                      <GitPullRequest className={`h-[17px] w-[17px] shrink-0 ${isReviewsActive ? "text-white" : "text-zinc-400"}`} />
+                      <span className="truncate">Code Reviews</span>
+                    </Link>
+                  </div>
+                );
+              })()}
+
+              <div className="pt-3 border-t border-zinc-800/80 mt-2 space-y-2">
+                <Link
+                  href={
+                    detectedProjectId
+                      ? `/dashboard/agent/chat?projectId=${encodeURIComponent(detectedProjectId)}`
+                      : "/dashboard/agent/chat"
+                  }
+                  className={`flex items-center gap-2.5 w-full rounded-lg border px-3 py-2 text-[14px] font-medium transition-colors ${
+                    pathname === "/dashboard/agent/chat"
+                      ? "border-zinc-600 bg-[#1a1a22] text-white"
+                      : "border-zinc-800 bg-[#121216] hover:bg-[#191920] hover:border-zinc-700 text-zinc-100"
+                  }`}
+                >
+                  <Plus className="h-4 w-4 shrink-0 text-zinc-300" />
+                  <span className="truncate">New Chat</span>
+                </Link>
+
+                <div className="px-2 pt-1 text-[11.5px] font-semibold uppercase tracking-wider text-zinc-400">
+                  Chat History
+                </div>
+
+                {agentThreads.length === 0 ? (
+                  <div className="px-2.5 py-2 text-[12.5px] text-zinc-500">
+                    No chats yet. Start one above.
+                  </div>
+                ) : (
+                  (() => {
+                    const now = Date.now();
+                    const dayMs = 24 * 60 * 60 * 1000;
+                    const groups: Record<string, any[]> = {
+                      Today: [],
+                      Yesterday: [],
+                      "Previous 7 Days": [],
+                      Older: [],
+                    };
+                    for (const t of agentThreads) {
+                      const ts = new Date(t.lastMessageAt || t.createdAt || now).getTime();
+                      const age = now - ts;
+                      if (age < dayMs) groups.Today.push(t);
+                      else if (age < 2 * dayMs) groups.Yesterday.push(t);
+                      else if (age < 7 * dayMs) groups["Previous 7 Days"].push(t);
+                      else groups.Older.push(t);
+                    }
+
+                    return Object.entries(groups)
+                      .filter(([, arr]) => arr.length > 0)
+                      .map(([label, arr]) => (
+                        <div key={label} className="space-y-0.5 pt-1">
+                          <div className="px-2.5 py-1 text-[11px] font-medium text-zinc-500">
+                            {label}
+                          </div>
+                          {arr.map((t: any) => {
+                            const chatHref = `/dashboard/agent/chat/${t._id}`;
+                            const isChatActive = pathname === chatHref;
+                            return (
+                              <div
+                                key={t._id}
+                                className={`group flex items-center gap-1 rounded-lg pr-1 transition-colors ${
+                                  isChatActive ? "bg-[#1a1a22]" : "hover:bg-[#141419]"
+                                }`}
+                              >
+                                <Link
+                                  href={chatHref}
+                                  title={t.title || "Agent Chat"}
+                                  className={`flex-1 min-w-0 flex items-center gap-2.5 px-2.5 py-2 text-[13.5px] rounded-lg ${
+                                    isChatActive ? "text-white font-medium" : "text-zinc-300 group-hover:text-white"
+                                  }`}
+                                >
+                                  <MessageSquare
+                                    className={`h-3.5 w-3.5 shrink-0 ${
+                                      isChatActive ? "text-white" : "text-zinc-500"
+                                    }`}
+                                  />
+                                  <span className="truncate">{t.title || "Agent Chat"}</span>
+                                </Link>
+                                <button
+                                  type="button"
+                                  title="Delete chat"
+                                  onClick={async (e) => {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    setAgentThreads((prev) => prev.filter((item) => item._id !== t._id));
+                                    await fetch(`${API_BASE}/agent/chat/threads/${t._id}`, {
+                                      method: "DELETE",
+                                      credentials: "include",
+                                    }).catch(() => {});
+                                    if (pathname === chatHref) {
+                                      router.push("/dashboard/agent/chat");
+                                    }
+                                  }}
+                                  className="opacity-0 group-hover:opacity-100 h-6 w-6 rounded flex items-center justify-center text-zinc-500 hover:text-red-400 hover:bg-red-950/40 shrink-0 transition-all"
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ));
+                  })()
+                )}
+              </div>
+            </div>
+          ) : sandboxMenuOpen && (!isCollapsed || isMobileOpen) ? (
+            <div className="space-y-1.5">
+              <button
+                type="button"
+                onClick={() => setSandboxMenuOpen(false)}
+                className="mb-2 flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[14.5px] font-medium text-zinc-200 hover:bg-[#141418] hover:text-white border-b border-zinc-800/80 pb-2.5 transition-colors"
+              >
+                <ChevronLeft className="h-4 w-4 text-zinc-400" />
+                <span>Sandboxes</span>
+              </button>
+
+              {(() => {
+                const overviewHref = detectedProjectId
+                  ? `/dashboard/sandboxes/${detectedProjectId}`
+                  : "/dashboard/sandboxes";
+                const snapshotsHref = detectedProjectId
+                  ? `/dashboard/sandboxes/snapshots?projectId=${encodeURIComponent(detectedProjectId)}`
+                  : "/dashboard/sandboxes/snapshots";
+                const isSnapshotsActive = pathname.startsWith("/dashboard/sandboxes/snapshots");
+                const isOverviewActive =
+                  pathname === "/dashboard/sandboxes" ||
+                  (pathname.startsWith("/dashboard/sandboxes/") && !isSnapshotsActive);
+                return (
+                  <div className="space-y-0.5">
+                    <Link href={overviewHref} className={navItemClass(isOverviewActive)}>
+                      <Box className={`h-[17px] w-[17px] shrink-0 ${isOverviewActive ? "text-white" : "text-zinc-400"}`} />
+                      <span className="truncate">Overview</span>
+                    </Link>
+                    <Link href={snapshotsHref} className={navItemClass(isSnapshotsActive)}>
+                      <Camera className={`h-[17px] w-[17px] shrink-0 ${isSnapshotsActive ? "text-white" : "text-zinc-400"}`} />
+                      <span className="truncate">Snapshots</span>
+                    </Link>
+                  </div>
+                );
+              })()}
+            </div>
+          ) : firewallMenuOpen && (!isCollapsed || isMobileOpen) ? (
+            <div className="space-y-1">
+              <button
+                type="button"
+                onClick={() => setFirewallMenuOpen(false)}
+                className="mb-2 flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[14.5px] font-medium text-zinc-300 hover:bg-[#141418] hover:text-white transition-colors"
+              >
+                <ChevronLeft className="h-4 w-4 text-zinc-400" />
+                <span>Firewall</span>
+              </button>
+
+              {[
+                { id: "overview", label: "Overview", icon: LayoutGrid },
+                { id: "rules", label: "Rules", icon: GitBranch },
+                { id: "audit", label: "Audit Log", icon: BookOpen },
+                { id: "bots", label: "Bot Management", icon: Bot },
+                { id: "integrity", label: "Page Integrity", icon: FileCheck2 },
+              ].map((sub) => {
+                const SubIcon = sub.icon;
+                const isSubActive = pathname.startsWith("/dashboard/firewall/") && activeFwTab === sub.id;
+                const href = detectedProjectId
+                  ? `/dashboard/firewall/${detectedProjectId}?tab=${sub.id}`
+                  : "/dashboard/firewall";
+                return (
+                  <Link
+                    key={sub.id}
+                    href={href}
+                    className={navItemClass(isSubActive)}
+                  >
+                    <SubIcon className={`h-[17px] w-[17px] shrink-0 ${isSubActive ? "text-white" : "text-zinc-400"}`} />
+                    <span className="truncate">{sub.label}</span>
+                  </Link>
+                );
+              })}
+
+              <div className="px-3 pt-4 pb-1 text-[12px] font-medium text-zinc-500">
+                Observability
+              </div>
+
+              {[
+                { id: "traffic", label: "Traffic", icon: Activity },
+                { id: "persistent", label: "Persistent Actions", icon: ListFilter },
+              ].map((sub) => {
+                const SubIcon = sub.icon;
+                const isSubActive = pathname.startsWith("/dashboard/firewall/") && activeFwTab === sub.id;
+                const href = detectedProjectId
+                  ? `/dashboard/firewall/${detectedProjectId}?tab=${sub.id}`
+                  : "/dashboard/firewall";
+                return (
+                  <Link
+                    key={sub.id}
+                    href={href}
+                    className={navItemClass(isSubActive)}
+                  >
+                    <SubIcon className={`h-[17px] w-[17px] shrink-0 ${isSubActive ? "text-white" : "text-zinc-400"}`} />
+                    <span className="truncate">{sub.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          ) : (
+            SIDEBAR_ITEMS.map((item) => {
             const Icon = item.icon;
+            if (item.name === "Agent") {
+              const isActive = pathname.startsWith("/dashboard/agent");
+              const agentHref = detectedProjectId ? `/dashboard/agent/${detectedProjectId}` : item.path;
+              return (
+                <button
+                  key={item.name}
+                  type="button"
+                  title={item.name}
+                  onClick={() => {
+                    setSandboxMenuOpen(false);
+                    setFirewallMenuOpen(false);
+                    setAgentMenuOpen(true);
+                    router.push(agentHref);
+                  }}
+                  className={`${navItemClass(isActive)} w-full ${isCollapsed && !isMobileOpen ? "justify-center px-0" : "justify-between"}`}
+                >
+                  <span className={`flex items-center ${isCollapsed && !isMobileOpen ? "justify-center" : "gap-3 min-w-0"}`}>
+                    <Icon className={`h-[18px] w-[18px] shrink-0 ${isActive ? "text-white" : "text-zinc-400"}`} />
+                    {(!isCollapsed || isMobileOpen) && <span className="truncate">{item.name}</span>}
+                  </span>
+                  {(!isCollapsed || isMobileOpen) && (
+                    <ChevronRight className={`h-4 w-4 shrink-0 ${isActive ? "text-zinc-200" : "text-zinc-500"}`} />
+                  )}
+                </button>
+              );
+            }
+            if (item.name === "Sandboxes") {
+              const isActive = pathname.startsWith("/dashboard/sandboxes");
+              const sandboxHref = detectedProjectId ? `/dashboard/sandboxes/${detectedProjectId}` : item.path;
+              return (
+                <button
+                  key={item.name}
+                  type="button"
+                  title={item.name}
+                  onClick={() => {
+                    setAgentMenuOpen(false);
+                    setFirewallMenuOpen(false);
+                    setSandboxMenuOpen(true);
+                    router.push(sandboxHref);
+                  }}
+                  className={`${navItemClass(isActive)} w-full ${isCollapsed && !isMobileOpen ? "justify-center px-0" : "justify-between"}`}
+                >
+                  <span className={`flex items-center ${isCollapsed && !isMobileOpen ? "justify-center" : "gap-3 min-w-0"}`}>
+                    <Icon className={`h-[18px] w-[18px] shrink-0 ${isActive ? "text-white" : "text-zinc-400"}`} />
+                    {(!isCollapsed || isMobileOpen) && <span className="truncate">{item.name}</span>}
+                  </span>
+                  {(!isCollapsed || isMobileOpen) && (
+                    <ChevronRight className={`h-4 w-4 shrink-0 ${isActive ? "text-zinc-200" : "text-zinc-500"}`} />
+                  )}
+                </button>
+              );
+            }
+            if (item.name === "Firewall") {
+              const isActive = pathname.startsWith("/dashboard/firewall");
+              const fwHref = detectedProjectId ? `/dashboard/firewall/${detectedProjectId}` : item.path;
+              return (
+                <button
+                  key={item.name}
+                  type="button"
+                  title={item.name}
+                  onClick={() => {
+                    if (detectedProjectId) {
+                      setAgentMenuOpen(false);
+                      setSandboxMenuOpen(false);
+                      setFirewallMenuOpen(true);
+                      router.push(fwHref);
+                    } else {
+                      router.push(fwHref);
+                    }
+                  }}
+                  className={`${navItemClass(isActive)} w-full ${isCollapsed && !isMobileOpen ? "justify-center px-0" : "justify-between"}`}
+                >
+                  <span className={`flex items-center ${isCollapsed && !isMobileOpen ? "justify-center" : "gap-3 min-w-0"}`}>
+                    <Icon className={`h-[18px] w-[18px] shrink-0 ${isActive ? "text-white" : "text-zinc-400"}`} />
+                    {(!isCollapsed || isMobileOpen) && <span className="truncate">{item.name}</span>}
+                  </span>
+                  {(!isCollapsed || isMobileOpen) && (
+                    <ChevronRight className={`h-4 w-4 shrink-0 ${isActive ? "text-zinc-200" : "text-zinc-500"}`} />
+                  )}
+                </button>
+              );
+            }
             if (item.name === "Deployments") {
               return renderCollapsibleSection({
                 keyName: item.name,
@@ -957,10 +1359,14 @@ const SidebarInner = ({
             const isActive = item.name === "Monitoring"
               ? pathname === item.path || pathname.endsWith("/monitoring")
               : pathname.startsWith(item.path);
+            const itemHref =
+              (item.name === "Environment Variables" || item.name === "Scans" || item.name === "Vulnerabilities") && detectedProjectId
+                ? `${item.path}/${detectedProjectId}`
+                : item.path;
             return (
               <Link
                 key={item.name}
-                href={item.path}
+                href={itemHref}
                 title={item.name}
                 className={`${navItemClass(isActive)} ${isCollapsed && !isMobileOpen ? "justify-center px-0" : ""}`}
               >
@@ -968,7 +1374,8 @@ const SidebarInner = ({
                 {(!isCollapsed || isMobileOpen) && <span className="truncate">{item.name}</span>}
               </Link>
             );
-          })}
+          })
+          )}
         </nav>
 
       {/* Bottom User Section + Popover */}

@@ -38,9 +38,17 @@ export interface FirewallConfigDoc {
   firewallEnabled: boolean;
   attackModeEnabled: boolean;
   systemMitigationsEnabled: boolean;
+  aiBotsMode?: "allow" | "log" | "block";
   botProtectionMode: "off" | "log" | "challenge" | "block";
   rules: FirewallRule[];
   ipBlocks: FirewallIpEntry[];
+  sdkVerification?: {
+    verified: boolean;
+    lastVerifiedAt?: string | null;
+    lastCommitSha?: string | null;
+    filePath?: string | null;
+    reason?: string | null;
+  };
   vercelSync?: {
     synced: boolean;
     lastSyncedAt: string | null;
@@ -107,6 +115,18 @@ export interface FirewallBundle {
     ruleName: string;
     action: string;
     hits: number;
+  }>;
+  topIpDigests?: Array<{
+    digest: string;
+    country: string;
+    requests: number;
+    blocked: number;
+  }>;
+  topUserAgents?: Array<{
+    userAgent: string;
+    botCategory: string;
+    requests: number;
+    blocked: number;
   }>;
   recentEvents: Array<{
     timestamp: string | number;

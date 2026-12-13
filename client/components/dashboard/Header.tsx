@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { usePathname, useRouter, useParams, useSearchParams } from "next/navigation";
-import { Search, Plus, ChevronsUpDown, X, Check, FolderKanban, PanelLeft } from "lucide-react";
+import { Search, Plus, ChevronsUpDown, X, Check, FolderKanban, PanelLeft, Sparkles } from "lucide-react";
 import { ProjectAvatar } from "./ProjectAvatar";
 
 interface HeaderMeta {
@@ -25,6 +25,14 @@ const STATIC_TITLE_MAP: Record<string, HeaderMeta> = {
   "/dashboard/analytics": { title: "Web Analytics" },
   "/dashboard/speed-insights": { title: "Speed Insights" },
   "/dashboard/firewall": { title: "Firewall" },
+  "/dashboard/agent": { title: "Code Reviews" },
+  "/dashboard/agent/usage": { section: "Agent", title: "Usage" },
+  "/dashboard/agent/chat": { section: "Agent", title: "Chat" },
+  "/dashboard/security/scans": { title: "Scans" },
+  "/dashboard/security/vulnerabilities": { title: "Vulnerabilities" },
+  "/dashboard/sandboxes": { title: "Sandboxes" },
+  "/dashboard/sandboxes/snapshots": { section: "Sandboxes", title: "Snapshots" },
+  "/dashboard/environments": { title: "Environment Variables" },
   "/dashboard/domains": { title: "Domains" },
   "/dashboard/usages": { title: "Resource Usage" },
   "/dashboard/backend-usage": { title: "Backend Usage" },
@@ -64,7 +72,8 @@ const UPTIME_CRON_SECTION_TITLES: Record<string, string> = {
 function resolveHeaderMeta(
   pathname: string,
   params: Record<string, any>,
-  deploymentType?: string | null
+  deploymentType?: string | null,
+  activeTab?: string | null
 ): HeaderMeta {
   if (STATIC_TITLE_MAP[pathname]) return STATIC_TITLE_MAP[pathname];
 
@@ -142,7 +151,28 @@ function resolveHeaderMeta(
   if (pathname.startsWith("/dashboard/slos/")) return { section: "Observability", title: "Service Level Objectives" };
   if (pathname.startsWith("/dashboard/analytics/")) return { title: "Web Analytics" };
   if (pathname.startsWith("/dashboard/speed-insights/")) return { title: "Speed Insights" };
-  if (pathname.startsWith("/dashboard/firewall/")) return { title: "Firewall" };
+  if (pathname.startsWith("/dashboard/environments/")) return { title: "Environment Variables" };
+  if (pathname.startsWith("/dashboard/security/scans/")) return { title: "Scans" };
+  if (pathname.startsWith("/dashboard/security/vulnerabilities/")) return { title: "Vulnerabilities" };
+  if (pathname.startsWith("/dashboard/sandboxes/snapshots")) return { section: "Sandboxes", title: "Snapshots" };
+  if (pathname.startsWith("/dashboard/sandboxes/")) return { title: "Sandboxes" };
+  if (pathname.startsWith("/dashboard/agent/chat")) return { section: "Agent", title: "Chat" };
+  if (pathname.startsWith("/dashboard/agent/usage")) return { section: "Agent", title: "Usage" };
+  if (pathname.startsWith("/dashboard/agent/")) return { title: "Code Reviews" };
+  if (pathname.startsWith("/dashboard/firewall/")) {
+    const fwTabNames: Record<string, string> = {
+      rules: "Rules",
+      audit: "Audit Log",
+      bots: "Bot Management",
+      integrity: "Page Integrity",
+      traffic: "Traffic",
+      persistent: "Persistent Actions",
+    };
+    if (activeTab && fwTabNames[activeTab]) {
+      return { section: "Firewall", title: fwTabNames[activeTab] };
+    }
+    return { title: "Firewall" };
+  }
   if (pathname.startsWith("/dashboard/domains/") && pathname.endsWith("/analytics")) {
     return { section: "Domains", title: "Domain Analytics" };
   }
@@ -190,6 +220,14 @@ function buildProjectSwitchPath(pathname: string, nextProjectId: string, project
   if (pathname.startsWith("/dashboard/slos")) return `/dashboard/slos/${nextProjectId}`;
   if (pathname.startsWith("/dashboard/analytics")) return `/dashboard/analytics/${nextProjectId}`;
   if (pathname.startsWith("/dashboard/speed-insights")) return `/dashboard/speed-insights/${nextProjectId}`;
+  if (pathname.startsWith("/dashboard/environments")) return `/dashboard/environments/${nextProjectId}`;
+  if (pathname.startsWith("/dashboard/security/scans")) return `/dashboard/security/scans/${nextProjectId}`;
+  if (pathname.startsWith("/dashboard/security/vulnerabilities")) return `/dashboard/security/vulnerabilities/${nextProjectId}`;
+  if (pathname.startsWith("/dashboard/sandboxes/snapshots")) return `/dashboard/sandboxes/snapshots?projectId=${nextProjectId}`;
+  if (pathname.startsWith("/dashboard/sandboxes")) return `/dashboard/sandboxes/${nextProjectId}`;
+  if (pathname.startsWith("/dashboard/agent/usage")) return `/dashboard/agent/usage?projectId=${nextProjectId}`;
+  if (pathname.startsWith("/dashboard/agent/chat")) return `/dashboard/agent/chat?projectId=${nextProjectId}`;
+  if (pathname.startsWith("/dashboard/agent")) return `/dashboard/agent/${nextProjectId}`;
   if (pathname.startsWith("/dashboard/firewall")) return `/dashboard/firewall/${nextProjectId}`;
   if (pathname.startsWith("/dashboard/logs")) return `/dashboard/logs/${nextProjectId}`;
 
@@ -240,6 +278,14 @@ function buildClearProjectPath(pathname: string, deploymentType?: string | null)
   if (pathname.startsWith("/dashboard/slos")) return "/dashboard/slos";
   if (pathname.startsWith("/dashboard/analytics")) return "/dashboard/analytics";
   if (pathname.startsWith("/dashboard/speed-insights")) return "/dashboard/speed-insights";
+  if (pathname.startsWith("/dashboard/environments")) return "/dashboard/environments";
+  if (pathname.startsWith("/dashboard/security/scans")) return "/dashboard/security/scans";
+  if (pathname.startsWith("/dashboard/security/vulnerabilities")) return "/dashboard/security/vulnerabilities";
+  if (pathname.startsWith("/dashboard/sandboxes/snapshots")) return "/dashboard/sandboxes/snapshots";
+  if (pathname.startsWith("/dashboard/sandboxes")) return "/dashboard/sandboxes";
+  if (pathname.startsWith("/dashboard/agent/usage")) return "/dashboard/agent/usage";
+  if (pathname.startsWith("/dashboard/agent/chat")) return "/dashboard/agent/chat";
+  if (pathname.startsWith("/dashboard/agent")) return "/dashboard/agent";
   if (pathname.startsWith("/dashboard/firewall")) return "/dashboard/firewall";
   if (pathname.startsWith("/dashboard/domains")) return "/dashboard/domains";
   if (pathname.startsWith("/dashboard/usages")) return "/dashboard/usages";
@@ -348,9 +394,10 @@ export const Header = ({
       ? deploymentMeta?.type
       : null;
 
+  const activeTabParam = searchParams?.get("tab");
   const headerMeta = useMemo(
-    () => resolveHeaderMeta(pathname, params || {}, activeDeploymentType),
-    [pathname, params, activeDeploymentType]
+    () => resolveHeaderMeta(pathname, params || {}, activeDeploymentType, activeTabParam),
+    [pathname, params, activeDeploymentType, activeTabParam]
   );
 
   const filteredProjects = useMemo(() => {
@@ -361,10 +408,14 @@ export const Header = ({
   }, [projects, projectSearchQuery]);
 
   return (
-    <div className="w-full border-b border-zinc-800 bg-black shrink-0 sticky top-0 z-40 h-14 px-4 sm:px-8">
-      <div className="max-w-[1440px] w-full mx-auto flex items-center justify-between gap-4 relative h-full">
+    <div
+      className={`w-full border-b border-zinc-800 bg-black shrink-0 sticky top-0 z-40 h-14 ${
+        isSidebarCollapsed ? "px-3 sm:px-5" : "px-4 sm:px-7"
+      }`}
+    >
+      <div className="w-full flex items-center justify-between gap-4 relative h-full">
         {/* Left: Collapsed Sidebar Expand Trigger + Project Selector */}
-        <div className="shrink-0 min-w-0 flex items-center h-full gap-2">
+        <div className="shrink-0 min-w-0 flex items-center h-full gap-2.5">
           {isSidebarCollapsed && onExpandSidebar && (
             <button
               type="button"
@@ -380,7 +431,7 @@ export const Header = ({
             <div className="flex items-center gap-1 group min-w-0">
               <button
                 onClick={() => setIsProjectDropdownOpen(!isProjectDropdownOpen)}
-                className={`flex items-center gap-2 h-9 px-2 -ml-2 rounded-lg text-[15px] font-semibold transition-colors min-w-0 ${
+                className={`flex items-center gap-2 h-9 px-2 ${isSidebarCollapsed ? "ml-0" : "-ml-2"} rounded-lg text-[15px] font-semibold transition-colors min-w-0 ${
                   isProjectDropdownOpen
                     ? "bg-zinc-900/70 text-white"
                     : "text-zinc-100 hover:bg-zinc-900/50 hover:text-white"
@@ -574,6 +625,34 @@ export const Header = ({
               )}
             </div>
           )}
+        </div>
+
+        {/* Right: Quick Create + Agent Entry */}
+        <div className="shrink-0 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => router.push("/dashboard/new-deployment")}
+            className="hidden md:flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-zinc-800 bg-[#0d0d10] hover:bg-[#18181f] hover:border-zinc-700 text-[13px] font-medium text-zinc-200 hover:text-white transition-colors"
+          >
+            <Plus className="h-3.5 w-3.5 text-zinc-400" />
+            <span>Create New</span>
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              router.push(
+                currentProject ? `/dashboard/agent/${currentProject._id}` : "/dashboard/agent"
+              )
+            }
+            className={`flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-[13px] font-medium transition-colors ${
+              pathname.startsWith("/dashboard/agent")
+                ? "border-zinc-600 bg-[#1a1a22] text-white"
+                : "border-zinc-800 bg-[#0d0d10] hover:bg-[#18181f] hover:border-zinc-700 text-zinc-200 hover:text-white"
+            }`}
+          >
+            <Sparkles className="h-3.5 w-3.5 text-zinc-300" />
+            <span>Agent</span>
+          </button>
         </div>
       </div>
     </div>

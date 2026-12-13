@@ -131,4 +131,89 @@ export class GitHubService {
     });
     return res.data;
   }
+
+  async listPullRequests(owner, repo, state = 'all', perPage = 30, page = 1) {
+    const res = await this.api.get(`/repos/${owner}/${repo}/pulls`, {
+      params: { state, per_page: perPage, page, sort: 'updated', direction: 'desc' },
+    });
+    return Array.isArray(res.data) ? res.data : [];
+  }
+
+  async getPullRequest(owner, repo, pullNumber) {
+    const res = await this.api.get(`/repos/${owner}/${repo}/pulls/${pullNumber}`);
+    return res.data;
+  }
+
+  async getPullRequestFiles(owner, repo, pullNumber) {
+    const res = await this.api.get(`/repos/${owner}/${repo}/pulls/${pullNumber}/files`, {
+      params: { per_page: 100 },
+    });
+    return Array.isArray(res.data) ? res.data : [];
+  }
+
+  async createPullRequestReview(owner, repo, pullNumber, { body, commitId, event = 'COMMENT', comments = [] }) {
+    const payload = { body, event };
+    if (commitId) payload.commit_id = commitId;
+    if (Array.isArray(comments) && comments.length > 0) payload.comments = comments;
+    const res = await this.api.post(`/repos/${owner}/${repo}/pulls/${pullNumber}/reviews`, payload);
+    return res.data;
+  }
+
+  async createPullRequestComment(owner, repo, pullNumber, body) {
+    const res = await this.api.post(`/repos/${owner}/${repo}/issues/${pullNumber}/comments`, { body });
+    return res.data;
+  }
+
+  async listRepoWebhooks(owner, repo) {
+    const res = await this.api.get(`/repos/${owner}/${repo}/hooks`, { params: { per_page: 100 } });
+    return Array.isArray(res.data) ? res.data : [];
+  }
+
+  async createRepoWebhook(owner, repo, webhookUrl, secret, events = ['pull_request']) {
+    const res = await this.api.post(`/repos/${owner}/${repo}/hooks`, {
+      name: 'web',
+      active: true,
+      events,
+      config: {
+        url: webhookUrl,
+        content_type: 'json',
+        secret,
+        insecure_ssl: '0',
+      },
+    });
+    return res.data;
+  }
+
+  async deleteRepoWebhook(owner, repo, hookId) {
+    await this.api.delete(`/repos/${owner}/${repo}/hooks/${hookId}`);
+  }
+
+  async getCommit(owner, repo, ref) {
+    const res = await this.api.get(`/repos/${owner}/${repo}/commits/${encodeURIComponent(ref)}`);
+    return res.data;
+  }
+
+  async getRepoTarball(owner, repo, ref, maxBytes = 25 * 1024 * 1024) {
+    const res = await this.api.get(
+      `/repos/${owner}/${repo}/tarball/${encodeURIComponent(ref)}`,
+      {
+        responseType: 'arraybuffer',
+        maxContentLength: maxBytes,
+        maxBodyLength: maxBytes,
+        timeout: 30000,
+      }
+    );
+    return Buffer.from(res.data);
+  }
+
+  async createCommitStatus(owner, repo, sha, { state, context = 'DeployAI Security Scan', description, targetUrl }) {
+    const payload = {
+      state, // 'error' | 'failure' | 'pending' | 'success'
+      context,
+      description: String(description || '').slice(0, 140),
+    };
+    if (targetUrl) payload.target_url = targetUrl;
+    const res = await this.api.post(`/repos/${owner}/${repo}/statuses/${encodeURIComponent(sha)}`, payload);
+    return res.data;
+  }
 }

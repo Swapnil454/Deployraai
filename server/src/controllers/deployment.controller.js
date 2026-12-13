@@ -918,8 +918,12 @@ Response MUST match this exact JSON schema:
     };
 
     const result = await generateWithRetry(prompt);
-    
-    await trackAiUsage(req.user.userId, deployment.projectId, 'deployment_analysis');
+    const usageMeta = result?.response?.usageMetadata || {};
+    await trackAiUsage(req.user.userId, deployment.projectId, 'deployment_analysis', {
+      tokensUsed: Number(usageMeta.totalTokenCount || 0) || undefined,
+      promptTokens: Number(usageMeta.promptTokenCount || 0) || undefined,
+      completionTokens: Number(usageMeta.candidatesTokenCount || 0) || undefined,
+    });
 
     let jsonText = result.response.text().trim();
     

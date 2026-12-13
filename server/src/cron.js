@@ -30,6 +30,7 @@ import { startHeartbeatDetector } from './uptime-cron/heartbeatDetector.js';
 import { startHeartbeatBatcher } from './uptime-cron/controller.js';
 import { runHourlyReconciliation, runDailySlidingRebuild } from './uptime-cron/reconciliationService.js';
 import { ADVISORY_LOCKS } from './uptime-cron/clickhouseSchema.js';
+import { reapExpiredSandboxes } from './services/sandboxRuntime.service.js';
 
 let monitorCronJob    = null;
 let domainHealthCronJob = null;
@@ -37,6 +38,7 @@ let workflowAwakenerJob = null;
 let dataRetentionCronJob = null;
 let dailyRebuildCronJob = null;
 let hourlyReconciliationCronJob = null;
+let sandboxReaperCronJob = null;
 let heartbeatDetectorStarted = false;
 let heartbeatBatcherStarted = false;
 
@@ -363,7 +365,33 @@ export const initCron = () => {
     }, { timezone: 'UTC' });
   }
 
-  console.log('[Cron] Initialized schedulers: monitors (*/30 min), domain-health (*/5 min), workflows (* * * * *), slo (0 0 * * *), billing (0 1 * * *), reconciliation (15 * * * *), daily-rebuild (0 2 * * *)');
+  // ── 8. Sandbox TTL & Idle Reaper — every 2 minutes ─────────────────────────
+  if (!sandboxReaperCronJob) {
+    sandboxReaperCronJob = cron.schedule('*/2 * * * *', async () => {
+      let client;
+      let lockAcquired = false;
+      try {
+        client = await db.connect();
+        const { rows } = await client.query('SELECT pg_try_advisory_lock(1008) as locked');
+        if (!rows[0].locked) return;
+        lockAcquired = true;
+
+        const reaped = await reapExpiredSandboxes();
+        if (reaped > 0) {
+          console.log(`[Cron:sandboxes] Reaped ${reaped} expired/idle sandbox(es).`);
+        }
+      } catch (error) {
+        console.error('[Cron:sandboxes] Error in sandbox reaper:', error.message);
+      } finally {
+        if (client) {
+          if (lockAcquired) await client.query('SELECT pg_advisory_unlock(1008)').catch(() => {});
+          client.release();
+        }
+      }
+    });
+  }
+
+  console.log('[Cron] Initialized schedulers: monitors (*/30 min), domain-health (*/5 min), workflows (* * * * *), slo (0 0 * * *), billing (0 1 * * *), reconciliation (15 * * * *), daily-rebuild (0 2 * * *), sandbox-reaper (*/2 min)');
   
   if (!heartbeatDetectorStarted) {
     startHeartbeatDetector();

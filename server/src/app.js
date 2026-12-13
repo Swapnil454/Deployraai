@@ -26,6 +26,11 @@ import incidentRoutes from "./routes/incident.routes.js";
 import internalRoutes from "./routes/internal.routes.js";
 import uptimeCronRoutes from "./routes/uptimeCron.routes.js";
 import firewallRoutes from "./routes/firewall.routes.js";
+import environmentRoutes from "./routes/environment.routes.js";
+import agentRoutes from "./routes/agent.routes.js";
+import securityScanRoutes from "./routes/securityScan.routes.js";
+import sandboxRoutes from "./routes/sandbox.routes.js";
+import { handleGithubWebhook } from "./controllers/githubWebhook.controller.js";
 import { getPublicFirewallPolicy } from "./controllers/firewall.controller.js";
 import "./workflows/index.js"; // Register workflows
 
@@ -33,6 +38,16 @@ const app = express();
 app.set('trust proxy', 1);
 
 app.use(cookieParser());
+// GitHub PR Webhook needs exact raw bytes BEFORE express.json() for HMAC-SHA256 verification
+const webhookLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 120,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: "Too many webhook deliveries" }
+});
+app.post("/api/webhooks/github", webhookLimiter, express.raw({ type: "application/json", limit: "2mb" }), handleGithubWebhook);
+
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: false, limit: '2mb' }));
 
@@ -134,6 +149,10 @@ app.use("/api/public/status", statusRoutes);
 app.use("/api/internal", internalRoutes);
 app.use("/api/uptime-cron", uptimeCronRoutes);
 app.use("/api/firewall", firewallRoutes);
+app.use("/api/environments", environmentRoutes);
+app.use("/api/agent", agentRoutes);
+app.use("/api/security", securityScanRoutes);
+app.use("/api/sandboxes", sandboxRoutes);
 
 // Generic /api mounts MUST go last to prevent their global middleware from swallowing specific routes
 app.use("/api", domainRoutes);

@@ -1,36 +1,95 @@
 "use client";
 
-import React, { useState } from "react";
-import { X, Loader2, ShieldPlus } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { X, Loader2, ShieldPlus, AlertTriangle } from "lucide-react";
 import type { FirewallAction, FirewallRule } from "./types";
 
 interface RuleModalProps {
   open: boolean;
   onClose: () => void;
-  onCreate: (payload: Omit<FirewallRule, "id" | "enabled">) => Promise<void>;
+  initialPreset?: Partial<Omit<FirewallRule, "id" | "enabled">> | null;
+  onCreate: (payload: Omit<FirewallRule, "id" | "enabled"> & { confirmDestructive?: boolean }) => Promise<void>;
 }
 
-export function RuleModal({ open, onClose, onCreate }: RuleModalProps) {
+const CATASTROPHIC_CIDRS = new Set(["0.0.0.0/0", "::/0", "0.0.0.0", "::", "*"]);
+
+export function RuleModal({ open, onClose, initialPreset, onCreate }: RuleModalProps) {
   const [name, setName] = useState("");
-  const [action, setAction] = useState<FirewallAction>("deny");
+  const [action, setAction] = useState<FirewallAction>("log");
   const [conditionField, setConditionField] = useState<FirewallRule["conditionField"]>("path");
   const [operator, setOperator] = useState<FirewallRule["operator"]>("starts_with");
   const [value, setValue] = useState("");
   const [priority, setPriority] = useState(100);
   const [rateLimitMax, setRateLimitMax] = useState(60);
   const [rateLimitWindowSec, setRateLimitWindowSec] = useState(60);
+  const [confirmDestructive, setConfirmDestructive] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!open) return;
+    if (initialPreset) {
+      setName(initialPreset.name || "");
+      setAction(initialPreset.action || "log");
+      setConditionField(initialPreset.conditionField || "path");
+      setOperator(initialPreset.operator || "starts_with");
+      setValue(initialPreset.value || "");
+      setPriority(initialPreset.priority || 100);
+      setRateLimitMax(initialPreset.rateLimitMax || 60);
+      setRateLimitWindowSec(initialPreset.rateLimitWindowSec || 60);
+    }
+    setConfirmDestructive(false);
+    setError(null);
+  }, [open, initialPreset]);
+
   if (!open) return null;
+
+  const trimmedVal = value.trim();
+  const isBroadPathBlock =
+    (action === "deny" || action === "challenge" || (action === "rate_limit" && rateLimitMax < 5)) &&
+    conditionField === "path" &&
+    (trimmedVal === "/" || trimmedVal === "/*" || trimmedVal === "/api" || trimmedVal === "/api/") &&
+    (operator === "starts_with" || operator === "contains");
+
+  const isCatastrophicIp =
+    (action === "deny" || action === "challenge") &&
+    conditionField === "ip" &&
+    CATASTROPHIC_CIDRS.has(trimmedVal);
+
+  const applyPreset = (
+    pName: string,
+    pAction: FirewallAction,
+    pField: FirewallRule["conditionField"],
+    pOp: FirewallRule["operator"],
+    pVal: string,
+    rlMax = 60
+  ) => {
+    setName(pName);
+    setAction(pAction);
+    setConditionField(pField);
+    setOperator(pOp);
+    setValue(pVal);
+    setRateLimitMax(rlMax);
+    setConfirmDestructive(false);
+    setError(null);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!name.trim() || !value.trim()) {
+    if (!name.trim() || !trimmedVal) {
       setError("Rule name and match value are required.");
       return;
     }
+    if (isCatastrophicIp) {
+      setError(`Anti-lockout guard: Blocking "${trimmedVal}" would lock out 100% of users.`);
+      return;
+    }
+    if (isBroadPathBlock && !confirmDestructive) {
+      setError("Anti-lockout guard: Confirm broad root path impact below or choose Log action instead.");
+      return;
+    }
+
     setSubmitting(true);
     try {
       await onCreate({
@@ -38,10 +97,11 @@ export function RuleModal({ open, onClose, onCreate }: RuleModalProps) {
         action,
         conditionField,
         operator,
-        value: value.trim(),
+        value: trimmedVal,
         priority: Number(priority) || 100,
         rateLimitMax: Number(rateLimitMax) || 60,
         rateLimitWindowSec: Number(rateLimitWindowSec) || 60,
+        confirmDestructive,
       });
       setName("");
       setValue("");
@@ -71,6 +131,32 @@ export function RuleModal({ open, onClose, onCreate }: RuleModalProps) {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 p-5">
+          {/* Quick Safe Templates */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11.5px] font-medium text-zinc-500 mr-1">Presets:</span>
+            <button
+              type="button"
+              onClick={() => applyPreset("Log Auth Traffic", "log", "path", "starts_with", "/api/auth")}
+              className="rounded border border-zinc-800 bg-[#101013] px-2 py-0.5 text-[11.5px] text-zinc-300 hover:bg-[#1a1a20]"
+            >
+              Log /api/auth
+            </button>
+            <button
+              type="button"
+              onClick={() => applyPreset("Rate Limit Login", "rate_limit", "path", "starts_with", "/login", 20)}
+              className="rounded border border-zinc-800 bg-[#101013] px-2 py-0.5 text-[11.5px] text-zinc-300 hover:bg-[#1a1a20]"
+            >
+              Rate Limit /login
+            </button>
+            <button
+              type="button"
+              onClick={() => applyPreset("Block Headless Curl", "deny", "user_agent", "contains", "python-requests")}
+              className="rounded border border-zinc-800 bg-[#101013] px-2 py-0.5 text-[11.5px] text-zinc-300 hover:bg-[#1a1a20]"
+            >
+              Block Scrapers
+            </button>
+          </div>
+
           {error && (
             <div className="rounded-lg border border-red-900 bg-red-950/60 px-3 py-2 text-[13px] text-red-200">
               {error}
@@ -83,7 +169,7 @@ export function RuleModal({ open, onClose, onCreate }: RuleModalProps) {
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Rate limit login attempts"
+              placeholder="e.g. Log auth traffic or rate limit /api/login"
               maxLength={80}
               className="h-10 w-full rounded-lg border border-zinc-800 bg-[#101013] px-3 text-[14px] text-white placeholder-zinc-500 focus:border-zinc-600 focus:outline-none"
             />
@@ -202,6 +288,24 @@ export function RuleModal({ open, onClose, onCreate }: RuleModalProps) {
             </div>
           )}
 
+          {isBroadPathBlock && (
+            <label className="flex items-start gap-2.5 rounded-lg border border-amber-800/80 bg-amber-950/40 p-3 text-[12.5px] text-amber-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={confirmDestructive}
+                onChange={(e) => setConfirmDestructive(e.target.checked)}
+                className="mt-0.5 accent-amber-500"
+              />
+              <span>
+                <span className="font-semibold inline-flex items-center gap-1">
+                  <AlertTriangle className="h-3.5 w-3.5" /> High-Blast-Radius Guard:
+                </span>{" "}
+                Matching <code className="bg-[#101013] px-1 rounded">{trimmedVal}</code> with{" "}
+                <span className="uppercase">{action}</span> can block normal traffic. I confirm this rule.
+              </span>
+            </label>
+          )}
+
           <div className="flex items-center justify-end gap-2 border-t border-zinc-800 pt-4">
             <button
               type="button"
@@ -212,7 +316,7 @@ export function RuleModal({ open, onClose, onCreate }: RuleModalProps) {
             </button>
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || isCatastrophicIp}
               className="inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-[14px] font-semibold text-black hover:bg-zinc-200 disabled:opacity-50"
             >
               {submitting && <Loader2 className="h-4 w-4 animate-spin" />}

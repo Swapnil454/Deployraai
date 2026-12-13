@@ -80,16 +80,30 @@ export const updateVercelProject = async (token, projectId, updates) => {
   return vercelAPI(token, 'PATCH', `/v9/projects/${projectId}`, updates);
 };
 
+export const getVercelEnvVars = async (token, projectId) => {
+  return vercelAPI(token, 'GET', `/v9/projects/${projectId}/env`);
+};
+
+export const deleteVercelEnvVar = async (token, projectId, envId) => {
+  return vercelAPI(token, 'DELETE', `/v9/projects/${projectId}/env/${envId}`);
+};
+
 export const updateVercelEnvVars = async (token, projectId, envVars) => {
   // Vercel v10 /env?upsert=true will update existing or create new
   if (!envVars || envVars.length === 0) return;
   
-  const payload = envVars.map(env => ({
-    type: "plain",
-    key: env.key,
-    value: env.value,
-    target: ["production", "preview", "development"]
-  }));
+  const VALID_TARGETS = new Set(["production", "preview", "development"]);
+  const payload = envVars.map(env => {
+    const rawTargets = Array.isArray(env.environments) && env.environments.length > 0
+      ? env.environments.filter(t => VALID_TARGETS.has(t))
+      : ["production", "preview", "development"];
+    return {
+      type: env.isSecret === true ? "encrypted" : "plain",
+      key: env.key,
+      value: env.value,
+      target: rawTargets.length > 0 ? rawTargets : ["production", "preview", "development"]
+    };
+  });
 
   // Note: Vercel expects a single object for POST /v10/projects/:id/env?upsert=true
   // We'll iterate and push each variable

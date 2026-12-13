@@ -85,7 +85,7 @@ export const firewallAnalyticsRouter: FastifyPluginAsync = async (app) => {
       const whereSql = conditions.join(' AND ');
 
       try {
-        const [totalsRes, tsRes, botRes, pathRes, countryRes, ruleRes, recentRes] = await Promise.all([
+        const [totalsRes, tsRes, botRes, pathRes, countryRes, ruleRes, recentRes, ipDigestRes, uaRes] = await Promise.all([
           clickhouse.query({
             query: `
               SELECT action, count() AS cnt
@@ -208,6 +208,42 @@ export const firewallAnalyticsRouter: FastifyPluginAsync = async (app) => {
             clickhouse_settings: CH_SAFE_SETTINGS,
             format: 'JSONEachRow',
           }),
+          clickhouse.query({
+            query: `
+              SELECT
+                ip_hash,
+                any(country) AS country,
+                count() AS requests,
+                countIf(action IN ('deny', 'challenge', 'rate_limit')) AS blocked
+              FROM firewall_events
+              WHERE project_id = {projectId: String}
+                AND timestamp >= now() - INTERVAL ${intervalSql}
+              GROUP BY ip_hash
+              ORDER BY requests DESC
+              LIMIT 10
+            `,
+            query_params: { projectId },
+            clickhouse_settings: CH_SAFE_SETTINGS,
+            format: 'JSONEachRow',
+          }),
+          clickhouse.query({
+            query: `
+              SELECT
+                user_agent,
+                bot_category,
+                count() AS requests,
+                countIf(action IN ('deny', 'challenge', 'rate_limit')) AS blocked
+              FROM firewall_events
+              WHERE project_id = {projectId: String}
+                AND timestamp >= now() - INTERVAL ${intervalSql}
+              GROUP BY user_agent, bot_category
+              ORDER BY requests DESC
+              LIMIT 15
+            `,
+            query_params: { projectId },
+            clickhouse_settings: CH_SAFE_SETTINGS,
+            format: 'JSONEachRow',
+          }),
         ]);
 
         let totalRows = (await totalsRes.json<any>()) as any[];
@@ -217,6 +253,8 @@ export const firewallAnalyticsRouter: FastifyPluginAsync = async (app) => {
         const countryRows = (await countryRes.json<any>()) as any[];
         const ruleRows = (await ruleRes.json<any>()) as any[];
         let recentRows = (await recentRes.json<any>()) as any[];
+        const ipDigestRows = (await ipDigestRes.json<any>()) as any[];
+        const uaRows = (await uaRes.json<any>()) as any[];
 
         let source = 'firewall_events';
 
@@ -430,6 +468,18 @@ export const firewallAnalyticsRouter: FastifyPluginAsync = async (app) => {
             action: r.action,
             hits: Number(r.hits || 0),
           })),
+          topIpDigests: ipDigestRows.map((r) => ({
+            digest: String(r.ip_hash || '').trim(),
+            country: r.country || 'Unknown',
+            requests: Number(r.requests || 0),
+            blocked: Number(r.blocked || 0),
+          })),
+          topUserAgents: uaRows.map((r) => ({
+            userAgent: r.user_agent || 'unknown',
+            botCategory: r.bot_category || 'unknown',
+            requests: Number(r.requests || 0),
+            blocked: Number(r.blocked || 0),
+          })),
           recentEvents: recentRows.map((r) => ({
             timestamp: r.timestamp,
             action: r.action,
@@ -457,6 +507,8 @@ export const firewallAnalyticsRouter: FastifyPluginAsync = async (app) => {
           topPaths: [],
           topCountries: [],
           topRules: [],
+          topIpDigests: [],
+          topUserAgents: [],
           recentEvents: [],
           _noData: true,
         };

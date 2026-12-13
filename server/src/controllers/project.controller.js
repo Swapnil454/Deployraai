@@ -970,21 +970,29 @@ export const getProjectUsage = async (req, res) => {
 
 export const getAiUsage = async (req, res) => {
   try {
-    const { projectId, range = '14d', feature = 'total' } = req.query;
+    const {
+      projectId,
+      range = '14d',
+      feature = 'total',
+      metric = 'requests',
+      page = '1',
+      limit = '15',
+      activityFeature = 'all',
+    } = req.query;
 
     // IMPORTANT: aggregate() does NOT auto-cast strings to ObjectId (unlike find()).
     // The JWT stores userId as a plain string, so we must cast it explicitly.
     const userObjectId = new mongoose.Types.ObjectId(req.user.userId);
 
-    let query = { userId: userObjectId };
-    if (projectId) {
+    let query = { userId: userObjectId, source: { $ne: 'seed' } };
+    if (projectId && mongoose.Types.ObjectId.isValid(projectId)) {
       query.projectId = new mongoose.Types.ObjectId(projectId);
     }
     if (feature && feature !== 'total') {
       query.feature = feature;
     }
 
-    // Determine time boundary and grouping
+    // Determine time boundary and grouping (capped at 30d TTL window)
     let days = 14;
     let isHourly = false;
     if (range === '24h') {
@@ -993,56 +1001,73 @@ export const getAiUsage = async (req, res) => {
     } else if (range === '3d') days = 3;
     else if (range === '7d') days = 7;
     else if (range === '15d') days = 15;
-    else if (range === '30d') days = 30;
-    else if (range === '60d') days = 60;
-    else if (range === 'max') days = 90;
+    else if (range === '30d' || range === '60d' || range === 'max') days = 30;
 
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - days);
-    
-    // For 24h, we want exactly 24 hours back
+
     if (isHourly) {
       startDate.setTime(Date.now() - 24 * 60 * 60 * 1000);
     }
-    
+
     query.createdAt = { $gte: startDate };
+
+    const valueAccumulator =
+      metric === 'tokens' ? { $sum: { $ifNull: ['$tokensUsed', 0] } } : { $sum: 1 };
 
     // 1. Offload chart data to native MongoDB aggregation
     const aggPipeline = [
       { $match: query },
-      { 
+      {
         $group: {
           _id: {
-            $dateToString: { 
-              format: isHourly ? "%Y-%m-%dT%H:00:00.000Z" : "%Y-%m-%d", 
-              date: "$createdAt" 
-            }
+            $dateToString: {
+              format: isHourly ? '%Y-%m-%dT%H:00:00.000Z' : '%Y-%m-%d',
+              date: '$createdAt',
+            },
           },
-          count: { $sum: 1 }
-        }
-      }
+          count: valueAccumulator,
+        },
+      },
     ];
 
-    const [statusCounts, recentActivity] = await Promise.all([
+    const pageNum = Math.max(1, Number.parseInt(String(page), 10) || 1);
+    const limitNum = Math.min(50, Math.max(1, Number.parseInt(String(limit), 10) || 15));
+
+    const activityCutoff30d = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const activityQuery = {
+      userId: userObjectId,
+      source: { $ne: 'seed' },
+      createdAt: { $gte: activityCutoff30d },
+      ...(query.projectId ? { projectId: query.projectId } : {}),
+      ...(activityFeature && activityFeature !== 'all' ? { feature: activityFeature } : {}),
+    };
+
+    const includeActivity = feature === 'total' && metric !== 'tokens';
+
+    const [statusCounts, totalActivityItems, recentActivity] = await Promise.all([
       AiUsage.aggregate(aggPipeline),
-      feature === 'total' 
-        ? AiUsage.find(query).sort({ createdAt: -1 }).limit(10).populate('projectId', 'repoName repoFullName') 
-        : Promise.resolve([])
+      includeActivity ? AiUsage.countDocuments(activityQuery) : Promise.resolve(0),
+      includeActivity
+        ? AiUsage.find(activityQuery)
+            .sort({ createdAt: -1 })
+            .skip((pageNum - 1) * limitNum)
+            .limit(limitNum)
+            .populate('projectId', 'repoName repoFullName')
+            .lean()
+        : Promise.resolve([]),
     ]);
-    
-    // Calculate chart data map
+
     const chartDataMap = {};
-    
+
     if (isHourly) {
-      // Initialize last 24 hours
       for (let i = 23; i >= 0; i--) {
         const d = new Date();
-        d.setHours(d.getHours() - i, 0, 0, 0); // start of that hour
-        const dateStr = d.toISOString(); // e.g. "2023-10-01T14:00:00.000Z"
+        d.setHours(d.getHours() - i, 0, 0, 0);
+        const dateStr = d.toISOString();
         chartDataMap[dateStr] = { date: dateStr, value: 0 };
       }
     } else {
-      // Initialize days
       for (let i = days - 1; i >= 0; i--) {
         const d = new Date();
         d.setDate(d.getDate() - i);
@@ -1062,8 +1087,19 @@ export const getAiUsage = async (req, res) => {
     }
 
     const chartData = Object.values(chartDataMap);
-    
-    return res.json({ success: true, total: totalUsage, chartData, recentActivity });
+
+    return res.json({
+      success: true,
+      total: totalUsage,
+      chartData,
+      recentActivity,
+      activityPagination: {
+        page: pageNum,
+        limit: limitNum,
+        totalItems: totalActivityItems,
+        totalPages: Math.max(1, Math.ceil(totalActivityItems / limitNum)),
+      },
+    });
   } catch (error) {
     console.error("Get AI Usage Error:", error);
     res.status(500).json({ success: false, message: "Failed to fetch AI usage metrics", error: error.message });

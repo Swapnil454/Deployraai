@@ -1,6 +1,12 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { GitHubService } from "../providers/github.service.js";
 import { BoundedCache } from "../../utils/BoundedCache.js";
+import {
+  buildGoFirewallMiddleware,
+  buildJavaFirewallFilter,
+  buildPythonFirewallModule,
+  injectFrontendBrowserShield,
+} from "./firewallTemplates.service.js";
 
 const stackAnalysisCache = new BoundedCache(300);
 
@@ -463,6 +469,7 @@ export async function analyzeFirewallRepository(project, githubToken, { force = 
   let alreadyConfigured = false;
   let primaryPackageJson = null;
   let primaryTargetFile = null;
+  let extraRuntimeInfo = {};
   const warnings = [];
 
   if (nextTargetFile && nextPkg) {
@@ -485,26 +492,81 @@ export async function analyzeFirewallRepository(project, githubToken, { force = 
       alreadyConfigured = true;
     }
     if (spaPkg) {
-      warnings.push(`${spaPkg.name} frontend cannot enforce rate limits client-side — PR instruments your ${expressEntryPath} backend server directly.`);
+      warnings.push(`${spaPkg.name} frontend detected alongside Express — PR protects your ${expressEntryPath} backend server directly.`);
     }
-  } else if (expressPkg) {
+  } else if (expressPkg || otherNodeBackend) {
+    suitability = "suitable";
+    recommendedStrategy = "node-addon";
+    primaryPackageJson = expressPkg || otherNodeBackend.pkg;
+    const backendDir = primaryPackageJson.path === "package.json" ? "" : primaryPackageJson.path.replace(/package\.json$/, "");
+    primaryTargetFile = `${backendDir}deployra-firewall.middleware.js`;
+    if (allPaths.includes(primaryTargetFile)) alreadyConfigured = true;
+    warnings.push("Creates non-destructive standalone Node.js middleware module without modifying custom server bootstrap files.");
+  } else if (nonJsStacks.includes("Python")) {
+    suitability = "suitable";
+    recommendedStrategy = "python-middleware";
+    const pyRoot =
+      allPaths.find((p) => p.endsWith("requirements.txt") || p.endsWith("pyproject.toml") || p.endsWith("main.py")) || "";
+    const pyDir = pyRoot.includes("/") ? `${pyRoot.split("/").slice(0, -1).join("/")}/` : "";
+    primaryTargetFile = `${pyDir}deployra_firewall.py`;
+    if (allPaths.includes(primaryTargetFile)) alreadyConfigured = true;
+    extraRuntimeInfo = { language: "python", framework: "FastAPI / Flask / Django" };
+  } else if (nonJsStacks.includes("Java")) {
+    suitability = "suitable";
+    recommendedStrategy = "java-filter";
+    const javaMain = allPaths.find((p) => /src\/main\/java\/.*\.java$/.test(p));
+    let pkgPathSeg = "com/app/security";
+    let pkgName = "com.app.security";
+    if (javaMain) {
+      const m = javaMain.match(/src\/main\/java\/(.+)\/[^/]+\.java$/);
+      if (m) {
+        pkgPathSeg = `${m[1]}/security`;
+        pkgName = `${m[1].replace(/\//g, ".")}.security`;
+      }
+      primaryTargetFile = `src/main/java/${pkgPathSeg}/DeployraFirewallFilter.java`;
+    } else {
+      primaryTargetFile = "deployra/DeployraFirewallFilter.java";
+    }
+    if (allPaths.some((p) => p.endsWith("DeployraFirewallFilter.java"))) alreadyConfigured = true;
+    extraRuntimeInfo = { language: "java", pkgName, useJakarta: !allPaths.some((p) => p.includes("javax")) };
+  } else if (nonJsStacks.includes("Go")) {
+    suitability = "suitable";
+    recommendedStrategy = "go-middleware";
+    primaryTargetFile = "deployra_firewall.go";
+    if (allPaths.includes(primaryTargetFile)) alreadyConfigured = true;
+    extraRuntimeInfo = { language: "go" };
+  } else if (spaPkg) {
+    // Frontend-only SPA (React/Vite/Vue/etc.): non-destructive Browser Security Shield!
+    const spaEntryCandidates = [
+      "src/main.tsx",
+      "src/main.jsx",
+      "src/index.tsx",
+      "src/index.js",
+      "client/src/main.tsx",
+      "frontend/src/main.tsx",
+    ];
+    const foundSpaEntry = spaEntryCandidates.find((c) => allPaths.includes(c)) || null;
+    if (foundSpaEntry) {
+      suitability = "suitable";
+      recommendedStrategy = "frontend-shield";
+      primaryPackageJson = spaPkg.pkg;
+      primaryTargetFile = foundSpaEntry;
+      const entryFile = await gh.getFileContent(owner, repo, foundSpaEntry, baseBranch);
+      if (entryFile?.content && entryFile.content.includes("initBrowserFirewallShield")) {
+        alreadyConfigured = true;
+      }
+      extraRuntimeInfo = { spaEntryContent: entryFile?.content || null, spaEntrySha: entryFile?.sha || null };
+      warnings.push("Frontend-only SPA: Browser Security Shield monitors webdriver bots, XSS query probes & live telemetry cleanly without disrupting users. Hard IP blocking requires Vercel Pro or a backend API.");
+    } else {
+      suitability = "partial";
+      recommendedStrategy = "client-only-spa";
+      primaryPackageJson = spaPkg.pkg;
+      warnings.push("Static/SPA repository detected. Add initBrowserFirewallShield({ projectId }) in your client entrypoint.");
+    }
+  } else if (allPaths.some((p) => p.endsWith("index.html")) || nonJsStacks.length > 0) {
     suitability = "partial";
-    recommendedStrategy = "express-manual";
-    primaryPackageJson = expressPkg;
-    warnings.push("Express dependency detected, but `express()` initialization was not matched in standard entry files (app.js / server.js / index.js). Wire `createFirewallMiddleware` manually.");
-  } else if (otherNodeBackend) {
-    suitability = "partial";
-    recommendedStrategy = "manual-node";
-    primaryPackageJson = otherNodeBackend.pkg;
-    warnings.push(`${otherNodeBackend.framework} backend detected. Use @swapnil454/tracepilot/firewall's evaluateFirewallRequest or Express adapter manually.`);
-  } else if (nonJsStacks.length > 0) {
-    suitability = "unsuitable";
-    recommendedStrategy = "unsupported-runtime";
-    warnings.push(`Detected ${nonJsStacks.join(", ")} project — @swapnil454/tracepilot/firewall runs only in Next.js Middleware or Node.js/Express.`);
-  } else if (spaPkg || allPaths.some((p) => p.endsWith("index.html"))) {
-    suitability = "unsuitable";
-    recommendedStrategy = "client-only-spa";
-    warnings.push("Pure client-side SPA / static site without a Node.js backend or Next.js Edge Middleware. Client browsers cannot enforce IP blocks or rate limits safely.");
+    recommendedStrategy = "manual-universal";
+    warnings.push(`Stack (${nonJsStacks.join(", ") || "Static HTML"}) works via Deployra's universal HTTP Policy & Telemetry API (/api/firewall/:projectId/policy).`);
   }
 
   const packageSummaries = pkgInfos.map((p) => {
@@ -518,33 +580,33 @@ export async function analyzeFirewallRepository(project, githubToken, { force = 
 
   const targetFiles = [primaryPackageJson?.path, primaryTargetFile].filter(Boolean);
 
+  const strategyDescriptions = {
+    "nextjs-middleware": `Ready for Edge WAF enforcement via Next.js Middleware (${primaryTargetFile}) backed by ${primaryPackageJson?.path}.`,
+    "express-middleware": `Ready for Express server WAF & rate-limit enforcement inside ${primaryTargetFile} (${primaryPackageJson?.path}).`,
+    "node-addon": `Ready to add non-destructive Node.js firewall module (${primaryTargetFile}) backed by ${primaryPackageJson?.path}.`,
+    "python-middleware": `Ready to add zero-dependency Python ASGI/WSGI firewall module (${primaryTargetFile}) for FastAPI, Flask, or Django.`,
+    "java-filter": `Ready to add Java Servlet/Spring Boot firewall filter (${primaryTargetFile}) with async fail-open policy sync.`,
+    "go-middleware": `Ready to add idiomatic Go net/http middleware (${primaryTargetFile}) with zero external dependencies.`,
+    "frontend-shield": `Ready to add non-destructive Frontend Browser Shield (${primaryTargetFile}) for bot signals, XSS probe logging, and live Page Integrity.`,
+  };
+
   const deterministicExplanation =
-    suitability === "suitable"
-      ? recommendedStrategy === "nextjs-middleware"
-        ? `Ready for live WAF protection via Next.js Middleware (${primaryTargetFile}) backed by ${primaryPackageJson?.path}.`
-        : `Ready for live WAF & rate-limit protection by mounting createFirewallMiddleware inside ${primaryTargetFile} (${primaryPackageJson?.path}).`
-      : suitability === "partial"
-        ? `Backend Node runtime detected (${detectedFrameworks.join(", ")}), but automatic PR injection requires an explicit Express \`express()\` entrypoint or manual adapter setup.`
-        : nonJsStacks.length > 0
-          ? `This repository uses ${nonJsStacks.join(" / ")} without Next.js or Node.js/Express. @swapnil454/tracepilot/firewall enforces rules in Next.js Edge Middleware or Express servers, so SDK auto-setup is disabled for this stack. You can still use Page Integrity scans and platform WAF controls.`
-          : `This repository appears to be a client-only static/SPA frontend (${detectedFrameworks.join(", ") || "HTML/JS"}) with no backend server or Next.js Middleware in the repo. Firewalls and rate limits must run server-side or at the edge; Page Integrity scanning and Analytics/Speed Insights remain supported.`;
+    strategyDescriptions[recommendedStrategy] ||
+    (suitability === "partial"
+      ? `Detected ${detectedFrameworks.join(", ") || nonJsStacks.join(", ") || "static"} stack — integrate manually via Deployra's lightweight universal Policy API.`
+      : `Could not identify a standard application entrypoint automatically.`);
 
   const deterministicSteps =
     suitability === "suitable"
       ? [
-          `Add @swapnil454/tracepilot (${FIREWALL_SDK_VERSION}) to ${primaryPackageJson?.path}`,
-          `Wire firewall policy enforcement in ${primaryTargetFile}`,
-          `Merge the PR and redeploy — policy updates sync every 15s fail-open`,
+          ...(primaryPackageJson ? [`Add @swapnil454/tracepilot (${FIREWALL_SDK_VERSION}) to ${primaryPackageJson.path}`] : []),
+          `Add/wire fail-open firewall enforcement in ${primaryTargetFile}`,
+          `Merge the PR and redeploy — policy syncs every 15s with zero single point of failure`,
         ]
-      : suitability === "partial"
-        ? [
-            `Install @swapnil454/tracepilot (${FIREWALL_SDK_VERSION}) in ${primaryPackageJson?.path || "your backend"}`,
-            `Mount createFirewallMiddleware({ projectId: "${project._id}" }) before routes`,
-          ]
-        : [
-            "Deploy behind a reverse proxy / Cloudflare WAF or migrate frontend to Next.js Middleware for Edge WAF",
-            "Use the Page Integrity tab right now to audit CSP, HSTS, and third-party script security headers",
-          ];
+      : [
+          "Poll GET /api/firewall/<projectId>/policy every 15s (fail-open) and enforce rules in middleware",
+          "Use the Page Integrity tab anytime to inspect live CSP, HSTS, and third-party scripts",
+        ];
 
   const aiReview = await runGeminiStackReview({
     projectName: project.repoName || project.repoFullName,
@@ -594,6 +656,8 @@ export async function analyzeFirewallRepository(project, githubToken, { force = 
       baseBranch,
       baseSha,
       primaryPackageJson,
+      primaryTargetFile,
+      extraRuntimeInfo,
       nextTargetFile,
       nextExistingContent,
       nextExistingSha,
@@ -631,6 +695,8 @@ export async function executeFirewallSetupPr(project, githubToken) {
     baseBranch,
     baseSha,
     primaryPackageJson,
+    primaryTargetFile,
+    extraRuntimeInfo,
     nextTargetFile,
     nextExistingContent,
     nextExistingSha,
@@ -639,10 +705,30 @@ export async function executeFirewallSetupPr(project, githubToken) {
     expressEntrySha,
   } = analysis._internals;
 
+  // Duplicate PR prevention: reuse open PR instead of spamming repo
+  const ghPreCheck = new GitHubService(githubToken);
+  const existingPrs = await ghPreCheck.api
+    .get(`/repos/${owner}/${repo}/pulls?state=open&per_page=10`)
+    .catch(() => null);
+  const openFwPr = (existingPrs?.data || []).find((p) =>
+    String(p.head?.ref || "").startsWith("deployra/firewall-sdk-")
+  );
+  if (openFwPr) {
+    return {
+      prUrl: openFwPr.html_url,
+      prNumber: openFwPr.number,
+      branchName: openFwPr.head?.ref,
+      filePath: primaryTargetFile,
+      alreadyOpenPr: true,
+      framework: analysis.recommendedStrategy,
+      analysis: sanitizeAnalysisForClient(analysis),
+    };
+  }
+
   const projectId = project._id.toString();
   const filesToWrite = [];
 
-  // 1. Prepare target middleware / server file FIRST (before creating any branch!)
+  // 1. Prepare target middleware / server / standalone module file safely (before creating any branch!)
   if (analysis.recommendedStrategy === "nextjs-middleware") {
     let nextContent;
     if (nextExistingContent) {
@@ -690,6 +776,52 @@ export async function executeFirewallSetupPr(project, githubToken) {
       content: patched.content,
       sha: expressEntrySha || undefined,
       message: "feat(firewall): mount Deployra WAF & Rate Limiter middleware",
+    });
+  } else if (analysis.recommendedStrategy === "node-addon") {
+    const esm = primaryPackageJson?.json?.type === "module";
+    const snippet = esm
+      ? `import { createFirewallMiddleware } from "@swapnil454/tracepilot/firewall";\n\nexport const deployraFirewall = createFirewallMiddleware({\n  projectId: ${JSON.stringify(projectId)},\n  policyRefreshMs: 15000,\n  failOpen: true,\n});\n`
+      : `const { createFirewallMiddleware } = require("@swapnil454/tracepilot/firewall");\n\nexports.deployraFirewall = createFirewallMiddleware({\n  projectId: ${JSON.stringify(projectId)},\n  policyRefreshMs: 15000,\n  failOpen: true,\n});\n`;
+    filesToWrite.push({
+      path: primaryTargetFile,
+      content: snippet,
+      message: "feat(firewall): add standalone Deployra Node.js firewall middleware",
+    });
+  } else if (analysis.recommendedStrategy === "python-middleware") {
+    filesToWrite.push({
+      path: primaryTargetFile,
+      content: buildPythonFirewallModule(projectId),
+      message: "feat(firewall): add zero-dependency Deployra Python WAF middleware",
+    });
+  } else if (analysis.recommendedStrategy === "java-filter") {
+    filesToWrite.push({
+      path: primaryTargetFile,
+      content: buildJavaFirewallFilter(projectId, {
+        packageName: extraRuntimeInfo?.pkgName || "com.app.security",
+        useJakarta: extraRuntimeInfo?.useJakarta !== false,
+      }),
+      message: "feat(firewall): add Deployra Java Servlet/Spring WAF filter",
+    });
+  } else if (analysis.recommendedStrategy === "go-middleware") {
+    filesToWrite.push({
+      path: primaryTargetFile,
+      content: buildGoFirewallMiddleware(projectId),
+      message: "feat(firewall): add Deployra Go net/http WAF middleware",
+    });
+  } else if (analysis.recommendedStrategy === "frontend-shield" && extraRuntimeInfo?.spaEntryContent) {
+    const patched = injectFrontendBrowserShield(extraRuntimeInfo.spaEntryContent, projectId);
+    if (patched.alreadyPresent) {
+      return {
+        alreadyConfigured: true,
+        filePath: primaryTargetFile,
+        analysis: sanitizeAnalysisForClient(analysis),
+      };
+    }
+    filesToWrite.push({
+      path: primaryTargetFile,
+      content: patched.content,
+      sha: extraRuntimeInfo.spaEntrySha || undefined,
+      message: "feat(firewall): enable Deployra non-destructive Browser Security Shield",
     });
   }
 
@@ -763,7 +895,7 @@ export async function executeFirewallSetupPr(project, githubToken) {
     branchName,
     filePath: analysis.targets.targetFilePath,
     files: modifiedPaths,
-    framework: analysis.recommendedStrategy === "nextjs-middleware" ? "nextjs" : "express",
+    framework: analysis.recommendedStrategy,
     analysis: sanitizeAnalysisForClient(analysis),
   };
 }

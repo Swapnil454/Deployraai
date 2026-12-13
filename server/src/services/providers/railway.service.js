@@ -131,6 +131,24 @@ export const getProjectEnvironments = async (token, projectId) => {
   return railwayGraphQL(token, query, { projectId });
 };
 
+export const getRailwayProjectServices = async (token, projectId) => {
+  const query = `
+    query projectServices($id: String!) {
+      project(id: $id) {
+        services {
+          edges {
+            node {
+              id
+              name
+            }
+          }
+        }
+      }
+    }
+  `;
+  return railwayGraphQL(token, query, { id: projectId });
+};
+
 export const createRailwayService = async (token, projectId, sourceConfig) => {
   const query = `
     mutation serviceCreate($input: ServiceCreateInput!) {

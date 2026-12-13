@@ -24,6 +24,7 @@ export interface FirewallPolicy {
   firewallEnabled: boolean;
   attackModeEnabled: boolean;
   systemMitigationsEnabled: boolean;
+  aiBotsMode?: 'allow' | 'log' | 'block';
   botProtectionMode: 'off' | 'log' | 'challenge' | 'block';
   rules: FirewallRule[];
   ipBlocks: FirewallIpEntry[];
@@ -69,6 +70,7 @@ const DEFAULT_POLICY: FirewallPolicy = {
   firewallEnabled: true,
   attackModeEnabled: false,
   systemMitigationsEnabled: true,
+  aiBotsMode: 'allow',
   botProtectionMode: 'off',
   rules: [],
   ipBlocks: [],
@@ -81,6 +83,36 @@ function readEnv(k: string): string {
     }
   } catch {}
   return '';
+}
+
+function isAiCrawlerUa(ua: string): boolean {
+  if (!ua) return false;
+  const lower = ua.toLowerCase();
+  return (
+    lower.includes('gptbot') ||
+    lower.includes('claudebot') ||
+    lower.includes('claude-web') ||
+    lower.includes('anthropic-ai') ||
+    lower.includes('bytespider') ||
+    lower.includes('ccbot') ||
+    lower.includes('perplexitybot') ||
+    lower.includes('oai-searchbot') ||
+    lower.includes('google-extended') ||
+    lower.includes('cohere-ai')
+  );
+}
+
+function isProtectedHealthOrStaticPath(path: string): boolean {
+  const lp = path.toLowerCase();
+  return (
+    lp === '/health' ||
+    lp === '/healthz' ||
+    lp === '/_health' ||
+    lp === '/readyz' ||
+    lp.startsWith('/_next/static/') ||
+    lp.startsWith('/_next/image') ||
+    lp === '/favicon.ico'
+  );
 }
 
 function classifyBot(ua: string): TelemetryEvent['botCategory'] {
@@ -97,6 +129,9 @@ function classifyBot(ua: string): TelemetryEvent['botCategory'] {
     lower.includes('uptimerobot')
   ) {
     return 'verified_bot';
+  }
+  if (isAiCrawlerUa(lower)) {
+    return 'scraper';
   }
   if (
     lower.includes('curl/') ||
@@ -325,9 +360,9 @@ export function evaluateFirewallRequest(
     };
   }
 
-  // Never break CORS preflight checks for authenticated cross-origin user sessions
-  if (req.method === 'OPTIONS') {
-    return { action: 'allow', ruleId: 'cors-preflight', ruleName: 'CORS Preflight', reason: 'preflight', botCategory };
+  // Never break CORS preflight checks or platform healthcheck endpoints (destruction prevention)
+  if (req.method === 'OPTIONS' || isProtectedHealthOrStaticPath(req.path)) {
+    return { action: 'allow', ruleId: 'safe-bypass', ruleName: 'Safe Bypass', reason: 'safe-path', botCategory };
   }
 
   // 3. System Mitigations (zero-cost probe protection)
@@ -342,6 +377,17 @@ export function evaluateFirewallRequest(
         botCategory,
       };
     }
+  }
+
+  // 3.5 AI Crawler Control
+  if (policy.aiBotsMode && policy.aiBotsMode !== 'allow' && isAiCrawlerUa(req.userAgent)) {
+    return {
+      action: policy.aiBotsMode === 'block' ? 'deny' : 'log',
+      ruleId: 'ai-crawler-policy',
+      ruleName: 'AI Crawlers',
+      reason: `ai-bot:${policy.aiBotsMode}`,
+      botCategory,
+    };
   }
 
   // 4. Bot Protection Policy
@@ -426,6 +472,7 @@ class FirewallRuntimeClient {
             firewallEnabled: data.firewallEnabled !== false,
             attackModeEnabled: Boolean(data.attackModeEnabled),
             systemMitigationsEnabled: data.systemMitigationsEnabled !== false,
+            aiBotsMode: data.aiBotsMode || 'allow',
             botProtectionMode: data.botProtectionMode || 'off',
             rules: Array.isArray(data.rules) ? data.rules : [],
             ipBlocks: Array.isArray(data.ipBlocks) ? data.ipBlocks : [],
@@ -736,5 +783,90 @@ export function withFirewall(
     } catch {
       return nextHandler ? nextHandler(req, event) : undefined;
     }
+  };
+}
+
+let browserShieldInitialized = false;
+
+/**
+ * Browser Security Shield for Frontend-Only SPAs (React/Vite/Static).
+ * Monitors headless/webdriver automation, XSS query probes, and reports non-blocking security telemetry.
+ */
+export function initBrowserFirewallShield(opts: FirewallOptions = {}): () => void {
+  if (typeof window === 'undefined' || browserShieldInitialized) return () => {};
+  browserShieldInitialized = true;
+
+  const projectId = (
+    opts.projectId ||
+    readEnv('NEXT_PUBLIC_TRACEPILOT_PROJECT_ID') ||
+    readEnv('VITE_TRACEPILOT_PROJECT_ID') ||
+    ''
+  ).trim();
+  if (!projectId) return () => {};
+
+  const apiUrl = (opts.apiUrl || DEFAULT_API_URL).replace(/\/+$/, '');
+  const ingestUrl = `${apiUrl}/api/observability/firewall?projectId=${encodeURIComponent(projectId)}`;
+
+  const emitBrowserEvent = (ev: Omit<TelemetryEvent, 'ip' | 'country' | 'ts'>) => {
+    const payload = JSON.stringify({
+      projectId,
+      events: [{ ...ev, ip: '0.0.0.0', country: 'Unknown', ts: Date.now() }],
+    });
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+        const blob = new Blob([payload], { type: 'application/json' });
+        navigator.sendBeacon(ingestUrl, blob);
+        return;
+      }
+      fetch(ingestUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-tracepilot-project-id': projectId },
+        body: payload,
+        keepalive: true,
+      }).catch(() => {});
+    } catch {}
+  };
+
+  try {
+    const path = String(window.location?.pathname || '/');
+    const query = String(window.location?.search || '');
+    const ua = String(typeof navigator !== 'undefined' ? navigator.userAgent : '').slice(0, 200);
+    const isWebdriver = Boolean(typeof navigator !== 'undefined' && (navigator as any).webdriver);
+    const probeHit = matchesSystemMitigation(path, query);
+
+    let action: FirewallAction = 'allow';
+    let ruleId = 'browser-shield';
+    let ruleName = 'Browser Shield';
+    let reason = 'clean-spa-visit';
+    let botCategory: TelemetryEvent['botCategory'] = classifyBot(ua);
+
+    if (probeHit) {
+      action = 'log';
+      ruleId = 'browser-xss-probe';
+      ruleName = 'SPA Query Guard';
+      reason = probeHit;
+    } else if (isWebdriver) {
+      action = 'log';
+      ruleId = 'browser-webdriver';
+      ruleName = 'Headless Automation Signal';
+      reason = 'navigator-webdriver';
+      botCategory = 'scraper';
+    }
+
+    emitBrowserEvent({
+      action,
+      ruleId,
+      ruleName,
+      method: 'GET',
+      path,
+      statusCode: 200,
+      botCategory,
+      userAgent: ua,
+      reason,
+    });
+  } catch {}
+
+  return () => {
+    browserShieldInitialized = false;
   };
 }

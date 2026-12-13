@@ -46,6 +46,11 @@ const FirewallConfigSchema = new mongoose.Schema(
     firewallEnabled: { type: Boolean, default: true },
     attackModeEnabled: { type: Boolean, default: false },
     systemMitigationsEnabled: { type: Boolean, default: true },
+    aiBotsMode: {
+      type: String,
+      enum: ["allow", "log", "block"],
+      default: "allow",
+    },
     botProtectionMode: {
       type: String,
       enum: ["off", "log", "challenge", "block"],
@@ -53,6 +58,13 @@ const FirewallConfigSchema = new mongoose.Schema(
     },
     rules: { type: [FirewallRuleSchema], default: [] },
     ipBlocks: { type: [FirewallIpEntrySchema], default: [] },
+    sdkVerification: {
+      verified: { type: Boolean, default: false },
+      lastVerifiedAt: { type: Date, default: null },
+      lastCommitSha: { type: String, default: null },
+      filePath: { type: String, default: null },
+      reason: { type: String, default: null },
+    },
     vercelSync: {
       synced: { type: Boolean, default: false },
       lastSyncedAt: { type: Date, default: null },

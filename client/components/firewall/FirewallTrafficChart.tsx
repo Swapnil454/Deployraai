@@ -15,6 +15,7 @@ import type { FirewallBundle } from "./types";
 interface FirewallTrafficChartProps {
   bundle: FirewallBundle;
   loading?: boolean;
+  headerLeft?: React.ReactNode;
 }
 
 const SERIES = [
@@ -32,8 +33,18 @@ function formatCompact(n: number): string {
   return String(n);
 }
 
-export function FirewallTrafficChart({ bundle, loading }: FirewallTrafficChartProps) {
+function getLocalUtcOffsetLabel(): string {
+  const mins = -new Date().getTimezoneOffset();
+  const sign = mins >= 0 ? "+" : "-";
+  const abs = Math.abs(mins);
+  const h = Math.floor(abs / 60);
+  const m = abs % 60;
+  return `UTC${sign}${h}${m ? `:${String(m).padStart(2, "0")}` : ""}`;
+}
+
+export function FirewallTrafficChart({ bundle, loading, headerLeft }: FirewallTrafficChartProps) {
   const [hidden, setHidden] = useState<Record<string, boolean>>({});
+  const tzLabel = useMemo(() => getLocalUtcOffsetLabel(), []);
 
   const chartData = useMemo(() => {
     const rows = bundle.timeseries || [];
@@ -57,7 +68,8 @@ export function FirewallTrafficChart({ bundle, loading }: FirewallTrafficChartPr
   return (
     <div className="flex flex-col rounded-xl border border-zinc-800 bg-[#141417] p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-4 sm:gap-6">
+        <div className="flex flex-wrap items-center gap-4 sm:gap-5">
+          {headerLeft}
           {SERIES.map((s) => {
             const val = bundle.totalsByAction[s.key] || 0;
             const isHidden = Boolean(hidden[s.key]);
@@ -71,11 +83,11 @@ export function FirewallTrafficChart({ bundle, loading }: FirewallTrafficChartPr
                 }`}
               >
                 <span
-                  className="h-2.5 w-2.5 rounded-full shrink-0"
+                  className="h-2 w-2 rounded-full shrink-0"
                   style={{ backgroundColor: s.color }}
                 />
-                <span className="text-[14px] font-medium text-zinc-200">{s.label}</span>
-                <span className="text-[14px] font-medium text-zinc-400 tabular-nums">
+                <span className="text-[13.5px] font-medium text-zinc-200">{s.label}</span>
+                <span className="text-[13.5px] font-medium text-zinc-400 tabular-nums">
                   {formatCompact(val)}
                 </span>
               </button>
@@ -85,12 +97,13 @@ export function FirewallTrafficChart({ bundle, loading }: FirewallTrafficChartPr
 
         <div className="flex items-center gap-2">
           {loading && <span className="text-[12px] text-zinc-400">Updating...</span>}
-          <span className="rounded-md border border-zinc-800 bg-[#101013] px-2.5 py-1 text-[12px] font-medium text-zinc-300">
+          <span className="text-[12px] font-medium text-zinc-500">{tzLabel}</span>
+          <span className="rounded-md border border-zinc-800 bg-[#101013] px-2.5 py-0.5 text-[11.5px] font-medium text-zinc-300">
             {bundle.source === "firewall_events"
-              ? "Live WAF Telemetry"
+              ? "Live WAF"
               : bundle.source === "spans-traffic"
-                ? "HTTP Span Telemetry"
-                : "No Telemetry"}
+                ? "HTTP Spans"
+                : "Idle"}
           </span>
         </div>
       </div>
@@ -106,7 +119,7 @@ export function FirewallTrafficChart({ bundle, loading }: FirewallTrafficChartPr
               <defs>
                 {SERIES.map((s) => (
                   <linearGradient key={s.key} id={`fw_grad_${s.key}`} x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor={s.color} stopOpacity={0.28} />
+                    <stop offset="5%" stopColor={s.color} stopOpacity={0.25} />
                     <stop offset="95%" stopColor={s.color} stopOpacity={0} />
                   </linearGradient>
                 ))}

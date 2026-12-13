@@ -41,21 +41,36 @@ export const startFrontendProviderDeployment = async (deployment, project, injec
   
   const user = await getVercelUser(token);
   const envVarsMap = new Map();
+  if (project.configuration.envVariables?.shared) {
+    for (const env of project.configuration.envVariables.shared) {
+      if (env.key && env.key.trim() !== '') {
+        envVarsMap.set(env.key, {
+          value: decryptSecret(env.valueEncrypted) || "",
+          isSecret: env.isSecret,
+          environments: env.environments
+        });
+      }
+    }
+  }
   if (project.configuration.envVariables && project.configuration.envVariables.frontend) {
     for (const env of project.configuration.envVariables.frontend) {
       if (env.key && env.key.trim() !== '') {
-        envVarsMap.set(env.key, decryptSecret(env.valueEncrypted) || "");
+        envVarsMap.set(env.key, {
+          value: decryptSecret(env.valueEncrypted) || "",
+          isSecret: env.isSecret,
+          environments: env.environments
+        });
       }
     }
   }
   if (injectedEnvVars && injectedEnvVars.length > 0) {
     for (const env of injectedEnvVars) {
       if (env.key && env.key.trim() !== '') {
-        envVarsMap.set(env.key, env.value || "");
+        envVarsMap.set(env.key, { value: env.value || "", isSecret: false, environments: ["production", "preview", "development"] });
       }
     }
   }
-  const envVars = Array.from(envVarsMap, ([key, value]) => ({ key, value }));
+  const envVars = Array.from(envVarsMap, ([key, data]) => ({ key, ...data }));
 
   let providerServiceId = project.configuration.vercelProjectId;
   let deploymentUrl;
@@ -202,6 +217,11 @@ export const startBackendProviderDeployment = async (deployment, project, inject
     }
 
     const varsMap = {};
+    if (project.configuration.envVariables?.shared) {
+      for (const env of project.configuration.envVariables.shared) {
+        if (env.key && env.key.trim() !== '') varsMap[env.key] = decryptSecret(env.valueEncrypted);
+      }
+    }
     if (project.configuration.envVariables && project.configuration.envVariables.backend) {
       for (const env of project.configuration.envVariables.backend) {
         if (env.key && env.key.trim() !== '') varsMap[env.key] = decryptSecret(env.valueEncrypted);
@@ -233,6 +253,11 @@ export const startBackendProviderDeployment = async (deployment, project, inject
     const owner = await getRenderOwner(token);
     
     const varsMap = {};
+    if (project.configuration.envVariables?.shared) {
+       for (const env of project.configuration.envVariables.shared) {
+          if (env.key && env.key.trim() !== '') varsMap[env.key] = decryptSecret(env.valueEncrypted);
+       }
+    }
     if (project.configuration.envVariables && project.configuration.envVariables.backend) {
        for (const env of project.configuration.envVariables.backend) {
           if (env.key && env.key.trim() !== '') varsMap[env.key] = decryptSecret(env.valueEncrypted);
@@ -332,6 +357,13 @@ export const updateBackendEnvAndRedeploy = async (deployment, project, frontendU
     await latestProject.save();
     
     const varsMap = {};
+    if (latestProject.configuration.envVariables?.shared) {
+      for (const env of latestProject.configuration.envVariables.shared) {
+        if (env.key && env.key.trim() !== '') {
+           varsMap[env.key] = decryptSecret(env.valueEncrypted);
+        }
+      }
+    }
     if (latestProject.configuration.envVariables && latestProject.configuration.envVariables.backend) {
       for (const env of latestProject.configuration.envVariables.backend) {
         if (env.key && env.key.trim() !== '') {

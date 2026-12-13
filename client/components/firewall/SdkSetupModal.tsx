@@ -18,6 +18,8 @@ import {
 } from "lucide-react";
 import type { FirewallStackAnalysis, FirewallVerificationResult } from "./types";
 
+type RuntimeTab = "nextjs" | "express" | "python" | "java" | "go" | "frontend";
+
 interface SdkSetupModalProps {
   open: boolean;
   onClose: () => void;
@@ -28,6 +30,7 @@ interface SdkSetupModalProps {
   onCreatePr: () => Promise<{
     prUrl?: string;
     alreadyConfigured?: boolean;
+    alreadyOpenPr?: boolean;
     filePath?: string;
     analysis?: FirewallStackAnalysis;
   }>;
@@ -42,7 +45,7 @@ export function SdkSetupModal({
   onVerifiedSuccess,
   onCreatePr,
 }: SdkSetupModalProps) {
-  const [framework, setFramework] = useState<"nextjs" | "express">("nextjs");
+  const [framework, setFramework] = useState<RuntimeTab>("nextjs");
   const [copied, setCopied] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [analysis, setAnalysis] = useState<FirewallStackAnalysis | null>(null);
@@ -56,9 +59,20 @@ export function SdkSetupModal({
   const [prResult, setPrResult] = useState<{
     prUrl?: string;
     alreadyConfigured?: boolean;
+    alreadyOpenPr?: boolean;
     filePath?: string;
   } | null>(null);
   const [prError, setPrError] = useState<string | null>(null);
+
+  const selectTabFromStrategy = (strategy?: string) => {
+    if (!strategy) return;
+    if (strategy.includes("express") || strategy.includes("node")) setFramework("express");
+    else if (strategy.includes("python")) setFramework("python");
+    else if (strategy.includes("java")) setFramework("java");
+    else if (strategy.includes("go")) setFramework("go");
+    else if (strategy.includes("frontend") || strategy.includes("spa")) setFramework("frontend");
+    else if (strategy.includes("nextjs")) setFramework("nextjs");
+  };
 
   const runAnalysis = async (force = false) => {
     if (!projectId) return;
@@ -74,11 +88,7 @@ export function SdkSetupModal({
       if (data?.analysis) {
         const a: FirewallStackAnalysis = data.analysis;
         setAnalysis(a);
-        if (a.recommendedStrategy?.includes("express")) {
-          setFramework("express");
-        } else if (a.recommendedStrategy?.includes("nextjs")) {
-          setFramework("nextjs");
-        }
+        selectTabFromStrategy(a.recommendedStrategy);
       }
     } catch (err: any) {
       setAnalyzeError(err?.message || "Could not analyze repository stack");
@@ -100,8 +110,7 @@ export function SdkSetupModal({
       setVerification(data);
       if (data?.analysis) {
         setAnalysis(data.analysis);
-        if (data.analysis.recommendedStrategy?.includes("express")) setFramework("express");
-        else if (data.analysis.recommendedStrategy?.includes("nextjs")) setFramework("nextjs");
+        selectTabFromStrategy(data.analysis.recommendedStrategy);
       }
       if ((data.overallStatus === "verified" || data.checks?.telemetry?.verified) && onVerifiedSuccess) {
         onVerifiedSuccess();
@@ -126,31 +135,65 @@ export function SdkSetupModal({
 
   if (!open) return null;
 
-  const snippet =
-    framework === "nextjs"
-      ? `// ${analysis?.targets?.nextTargetFile || "middleware.ts (or proxy.ts on Next.js 16)"}
+  const snippets: Record<RuntimeTab, { cmd: string; code: string }> = {
+    nextjs: {
+      cmd: "npm install @swapnil454/tracepilot@^0.2.18",
+      code: `// ${analysis?.targets?.nextTargetFile || "middleware.ts (or proxy.ts on Next.js 16)"}
 import { NextResponse } from "next/server";
 import { withFirewall } from "@swapnil454/tracepilot/firewall";
 
 export const middleware = withFirewall(
   () => NextResponse.next(),
-  {
-    projectId: "${projectId}",
-    policyRefreshMs: 15000,
-    failOpen: true,
-  }
-);`
-      : `// ${analysis?.targets?.expressEntryPath || "Express app entry"}
+  { projectId: "${projectId}", policyRefreshMs: 15000, failOpen: true }
+);`,
+    },
+    express: {
+      cmd: "npm install @swapnil454/tracepilot@^0.2.18",
+      code: `// ${analysis?.targets?.expressEntryPath || "Express app entry"}
 import { createFirewallMiddleware } from "@swapnil454/tracepilot/firewall";
 
 app.use(createFirewallMiddleware({
   projectId: "${projectId}",
   policyRefreshMs: 15000,
   failOpen: true,
-}));`;
+}));`,
+    },
+    python: {
+      cmd: "# Zero external pip dependencies (Python stdlib deployra_firewall.py)",
+      code: `# FastAPI:
+from deployra_firewall import DeployraFirewallASGI
+app.add_middleware(DeployraFirewallASGI)
+
+# Flask:
+from deployra_firewall import init_deployra_firewall
+init_deployra_firewall(app)`,
+    },
+    java: {
+      cmd: "# Zero external Maven/Gradle dependencies (Java 11+ DeployraFirewallFilter.java)",
+      code: `// Spring Boot (@Component @Order(1)) or Servlet Filter:
+// Auto-generated DeployraFirewallFilter syncs policy every 15s (fail-open)
+// and emits non-blocking HttpClient telemetry for projectId "${projectId}".`,
+    },
+    go: {
+      cmd: "# Stdlib net/http wrapper (deployra_firewall.go)",
+      code: `// Wrap your Go HTTP mux cleanly:
+http.ListenAndServe(":8080", DeployraFirewall(mux))`,
+    },
+    frontend: {
+      cmd: "npm install @swapnil454/tracepilot@^0.2.18",
+      code: `// React / Vite / Static Frontend Entry (src/main.tsx)
+import { initBrowserFirewallShield } from "@swapnil454/tracepilot/firewall";
+
+initBrowserFirewallShield({
+  projectId: "${projectId}",
+});`,
+    },
+  };
+
+  const activeSnippet = snippets[framework];
 
   const copyCode = async () => {
-    await navigator.clipboard.writeText(snippet);
+    await navigator.clipboard.writeText(activeSnippet.code);
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
   };
@@ -162,7 +205,6 @@ app.use(createFirewallMiddleware({
       const res = await onCreatePr();
       setPrResult(res);
       if (res?.analysis) setAnalysis(res.analysis);
-      // Automatically run live verification check to reflect PR status
       runVerification();
     } catch (err: any) {
       setPrError(err?.message || "Could not create PR automatically");
@@ -176,20 +218,20 @@ app.use(createFirewallMiddleware({
     if (analysis.suitability === "suitable") {
       return (
         <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-800 bg-emerald-950/70 px-2.5 py-0.5 text-[12px] font-medium text-emerald-300">
-          <CheckCircle2 className="h-3.5 w-3.5" /> Compatible for Live Enforcement
+          <CheckCircle2 className="h-3.5 w-3.5" /> Compatible for Live Protection
         </span>
       );
     }
     if (analysis.suitability === "partial") {
       return (
         <span className="inline-flex items-center gap-1.5 rounded-md border border-amber-800 bg-amber-950/70 px-2.5 py-0.5 text-[12px] font-medium text-amber-300">
-          <AlertTriangle className="h-3.5 w-3.5" /> Manual Integration Recommended
+          <AlertTriangle className="h-3.5 w-3.5" /> Manual Policy API Setup
         </span>
       );
     }
     return (
       <span className="inline-flex items-center gap-1.5 rounded-md border border-red-800 bg-red-950/70 px-2.5 py-0.5 text-[12px] font-medium text-red-300">
-        <Ban className="h-3.5 w-3.5" /> Not Suitable for SDK Firewall
+        <Ban className="h-3.5 w-3.5" /> Manual Integration Required
       </span>
     );
   };
@@ -200,7 +242,7 @@ app.use(createFirewallMiddleware({
         <div className="flex items-center justify-between border-b border-zinc-800 px-5 py-4">
           <div className="flex items-center gap-2.5">
             <Shield className="h-4 w-4 text-zinc-200" />
-            <h2 className="text-[16px] font-semibold text-white">Enable &amp; Verify Firewall Enforcement</h2>
+            <h2 className="text-[16px] font-semibold text-white">Enable &amp; Verify Firewall Protection</h2>
           </div>
           <button
             type="button"
@@ -218,7 +260,7 @@ app.use(createFirewallMiddleware({
               <div className="flex items-center gap-2">
                 <Sparkles className="h-4 w-4 text-blue-400" />
                 <span className="text-[13.5px] font-semibold text-white">
-                  Repository Stack &amp; Compatibility Analysis
+                  Multi-Runtime Stack &amp; Compatibility Analysis
                 </span>
               </div>
               <div className="flex items-center gap-2">
@@ -228,7 +270,6 @@ app.use(createFirewallMiddleware({
                   disabled={analyzing}
                   onClick={() => runAnalysis(true)}
                   className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-[#141417] px-2 py-1 text-[11.5px] text-zinc-300 hover:bg-[#1c1c22] disabled:opacity-50"
-                  title="Re-scan GitHub repository"
                 >
                   <RefreshCw className={`h-3 w-3 ${analyzing ? "animate-spin" : ""}`} />
                   Re-scan
@@ -239,7 +280,7 @@ app.use(createFirewallMiddleware({
             {analyzing ? (
               <div className="flex items-center gap-2 py-2 text-[13px] text-zinc-400">
                 <Loader2 className="h-4 w-4 animate-spin" />
-                Inspecting repository tree, package dependencies, and middleware entrypoints...
+                Inspecting Node.js, Python, Java, Go, Next.js &amp; Frontend SPA entrypoints...
               </div>
             ) : analyzeError ? (
               <p className="text-[13px] text-amber-300">{analyzeError}</p>
@@ -260,7 +301,7 @@ app.use(createFirewallMiddleware({
                 <p className="leading-relaxed text-zinc-300">{analysis.explanation}</p>
 
                 {(analysis.targets.packageJsonPath || analysis.targets.targetFilePath) && (
-                  <div className="flex flex-wrap gap-2 pt-0.5 text-[12px] text-zinc-400">
+                  <div className="flex flex-wrap gap-3 pt-0.5 text-[12px] text-zinc-400">
                     {analysis.targets.packageJsonPath && (
                       <span>
                         Manifest:{" "}
@@ -271,7 +312,7 @@ app.use(createFirewallMiddleware({
                     )}
                     {analysis.targets.targetFilePath && (
                       <span>
-                        Entrypoint:{" "}
+                        Target:{" "}
                         <code className="rounded bg-[#18181d] px-1.5 py-0.5 text-zinc-200">
                           {analysis.targets.targetFilePath}
                         </code>
@@ -284,17 +325,6 @@ app.use(createFirewallMiddleware({
                   <div className="space-y-1 rounded-lg border border-amber-900/70 bg-amber-950/30 p-2.5 text-[12.5px] text-amber-200">
                     {analysis.warnings.map((w, i) => (
                       <p key={i}>• {w}</p>
-                    ))}
-                  </div>
-                )}
-
-                {analysis.recommendedSteps.length > 0 && (
-                  <div className="space-y-1 text-[12.5px] text-zinc-400">
-                    <p className="font-medium text-zinc-300">Recommended Steps:</p>
-                    {analysis.recommendedSteps.map((step, i) => (
-                      <p key={i}>
-                        {i + 1}. {step}
-                      </p>
                     ))}
                   </div>
                 )}
@@ -316,9 +346,7 @@ app.use(createFirewallMiddleware({
                           : "text-amber-400"
                     }`}
                   />
-                  <span className="text-[13.5px] font-semibold text-white">
-                    Live Firewall Verification
-                  </span>
+                  <span className="text-[13.5px] font-semibold text-white">Live Firewall Verification</span>
                 </div>
                 {verification && (
                   <span
@@ -338,9 +366,7 @@ app.use(createFirewallMiddleware({
                           ? "PR Pending Merge"
                           : verification.overallStatus === "pending_deploy"
                             ? "Pending Deploy"
-                            : verification.overallStatus === "unsuitable"
-                              ? "Incompatible Stack"
-                              : "Not Active Yet"}
+                            : "Not Active Yet"}
                   </span>
                 )}
               </div>
@@ -348,7 +374,7 @@ app.use(createFirewallMiddleware({
               {verifying ? (
                 <div className="flex items-center gap-2 py-2 text-[13px] text-zinc-400">
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Checking GitHub code, probing live deployment headers, and querying ClickHouse WAF events...
+                  Checking GitHub code, probing live backend/frontend headers, and querying ClickHouse WAF events...
                 </div>
               ) : verifyError ? (
                 <p className="text-[13px] text-red-300">{verifyError}</p>
@@ -360,7 +386,6 @@ app.use(createFirewallMiddleware({
                   </p>
 
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 pt-1">
-                    {/* Check 1: Repository */}
                     <div className="rounded-lg border border-zinc-800 bg-[#141417] p-2.5">
                       <div className="flex items-center justify-between">
                         <span className="text-[12px] font-medium text-zinc-300">1. Repo Code</span>
@@ -372,7 +397,7 @@ app.use(createFirewallMiddleware({
                       </div>
                       <p className="mt-1 truncate text-[11.5px] text-zinc-400">
                         {verification.checks.repository.verified
-                          ? verification.checks.repository.filePath || "Middleware present"
+                          ? verification.checks.repository.filePath || "Configured"
                           : verification.checks.repository.openPr
                             ? `PR #${verification.checks.repository.openPr.number} open`
                             : "Not merged yet"}
@@ -384,13 +409,11 @@ app.use(createFirewallMiddleware({
                           rel="noreferrer"
                           className="mt-1 inline-flex items-center gap-1 text-[11px] text-blue-400 underline"
                         >
-                          Open PR #{verification.checks.repository.openPr.number}
-                          <ExternalLink className="h-3 w-3" />
+                          PR #{verification.checks.repository.openPr.number} <ExternalLink className="h-3 w-3" />
                         </a>
                       )}
                     </div>
 
-                    {/* Check 2: Runtime Header */}
                     <div className="rounded-lg border border-zinc-800 bg-[#141417] p-2.5">
                       <div className="flex items-center justify-between">
                         <span className="text-[12px] font-medium text-zinc-300">2. Live Runtime</span>
@@ -402,17 +425,16 @@ app.use(createFirewallMiddleware({
                       </div>
                       <p className="mt-1 truncate text-[11.5px] text-zinc-400">
                         {verification.checks.runtime.verified
-                          ? `${verification.checks.runtime.detectedUrl?.replace(/^https?:\/\//, "") || "active"}`
+                          ? verification.checks.runtime.detectedUrl?.replace(/^https?:\/\//, "")
                           : verification.checks.runtime.probedUrls.length > 0
                             ? verification.checks.runtime.probedUrls
                                 .map((u) => `${u.url.replace(/^https?:\/\//, "").split("/")[0]} (${u.status || "timeout"})`)
                                 .slice(0, 2)
                                 .join(", ")
-                            : "No live URLs found"}
+                            : "No live URLs"}
                       </p>
                     </div>
 
-                    {/* Check 3: ClickHouse Telemetry */}
                     <div className="rounded-lg border border-zinc-800 bg-[#141417] p-2.5">
                       <div className="flex items-center justify-between">
                         <span className="text-[12px] font-medium text-zinc-300">3. WAF Telemetry</span>
@@ -422,9 +444,11 @@ app.use(createFirewallMiddleware({
                           <AlertTriangle className="h-3.5 w-3.5 text-amber-400" />
                         )}
                       </div>
-                      <p className="mt-1 truncate text-[11.5px] text-zinc-400" title="ClickHouse firewall_events in past 24h">
+                      <p className="mt-1 truncate text-[11.5px] text-zinc-400">
                         {verification.checks.telemetry.verified
-                          ? `${verification.checks.telemetry.totalEvents24h.toLocaleString()} live (${verification.checks.telemetry.totalsByAction.allow || 0} allowed · ${
+                          ? `${verification.checks.telemetry.totalEvents24h.toLocaleString()} live (${
+                              verification.checks.telemetry.totalsByAction.allow || 0
+                            } allowed · ${
                               (verification.checks.telemetry.totalsByAction.deny || 0) +
                               (verification.checks.telemetry.totalsByAction.challenge || 0) +
                               (verification.checks.telemetry.totalsByAction.rate_limit || 0)
@@ -438,53 +462,49 @@ app.use(createFirewallMiddleware({
             </div>
           )}
 
-          {analysis?.suitability !== "unsuitable" && (
-            <>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setFramework("nextjs")}
-                  className={`rounded-lg border px-3 py-1.5 text-[13px] font-medium ${
-                    framework === "nextjs"
-                      ? "border-white bg-white text-black"
-                      : "border-zinc-800 bg-[#101013] text-zinc-300 hover:bg-[#1a1a20]"
-                  }`}
-                >
-                  Next.js Middleware
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFramework("express")}
-                  className={`rounded-lg border px-3 py-1.5 text-[13px] font-medium ${
-                    framework === "express"
-                      ? "border-white bg-white text-black"
-                      : "border-zinc-800 bg-[#101013] text-zinc-300 hover:bg-[#1a1a20]"
-                  }`}
-                >
-                  Express / Node
-                </button>
-              </div>
+          {/* Runtime Snippets Selector */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { id: "nextjs", label: "Next.js" },
+                { id: "express", label: "Node / Express" },
+                { id: "python", label: "Python" },
+                { id: "java", label: "Java" },
+                { id: "go", label: "Go" },
+                { id: "frontend", label: "Frontend SPA" },
+              ] as Array<{ id: RuntimeTab; label: string }>
+            ).map((rt) => (
+              <button
+                key={rt.id}
+                type="button"
+                onClick={() => setFramework(rt.id)}
+                className={`rounded-lg border px-2.5 py-1.5 text-[12.5px] font-medium ${
+                  framework === rt.id
+                    ? "border-white bg-white text-black"
+                    : "border-zinc-800 bg-[#101013] text-zinc-300 hover:bg-[#1a1a20]"
+                }`}
+              >
+                {rt.label}
+              </button>
+            ))}
+          </div>
 
-              <div className="rounded-lg border border-zinc-800 bg-[#101013]">
-                <div className="flex items-center justify-between border-b border-zinc-800 px-3.5 py-2">
-                  <span className="text-[12px] font-medium text-zinc-400">
-                    npm install @swapnil454/tracepilot@^0.2.18
-                  </span>
-                  <button
-                    type="button"
-                    onClick={copyCode}
-                    className="inline-flex items-center gap-1.5 rounded border border-zinc-700 bg-[#1a1a20] px-2.5 py-1 text-[12px] font-medium text-zinc-200 hover:bg-[#232329]"
-                  >
-                    {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-                    {copied ? "Copied" : "Copy"}
-                  </button>
-                </div>
-                <pre className="overflow-x-auto p-3.5 text-[13px] leading-relaxed text-zinc-200">
-                  <code>{snippet}</code>
-                </pre>
-              </div>
-            </>
-          )}
+          <div className="rounded-lg border border-zinc-800 bg-[#101013]">
+            <div className="flex items-center justify-between border-b border-zinc-800 px-3.5 py-2">
+              <span className="truncate text-[12px] font-medium text-zinc-400">{activeSnippet.cmd}</span>
+              <button
+                type="button"
+                onClick={copyCode}
+                className="inline-flex items-center gap-1.5 rounded border border-zinc-700 bg-[#1a1a20] px-2.5 py-1 text-[12px] font-medium text-zinc-200 hover:bg-[#232329] shrink-0"
+              >
+                {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                {copied ? "Copied" : "Copy"}
+              </button>
+            </div>
+            <pre className="overflow-x-auto p-3.5 text-[12.5px] leading-relaxed text-zinc-200">
+              <code>{activeSnippet.code}</code>
+            </pre>
+          </div>
 
           {prError && (
             <div className="rounded-lg border border-red-900 bg-red-950/60 px-3 py-2 text-[13px] text-red-200">
@@ -495,16 +515,20 @@ app.use(createFirewallMiddleware({
           {prResult && (
             <div className="rounded-lg border border-emerald-900 bg-emerald-950/50 px-3.5 py-2.5 text-[13px] text-emerald-200">
               {prResult.alreadyConfigured ? (
-                <span>Firewall middleware is already configured in {prResult.filePath}.</span>
+                <span>Firewall integration is already present in {prResult.filePath}.</span>
               ) : (
                 <div className="flex items-center justify-between gap-3">
-                  <span>Opened Pull Request adding firewall middleware ({prResult.filePath}).</span>
+                  <span>
+                    {prResult.alreadyOpenPr
+                      ? `An open Firewall Setup PR already exists (${prResult.filePath}).`
+                      : `Opened Pull Request adding non-destructive firewall integration (${prResult.filePath}).`}
+                  </span>
                   {prResult.prUrl && (
                     <a
                       href={prResult.prUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 font-semibold text-white underline"
+                      className="inline-flex items-center gap-1 font-semibold text-white underline shrink-0"
                     >
                       View PR <ExternalLink className="h-3.5 w-3.5" />
                     </a>
@@ -520,19 +544,10 @@ app.use(createFirewallMiddleware({
                 type="button"
                 onClick={handleOpenPr}
                 disabled={creatingPr || analyzing || (analysis ? !analysis.canAutoPr || analysis.alreadyConfigured : false)}
-                title={
-                  analysis && !analysis.canAutoPr
-                    ? "Automatic PR disabled — see compatibility analysis above"
-                    : "Open Pull Request with exact middleware changes"
-                }
                 className="inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-[14px] font-semibold text-black hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-45"
               >
                 {creatingPr ? <Loader2 className="h-4 w-4 animate-spin" /> : <GitPullRequest className="h-4 w-4" />}
-                {analysis?.alreadyConfigured
-                  ? "Already Configured"
-                  : analysis && !analysis.canAutoPr
-                    ? "Auto PR Unsupported for Stack"
-                    : "Open Setup PR in GitHub"}
+                {analysis?.alreadyConfigured ? "Already Configured" : "Open Setup PR in GitHub"}
               </button>
 
               <button

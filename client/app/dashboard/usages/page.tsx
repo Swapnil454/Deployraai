@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { Loader2, Activity, Bot, ChevronDown } from "lucide-react";
+import { Loader2, Activity, Bot, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import {
   AreaChart, Area,
   BarChart, Bar,
@@ -16,11 +16,39 @@ const RANGES = [
   { label: "7 day", value: "7d" },
   { label: "15 day", value: "15d" },
   { label: "30 day", value: "30d" },
-  { label: "60 day", value: "60d" },
-  { label: "max",   value: "max" },
 ];
 
-// ─── Chart Type 2: Segmented Square Blocks (Auto PR Fixes) ───────────────────
+const FEATURE_META: Record<string, { label: string; badgeClass: string }> = {
+  pr_code_review: {
+    label: "PR Code Review",
+    badgeClass: "bg-[#102636] text-[#7dd3fc] border-[#1f4e6e]",
+  },
+  security_scan: {
+    label: "Deep Security Scan",
+    badgeClass: "bg-[#301219] text-[#fda4af] border-[#6e2434]",
+  },
+  agent_chat: {
+    label: "Agent Chat",
+    badgeClass: "bg-[#1a1b38] text-[#a5b4fc] border-[#383a75]",
+  },
+  auto_pr_fix: {
+    label: "Auto Fix PR",
+    badgeClass: "bg-[#0f291c] text-[#86efac] border-[#1f573b]",
+  },
+  deployment_analysis: {
+    label: "Build Error Analysis",
+    badgeClass: "bg-[#2b180e] text-[#fdba74] border-[#6e3818]",
+  },
+  analytics_insight: {
+    label: "Analytics Insight",
+    badgeClass: "bg-[#231433] text-[#d8b4fe] border-[#52277a]",
+  },
+  patch_validation: {
+    label: "Patch Verification",
+    badgeClass: "bg-[#0f2926] text-[#5eead4] border-[#1e5750]",
+  },
+};
+
 function SquareBlockBar(props: any) {
   const { x = 0, y = 0, width = 0, height = 0, fill } = props;
   if (height <= 0) return null;
@@ -36,19 +64,18 @@ function SquareBlockBar(props: any) {
           key={i}
           x={x + 1}
           y={startY + i * (blockH + gap)}
-          width={width - 2}
+          width={Math.max(4, width - 2)}
           height={blockH}
           rx={1}
           ry={1}
           fill={fill}
-          opacity={0.55 + (i / count) * 0.45}
+          opacity={0.6 + (i / count) * 0.4}
         />
       ))}
     </g>
   );
 }
 
-// ─── Chart Type 4: Stepped staircase dot chart (Analytics Insights) ──────────
 function StepDot(props: any) {
   const { cx, cy, fill } = props;
   if (!cx || !cy) return null;
@@ -64,33 +91,40 @@ function StepDot(props: any) {
   );
 }
 
-// ─── Shared tooltip ───────────────────────────────────────────────────────────
-function SharedTooltip({ active, payload, label, color, range }: any) {
+function SharedTooltip({ active, payload, label, color, range, valueLabel = "Requests" }: any) {
   if (!active || !payload?.length) return null;
   const d = new Date(label);
-  const dateStr = range === "24h"
-    ? d.toLocaleString()
-    : d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  const dateStr =
+    range === "24h"
+      ? d.toLocaleString()
+      : d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
   return (
-    <div className="bg-[#1c1c22] border border-zinc-700 p-3 rounded-lg shadow-xl min-w-[140px]">
+    <div className="bg-[#18181f] border border-zinc-700 p-3 rounded-lg shadow-xl min-w-[150px]">
       <p className="text-zinc-300 text-xs mb-2 font-medium">{dateStr}</p>
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-2">
           <div className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: color }} />
-          <span className="text-xs text-zinc-300 font-medium">Requests</span>
+          <span className="text-xs text-zinc-200 font-medium">{valueLabel}</span>
         </div>
-        <span className="text-sm font-bold text-white">{payload[0].value}</span>
+        <span className="text-sm font-bold text-white">
+          {Number(payload[0].value || 0).toLocaleString()}
+        </span>
       </div>
     </div>
   );
 }
 
-// ─── MetricChart – renders one of 4 unique chart shapes based on `chartStyle` ─
 function MetricChart({
-  title, feature, projectId, color, chartStyle,
+  title,
+  feature,
+  metric = "requests",
+  projectId,
+  color,
+  chartStyle,
 }: {
   title: string;
   feature: string;
+  metric?: "requests" | "tokens";
   projectId: string | null;
   color: string;
   chartStyle: "area" | "blocks" | "bars-line" | "step";
@@ -101,12 +135,14 @@ function MetricChart({
   const [loading, setLoading] = useState(true);
   const [dropdownOpen, setDropdownOpen] = useState(false);
 
+  const gradId = `${feature}-${metric}`;
+
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
       const projQuery = projectId ? `projectId=${projectId}&` : "";
       const res = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL || ""}/api/projects/usage/ai?${projQuery}feature=${feature}&range=${range}`,
+        `${process.env.NEXT_PUBLIC_API_URL || ""}/api/projects/usage/ai?${projQuery}feature=${feature}&metric=${metric}&range=${range}`,
         { credentials: "include" }
       );
       if (res.ok) {
@@ -121,9 +157,11 @@ function MetricChart({
     } finally {
       setLoading(false);
     }
-  }, [projectId, feature, range]);
+  }, [projectId, feature, metric, range]);
 
-  useEffect(() => { fetchData(); }, [fetchData]);
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
 
   const formatXAxis = (dateStr: string) => {
     const d = new Date(dateStr);
@@ -132,26 +170,29 @@ function MetricChart({
   };
 
   return (
-    <div
-      className="w-full border border-zinc-700/80 bg-[#18181b] rounded-xl flex flex-col shadow-[0_12px_28px_-14px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.06)] transition-colors duration-200 hover:border-zinc-600 relative"
-    >
+    <div className="w-full border border-zinc-800 bg-[#141418] rounded-xl flex flex-col transition-colors duration-200 hover:border-zinc-700 relative">
       {/* Header */}
-      <div className="px-6 py-4 border-b border-zinc-700/75 bg-[#202026] rounded-t-xl flex items-center justify-between relative z-20">
+      <div className="px-6 py-4 border-b border-zinc-800 bg-[#191920] rounded-t-xl flex items-center justify-between relative z-20">
         <div>
-          <h3 className="text-zinc-300 font-semibold text-xs uppercase tracking-wider mb-1">{title}</h3>
+          <h3 className="text-zinc-200 font-semibold text-[12.5px] uppercase tracking-wider mb-1">{title}</h3>
           <p className="text-3xl font-bold text-white tracking-tight tabular-nums">
-            {loading ? <Loader2 className="h-6 w-6 animate-spin text-zinc-500" /> : total}
+            {loading ? <Loader2 className="h-6 w-6 animate-spin text-zinc-500" /> : total.toLocaleString()}
           </p>
         </div>
 
         {/* Range picker */}
         <div className="relative">
           <button
+            type="button"
             onClick={() => setDropdownOpen(!dropdownOpen)}
-            className="flex items-center gap-2 bg-[#272730] border border-zinc-600/80 text-white text-xs font-medium rounded-lg px-3.5 py-2 hover:border-zinc-500 hover:bg-[#31313c] transition-colors"
+            className="flex items-center gap-2 bg-[#22222b] border border-zinc-700 text-white text-xs font-medium rounded-lg px-3.5 py-2 hover:border-zinc-500 hover:bg-[#2a2a35] transition-colors"
           >
             {RANGES.find((r) => r.value === range)?.label}
-            <ChevronDown className={`w-3.5 h-3.5 text-zinc-400 transition-transform ${dropdownOpen ? "rotate-180 text-white" : ""}`} />
+            <ChevronDown
+              className={`w-3.5 h-3.5 text-zinc-400 transition-transform ${
+                dropdownOpen ? "rotate-180 text-white" : ""
+              }`}
+            />
           </button>
           {dropdownOpen && (
             <>
@@ -160,8 +201,16 @@ function MetricChart({
                 {RANGES.map((r) => (
                   <button
                     key={r.value}
-                    onClick={() => { setRange(r.value); setDropdownOpen(false); }}
-                    className={`text-left px-3 py-1.5 rounded-lg text-xs transition-colors ${range === r.value ? "text-white bg-[#2c2c36] font-semibold" : "text-zinc-300 hover:bg-[#25252e] hover:text-white"}`}
+                    type="button"
+                    onClick={() => {
+                      setRange(r.value);
+                      setDropdownOpen(false);
+                    }}
+                    className={`text-left px-3 py-1.5 rounded-lg text-xs transition-colors ${
+                      range === r.value
+                        ? "text-white bg-[#2c2c36] font-semibold"
+                        : "text-zinc-300 hover:bg-[#25252e] hover:text-white"
+                    }`}
                   >
                     {r.label}
                   </button>
@@ -173,34 +222,48 @@ function MetricChart({
       </div>
 
       {/* Chart body */}
-      <div className="h-[230px] w-full bg-[#151519] rounded-b-xl px-2 pb-2 pt-1 relative z-10">
+      <div className="h-[225px] w-full bg-[#111115] rounded-b-xl px-2 pb-2 pt-1 relative z-10">
         {loading && data.length === 0 ? (
           <div className="w-full h-full flex items-center justify-center">
             <Loader2 className="h-6 w-6 animate-spin text-zinc-600" />
           </div>
         ) : (
           <ResponsiveContainer width="100%" height="100%">
-
-            {/* ── Style 1: Smooth gradient area ─────────────────────────── */}
             {chartStyle === "area" ? (
-              <AreaChart data={data} margin={{ top: 20, right: 12, left: -18, bottom: 2 }}>
+              <AreaChart data={data} margin={{ top: 20, right: 12, left: -14, bottom: 2 }}>
                 <defs>
-                  <linearGradient id={`grad-${feature}`} x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%"   stopColor={color} stopOpacity={0.28} />
+                  <linearGradient id={`grad-${gradId}`} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={color} stopOpacity={0.28} />
                     <stop offset="100%" stopColor={color} stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 4" vertical={false} stroke="#26262f" />
+                <CartesianGrid strokeDasharray="3 4" vertical={false} stroke="#24242d" />
                 <XAxis dataKey="date" tickFormatter={formatXAxis} stroke="#71717a" fontSize={11} tickLine={false} axisLine={false} dy={8} minTickGap={28} />
                 <YAxis stroke="#71717a" fontSize={11} tickLine={false} axisLine={false} allowDecimals={false} />
-                <Tooltip content={<SharedTooltip color={color} range={range} />} cursor={{ stroke: color, strokeWidth: 1, strokeOpacity: 0.3, strokeDasharray: "4 3" }} />
-                <Area type="monotone" dataKey="value" stroke={color} strokeWidth={2.2} fillOpacity={1} fill={`url(#grad-${feature})`} animationDuration={900} activeDot={{ r: 4.5, strokeWidth: 1.5, stroke: "#151519", fill: color }} />
+                <Tooltip
+                  content={
+                    <SharedTooltip
+                      color={color}
+                      range={range}
+                      valueLabel={metric === "tokens" ? "Tokens" : "Requests"}
+                    />
+                  }
+                  cursor={{ stroke: color, strokeWidth: 1, strokeOpacity: 0.3, strokeDasharray: "4 3" }}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="value"
+                  stroke={color}
+                  strokeWidth={2.2}
+                  fillOpacity={1}
+                  fill={`url(#grad-${gradId})`}
+                  animationDuration={700}
+                  activeDot={{ r: 4.5, strokeWidth: 1.5, stroke: "#111115", fill: color }}
+                />
               </AreaChart>
-
-            /* ── Style 2: Segmented square blocks ───────────────────────── */
             ) : chartStyle === "blocks" ? (
-              <BarChart data={data} margin={{ top: 16, right: 12, left: -18, bottom: 2 }} barCategoryGap="18%">
-                <CartesianGrid strokeDasharray="3 4" vertical={false} stroke="#26262f" />
+              <BarChart data={data} margin={{ top: 16, right: 12, left: -14, bottom: 2 }} barCategoryGap="18%">
+                <CartesianGrid strokeDasharray="3 4" vertical={false} stroke="#24242d" />
                 <XAxis dataKey="date" tickFormatter={formatXAxis} stroke="#71717a" fontSize={11} tickLine={false} axisLine={false} dy={8} minTickGap={28} />
                 <YAxis stroke="#71717a" fontSize={11} tickLine={false} axisLine={false} allowDecimals={false} />
                 <Tooltip content={<SharedTooltip color={color} range={range} />} cursor={{ fill: "rgba(255,255,255,0.03)" }} />
@@ -210,34 +273,37 @@ function MetricChart({
                   ))}
                 </Bar>
               </BarChart>
-
-            /* ── Style 3: Thin bars + overlay line (Composed) ───────────── */
             ) : chartStyle === "bars-line" ? (
-              <ComposedChart data={data} margin={{ top: 20, right: 12, left: -18, bottom: 2 }}>
+              <ComposedChart data={data} margin={{ top: 20, right: 12, left: -14, bottom: 2 }}>
                 <defs>
-                  <linearGradient id={`bar-grad-${feature}`} x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%"   stopColor={color} stopOpacity={0.55} />
+                  <linearGradient id={`bar-grad-${gradId}`} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={color} stopOpacity={0.55} />
                     <stop offset="100%" stopColor={color} stopOpacity={0.12} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 4" vertical={false} stroke="#26262f" />
+                <CartesianGrid strokeDasharray="3 4" vertical={false} stroke="#24242d" />
                 <XAxis dataKey="date" tickFormatter={formatXAxis} stroke="#71717a" fontSize={11} tickLine={false} axisLine={false} dy={8} minTickGap={28} />
                 <YAxis stroke="#71717a" fontSize={11} tickLine={false} axisLine={false} allowDecimals={false} />
                 <Tooltip content={<SharedTooltip color={color} range={range} />} cursor={{ fill: "rgba(255,255,255,0.03)" }} />
-                <Bar dataKey="value" fill={`url(#bar-grad-${feature})`} radius={[3, 3, 0, 0]} barSize={10} />
-                <Line type="monotone" dataKey="value" stroke={color} strokeWidth={2.2} dot={false} activeDot={{ r: 4.5, fill: color, strokeWidth: 1.5, stroke: "#151519" }} />
+                <Bar dataKey="value" fill={`url(#bar-grad-${gradId})`} radius={[3, 3, 0, 0]} barSize={10} />
+                <Line
+                  type="monotone"
+                  dataKey="value"
+                  stroke={color}
+                  strokeWidth={2.2}
+                  dot={false}
+                  activeDot={{ r: 4.5, fill: color, strokeWidth: 1.5, stroke: "#111115" }}
+                />
               </ComposedChart>
-
-            /* ── Style 4: Stepped staircase with crisp dots ────────────── */
             ) : (
-              <AreaChart data={data} margin={{ top: 20, right: 12, left: -18, bottom: 2 }}>
+              <AreaChart data={data} margin={{ top: 20, right: 12, left: -14, bottom: 2 }}>
                 <defs>
-                  <linearGradient id={`step-grad-${feature}`} x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%"   stopColor={color} stopOpacity={0.28} />
+                  <linearGradient id={`step-grad-${gradId}`} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={color} stopOpacity={0.28} />
                     <stop offset="100%" stopColor={color} stopOpacity={0.02} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 4" vertical={false} stroke="#26262f" />
+                <CartesianGrid strokeDasharray="3 4" vertical={false} stroke="#24242d" />
                 <XAxis dataKey="date" tickFormatter={formatXAxis} stroke="#71717a" fontSize={11} tickLine={false} axisLine={false} dy={8} minTickGap={28} />
                 <YAxis stroke="#71717a" fontSize={11} tickLine={false} axisLine={false} allowDecimals={false} />
                 <Tooltip content={<SharedTooltip color={color} range={range} />} cursor={{ stroke: color, strokeWidth: 1, strokeOpacity: 0.25, strokeDasharray: "4 3" }} />
@@ -247,10 +313,10 @@ function MetricChart({
                   stroke={color}
                   strokeWidth={2}
                   fillOpacity={1}
-                  fill={`url(#step-grad-${feature})`}
-                  animationDuration={900}
+                  fill={`url(#step-grad-${gradId})`}
+                  animationDuration={700}
                   dot={<StepDot fill={color} />}
-                  activeDot={{ r: 5, fill: color, strokeWidth: 1.5, stroke: "#151519" }}
+                  activeDot={{ r: 5, fill: color, strokeWidth: 1.5, stroke: "#111115" }}
                 />
               </AreaChart>
             )}
@@ -261,10 +327,15 @@ function MetricChart({
   );
 }
 
-// ─── Page shell ───────────────────────────────────────────────────────────────
 export default function UsagesPage() {
   return (
-    <Suspense fallback={<div className="flex justify-center items-center py-20"><Loader2 className="h-8 w-8 animate-spin text-zinc-500" /></div>}>
+    <Suspense
+      fallback={
+        <div className="flex justify-center items-center py-20">
+          <Loader2 className="h-8 w-8 animate-spin text-zinc-500" />
+        </div>
+      }
+    >
       <UsagesContent />
     </Suspense>
   );
@@ -276,91 +347,133 @@ function UsagesContent() {
 
   const [recentActivity, setRecentActivity] = useState<any[]>([]);
   const [loadingActivity, setLoadingActivity] = useState(true);
+  const [activityPage, setActivityPage] = useState(1);
+  const [activityFilter, setActivityFilter] = useState("all");
+  const [pagination, setPagination] = useState({
+    page: 1,
+    limit: 15,
+    totalItems: 0,
+    totalPages: 1,
+  });
+
+  useEffect(() => {
+    setActivityPage(1);
+  }, [projectId, activityFilter]);
 
   const fetchRecentActivity = useCallback(async () => {
     setLoadingActivity(true);
     try {
-      const projQuery = projectId ? `projectId=${projectId}&` : "";
+      const params = new URLSearchParams();
+      if (projectId) params.set("projectId", projectId);
+      params.set("feature", "total");
+      params.set("range", "30d");
+      params.set("page", String(activityPage));
+      params.set("limit", "15");
+      if (activityFilter !== "all") params.set("activityFeature", activityFilter);
+
       const res = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL || ""}/api/projects/usage/ai?${projQuery}feature=total&range=14d`,
+        `${process.env.NEXT_PUBLIC_API_URL || ""}/api/projects/usage/ai?${params.toString()}`,
         { credentials: "include" }
       );
       if (res.ok) {
         const data = await res.json();
-        if (data.success) setRecentActivity(data.recentActivity || []);
+        if (data.success) {
+          setRecentActivity(data.recentActivity || []);
+          if (data.activityPagination) setPagination(data.activityPagination);
+        }
       }
     } catch (err) {
       console.error(err);
     } finally {
       setLoadingActivity(false);
     }
-  }, [projectId]);
+  }, [projectId, activityPage, activityFilter]);
 
-  useEffect(() => { fetchRecentActivity(); }, [fetchRecentActivity]);
+  useEffect(() => {
+    fetchRecentActivity();
+  }, [fetchRecentActivity]);
 
   const formatDateTime = (dateStr: string) => {
     const d = new Date(dateStr);
-    return d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    return d.toLocaleString("en-US", {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
   };
 
-  const getFeatureLabel = (feature: string) => {
-    switch (feature) {
-      case "auto_pr_fix":        return "Auto PR Fix";
-      case "deployment_analysis": return "Deployment Analysis";
-      case "analytics_insight":  return "Analytics Insight";
-      default:                   return feature;
-    }
-  };
-
-  const featureColors: Record<string, string> = {
-    auto_pr_fix:        "#22c55e",
-    deployment_analysis:"#f97316",
-    analytics_insight:  "#a855f7",
-  };
+  const startItem = pagination.totalItems === 0 ? 0 : (pagination.page - 1) * pagination.limit + 1;
+  const endItem = Math.min(pagination.totalItems, pagination.page * pagination.limit);
 
   return (
-    <div className="w-full flex flex-col min-h-full bg-black">
-      <div className="p-8 w-full flex-1">
+    <div className="w-full flex flex-col min-h-full bg-black font-sans">
+      <div className="p-6 sm:p-8 w-full flex-1">
         <div className="max-w-[1440px] w-full mx-auto">
-
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mb-8">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-7">
             <div>
-              <h1 className="text-2xl font-bold text-white mb-1 tracking-tight">AI Observability</h1>
-              <p className="text-zinc-400 text-sm">Monitor your automated AI workflows and track model usage over time.</p>
+              <h1 className="text-[28px] font-semibold text-white mb-1 tracking-tight">AI Observability</h1>
+              <p className="text-zinc-400 text-[15px]">
+                Monitor your AI code reviews, security scans, chat sessions, build diagnostics, and analytics usage.
+              </p>
             </div>
+            <span className="self-start sm:self-auto px-3 py-1 rounded-md border border-zinc-800 bg-[#141418] text-[12.5px] font-medium text-zinc-300">
+              Retention: Last 30 Days (TTL)
+            </span>
           </div>
 
-          {/* ── 4 charts, each with a different shape ── */}
+          {/* ── 8 Charts covering all AI Capabilities (4 rows × 2 cols) ── */}
           <div className="w-full mb-10 grid grid-cols-1 lg:grid-cols-2 gap-6 relative">
-
-            {/* 1 – Smooth area (hero metric) */}
             <MetricChart
-              title="Total AI Requests"
+              title="Total AI Executions"
               feature="total"
               projectId={projectId}
               color="#ffffff"
               chartStyle="area"
             />
-
-            {/* 2 – Segmented square blocks */}
             <MetricChart
-              title="Auto PR Fixes"
+              title="Tokens Metered"
+              feature="total"
+              metric="tokens"
+              projectId={projectId}
+              color="#14b8a6"
+              chartStyle="area"
+            />
+            <MetricChart
+              title="PR Code Reviews"
+              feature="pr_code_review"
+              projectId={projectId}
+              color="#38bdf8"
+              chartStyle="bars-line"
+            />
+            <MetricChart
+              title="Deep Security Scans"
+              feature="security_scan"
+              projectId={projectId}
+              color="#f43f5e"
+              chartStyle="area"
+            />
+            <MetricChart
+              title="Agent Chat Sessions"
+              feature="agent_chat"
+              projectId={projectId}
+              color="#818cf8"
+              chartStyle="blocks"
+            />
+            <MetricChart
+              title="Auto Fix PRs"
               feature="auto_pr_fix"
               projectId={projectId}
               color="#22c55e"
               chartStyle="blocks"
             />
-
-            {/* 3 – Thin bars + line overlay */}
             <MetricChart
-              title="Deployment Analysis"
+              title="Build Error Analysis"
               feature="deployment_analysis"
               projectId={projectId}
               color="#f97316"
               chartStyle="bars-line"
             />
-
-            {/* 4 – Stepped staircase + glowing dots */}
             <MetricChart
               title="Analytics Insights"
               feature="analytics_insight"
@@ -370,12 +483,31 @@ function UsagesContent() {
             />
           </div>
 
-          {/* ── Recent Activity table ── */}
-          <div className="w-full border border-zinc-700/80 bg-[#18181b] rounded-xl overflow-hidden mb-12 shadow-[0_12px_28px_-14px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.06)]">
-            <div className="px-6 py-4 border-b border-zinc-700/75 bg-[#202026]">
+          {/* ── Recent AI Activity table (15 per page, 30d TTL) ── */}
+          <div className="w-full border border-zinc-800 bg-[#141418] rounded-xl overflow-hidden mb-12">
+            <div className="px-6 py-4 border-b border-zinc-800 bg-[#191920] flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <Activity className="h-5 w-5 text-zinc-300" />
-                <h3 className="text-base font-semibold text-white tracking-tight">Recent AI Activity</h3>
+                <h3 className="text-[16px] font-semibold text-white tracking-tight">Recent AI Activity</h3>
+                <span className="px-2 py-0.5 rounded-md border border-zinc-700 bg-[#22222b] text-[12px] font-semibold text-zinc-200">
+                  {pagination.totalItems}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2.5">
+                <select
+                  value={activityFilter}
+                  onChange={(e) => setActivityFilter(e.target.value)}
+                  className="h-9 rounded-lg border border-zinc-700 bg-[#141418] px-3 text-[13px] font-medium text-zinc-100 focus:outline-none focus:border-zinc-500"
+                >
+                  <option value="all">All Actions</option>
+                  <option value="pr_code_review">PR Code Review</option>
+                  <option value="security_scan">Deep Security Scan</option>
+                  <option value="agent_chat">Agent Chat</option>
+                  <option value="auto_pr_fix">Auto Fix PR</option>
+                  <option value="deployment_analysis">Build Error Analysis</option>
+                  <option value="analytics_insight">Analytics Insight</option>
+                </select>
               </div>
             </div>
 
@@ -384,63 +516,124 @@ function UsagesContent() {
                 <Loader2 className="h-6 w-6 animate-spin text-zinc-500" />
               </div>
             ) : recentActivity.length > 0 ? (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-zinc-800 bg-[#1a1a20]">
-                      <th className="py-3 px-6 text-xs font-semibold text-zinc-400 uppercase tracking-wider">Timestamp</th>
-                      <th className="py-3 px-6 text-xs font-semibold text-zinc-400 uppercase tracking-wider">Project</th>
-                      <th className="py-3 px-6 text-xs font-semibold text-zinc-400 uppercase tracking-wider">Action</th>
-                      <th className="py-3 px-6 text-xs font-semibold text-zinc-400 uppercase tracking-wider">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-zinc-800/80">
-                    {recentActivity.map((activity: any) => {
-                      const fc = featureColors[activity.feature] || "#6366f1";
-                      return (
-                        <tr key={activity._id} className="hover:bg-[#1f1f25] transition-colors">
-                          <td className="py-3.5 px-6 text-sm text-zinc-300 whitespace-nowrap">
-                            {formatDateTime(activity.createdAt)}
-                          </td>
-                          <td className="py-3.5 px-6">
-                            {activity.projectId ? (
-                              <div className="flex flex-col">
-                                <span className="text-sm font-medium text-white">{activity.projectId.repoName}</span>
-                                <span className="text-xs text-zinc-400">{activity.projectId.repoFullName}</span>
+              <>
+                <div className="overflow-x-auto bg-[#111115]">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-zinc-800 bg-[#16161c]">
+                        <th className="py-3 px-6 text-xs font-semibold text-zinc-400 uppercase tracking-wider">
+                          Timestamp
+                        </th>
+                        <th className="py-3 px-6 text-xs font-semibold text-zinc-400 uppercase tracking-wider">
+                          Project
+                        </th>
+                        <th className="py-3 px-6 text-xs font-semibold text-zinc-400 uppercase tracking-wider">
+                          Action
+                        </th>
+                        <th className="py-3 px-6 text-xs font-semibold text-zinc-400 uppercase tracking-wider">
+                          Tokens / Model
+                        </th>
+                        <th className="py-3 px-6 text-xs font-semibold text-zinc-400 uppercase tracking-wider">
+                          Status
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-800/80">
+                      {recentActivity.map((activity: any) => {
+                        const meta = FEATURE_META[activity.feature] || {
+                          label: activity.feature,
+                          badgeClass: "bg-[#202028] text-zinc-200 border-zinc-700",
+                        };
+                        return (
+                          <tr key={activity._id} className="hover:bg-[#17171d] transition-colors">
+                            <td className="py-3.5 px-6 text-[13.5px] text-zinc-300 whitespace-nowrap">
+                              {formatDateTime(activity.createdAt)}
+                            </td>
+                            <td className="py-3.5 px-6">
+                              {activity.projectId ? (
+                                <div className="flex flex-col">
+                                  <span className="text-[14px] font-medium text-white">
+                                    {activity.projectId.repoName}
+                                  </span>
+                                  <span className="text-[12px] text-zinc-400">
+                                    {activity.projectId.repoFullName}
+                                  </span>
+                                </div>
+                              ) : (
+                                <span className="text-[13.5px] text-zinc-400">Workspace</span>
+                              )}
+                            </td>
+                            <td className="py-3.5 px-6">
+                              <span
+                                className={`inline-flex items-center px-2.5 py-1 rounded-md text-[12px] font-semibold border ${meta.badgeClass}`}
+                              >
+                                {meta.label}
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-6 text-[13px] text-zinc-300 whitespace-nowrap">
+                              {(activity.tokensUsed || 0) > 0
+                                ? `${Number(activity.tokensUsed).toLocaleString()} tok`
+                                : "Standard run"}
+                              {activity.model ? (
+                                <span className="text-zinc-500"> · {activity.model}</span>
+                              ) : null}
+                            </td>
+                            <td className="py-3.5 px-6">
+                              <div className="flex items-center gap-2">
+                                <div className="w-2 h-2 rounded-full bg-emerald-400" />
+                                <span className="text-[13.5px] text-zinc-200 font-medium">Completed</span>
                               </div>
-                            ) : (
-                              <span className="text-sm text-zinc-500 italic">Unknown Project</span>
-                            )}
-                          </td>
-                          <td className="py-3.5 px-6">
-                            <div
-                              className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium border"
-                              style={{ background: `${fc}14`, color: fc, borderColor: `${fc}35` }}
-                            >
-                              {getFeatureLabel(activity.feature)}
-                            </div>
-                          </td>
-                          <td className="py-3.5 px-6">
-                            <div className="flex items-center gap-2">
-                              <div className="w-2 h-2 rounded-full bg-emerald-500" />
-                              <span className="text-sm text-zinc-200">Completed</span>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Pagination Bar (15 per page) */}
+                <div className="px-6 py-3.5 border-t border-zinc-800 bg-[#16161c] flex flex-wrap items-center justify-between gap-3 text-[13px] text-zinc-400">
+                  <span>
+                    Showing <strong className="text-white">{startItem}</strong>–
+                    <strong className="text-white">{endItem}</strong> of{" "}
+                    <strong className="text-white">{pagination.totalItems}</strong> events (last 30 days)
+                  </span>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={pagination.page <= 1 || loadingActivity}
+                      onClick={() => setActivityPage((p) => Math.max(1, p - 1))}
+                      className="h-8 px-3 rounded-lg border border-zinc-700 bg-[#1f1f27] hover:bg-[#292935] text-zinc-100 font-medium inline-flex items-center gap-1 disabled:opacity-40 transition-colors"
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" />
+                      Prev
+                    </button>
+                    <span className="px-2.5 text-zinc-200 font-medium">
+                      Page {pagination.page} of {pagination.totalPages}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={pagination.page >= pagination.totalPages || loadingActivity}
+                      onClick={() => setActivityPage((p) => Math.min(pagination.totalPages, p + 1))}
+                      className="h-8 px-3 rounded-lg border border-zinc-700 bg-[#1f1f27] hover:bg-[#292935] text-zinc-100 font-medium inline-flex items-center gap-1 disabled:opacity-40 transition-colors"
+                    >
+                      Next
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </>
             ) : (
-              <div className="py-12 flex flex-col items-center justify-center text-center">
+              <div className="py-12 flex flex-col items-center justify-center text-center bg-[#111115]">
                 <Bot className="h-10 w-10 text-zinc-600 mb-3" />
-                <p className="text-zinc-300 font-medium">No recent AI activity found</p>
-                <p className="text-xs text-zinc-500 mt-1">Activities will appear here once you use AI features.</p>
+                <p className="text-zinc-200 font-medium">No recent AI activity found</p>
+                <p className="text-xs text-zinc-500 mt-1">
+                  Activities will appear here once you run PR reviews, Security scans, Agent chat, or AI diagnostics.
+                </p>
               </div>
             )}
           </div>
-
         </div>
       </div>
     </div>

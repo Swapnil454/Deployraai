@@ -1,23 +1,17 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import {
   Shield,
   ShieldCheck,
   ShieldAlert,
-  LayoutGrid,
-  GitBranch,
-  BookOpen,
-  Bot,
-  FileCheck2,
-  Activity,
-  ListFilter,
   Plus,
   RefreshCw,
   Loader2,
   Code2,
   AlertCircle,
+  Bell,
 } from "lucide-react";
 import type {
   FirewallAction,
@@ -51,6 +45,8 @@ const EMPTY_BUNDLE: FirewallBundle = {
   topPaths: [],
   topCountries: [],
   topRules: [],
+  topIpDigests: [],
+  topUserAgents: [],
   recentEvents: [],
 };
 
@@ -74,16 +70,18 @@ function FirewallWorkspaceInner() {
   const tabParam = searchParams?.get("tab") as FirewallTab | null;
   const activeTab: FirewallTab = tabParam && VALID_TABS.has(tabParam) ? tabParam : "overview";
 
-  const [windowFilter, setWindowFilter] = useState<WindowOption>("24h");
+  const [windowFilter, setWindowFilter] = useState<WindowOption>("1h");
   const [actionFilter, setActionFilter] = useState<"all" | FirewallAction>("all");
   const [config, setConfig] = useState<FirewallConfigDoc>({
     projectId,
     firewallEnabled: true,
     attackModeEnabled: false,
     systemMitigationsEnabled: true,
+    aiBotsMode: "allow",
     botProtectionMode: "off",
     rules: [],
     ipBlocks: [],
+    sdkVerification: { verified: false },
   });
   const [auditLogs, setAuditLogs] = useState<FirewallAuditEntry[]>([]);
   const [capabilities, setCapabilities] = useState<FirewallCapabilities | null>(null);
@@ -96,6 +94,7 @@ function FirewallWorkspaceInner() {
   const [savingSettings, setSavingSettings] = useState(false);
 
   const [ruleModalOpen, setRuleModalOpen] = useState(false);
+  const [rulePreset, setRulePreset] = useState<Partial<Omit<FirewallRule, "id" | "enabled">> | null>(null);
   const [sdkModalOpen, setSdkModalOpen] = useState(false);
   const [sdkAutoVerify, setSdkAutoVerify] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -114,12 +113,18 @@ function FirewallWorkspaceInner() {
     router.replace(`/dashboard/firewall/${projectId}?${qs.toString()}`, { scroll: false });
   };
 
-  const fetchConfig = useCallback(async () => {
+  const openRuleModal = (preset?: Partial<Omit<FirewallRule, "id" | "enabled">>) => {
+    setRulePreset(preset || null);
+    setRuleModalOpen(true);
+  };
+
+  const fetchConfig = useCallback(async (force = false) => {
     if (!projectId) return;
     try {
-      const res = await fetch(`${API_BASE}/api/firewall/${projectId}/config`, {
-        credentials: "include",
-      });
+      const res = await fetch(
+        `${API_BASE}/api/firewall/${projectId}/config${force ? "?refresh=1" : ""}`,
+        { credentials: "include" }
+      );
       if (!res.ok) return;
       const data = await res.json();
       if (data?.config) setConfig(data.config);
@@ -232,7 +237,9 @@ function FirewallWorkspaceInner() {
     }
   };
 
-  const handleCreateRule = async (payload: Omit<FirewallRule, "id" | "enabled">) => {
+  const handleCreateRule = async (
+    payload: Omit<FirewallRule, "id" | "enabled"> & { confirmDestructive?: boolean }
+  ) => {
     const res = await fetch(`${API_BASE}/api/firewall/${projectId}/rules`, {
       method: "POST",
       credentials: "include",
@@ -269,7 +276,7 @@ function FirewallWorkspaceInner() {
     if (res.ok) {
       if (data?.config) setConfig(data.config);
       if (data?.auditLog) setAuditLogs((prev) => [data.auditLog, ...prev]);
-      notify("Rule deleted");
+      notify("Rule removed");
     }
   };
 
@@ -311,33 +318,52 @@ function FirewallWorkspaceInner() {
     return data;
   };
 
-  const firewallNavItems: Array<{ id: FirewallTab; label: string; icon: any; group: "firewall" | "obs" }> = [
-    { id: "overview", label: "Overview", icon: LayoutGrid, group: "firewall" },
-    { id: "rules", label: "Rules", icon: GitBranch, group: "firewall" },
-    { id: "audit", label: "Audit Log", icon: BookOpen, group: "firewall" },
-    { id: "bots", label: "Bot Management", icon: Bot, group: "firewall" },
-    { id: "integrity", label: "Page Integrity", icon: FileCheck2, group: "firewall" },
-    { id: "traffic", label: "Traffic", icon: Activity, group: "obs" },
-    { id: "persistent", label: "Persistent Actions", icon: ListFilter, group: "obs" },
-  ];
-
   const botStatusLabel =
     config.botProtectionMode === "off"
       ? "Inactive"
       : config.botProtectionMode.charAt(0).toUpperCase() + config.botProtectionMode.slice(1);
 
+  const isSdkVerified = Boolean(config.sdkVerification?.verified);
+  const codeRemovedWarning =
+    !loadingConfig &&
+    !isSdkVerified &&
+    Boolean(config.sdkVerification?.reason?.toLowerCase().includes("removed"));
+
+  const anomalyAlerts = useMemo(() => {
+    const items: Array<{ severity: "warn" | "info"; title: string; detail: string }> = [];
+    const blockedCount =
+      (bundle.totalsByAction.deny || 0) +
+      (bundle.totalsByAction.challenge || 0) +
+      (bundle.totalsByAction.rate_limit || 0);
+    if (blockedCount > 0) {
+      items.push({
+        severity: "warn",
+        title: `${blockedCount} blocked or rate-limited requests`,
+        detail: "Mitigated requests triggered active WAF rules in this window.",
+      });
+    }
+    if (!config.firewallEnabled) {
+      items.push({
+        severity: "warn",
+        title: "Emergency Firewall Pause active",
+        detail: "All incoming requests bypass rule evaluation until re-enabled.",
+      });
+    }
+    return items;
+  }, [bundle.totalsByAction, config.firewallEnabled]);
+
   return (
     <div className="min-h-full w-full bg-black px-5 py-6 text-zinc-100 font-sans sm:px-7">
-      <div className="mx-auto max-w-[1440px]">
+      <div className="mx-auto max-w-[1600px] space-y-5">
         {/* Top Control Bar */}
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">
             <select
               value={windowFilter}
               onChange={(e) => setWindowFilter(e.target.value as WindowOption)}
               className="h-9 rounded-lg border border-zinc-800 bg-[#141417] px-3 text-[13.5px] font-medium text-white focus:border-zinc-600 focus:outline-none"
             >
-              <option value="1h">Last Hour</option>
+              <option value="1h">Past Hour</option>
               <option value="24h">Past Day</option>
               <option value="7d">Last 7 Days</option>
               <option value="30d">Last 30 Days</option>
@@ -358,7 +384,10 @@ function FirewallWorkspaceInner() {
 
             <button
               type="button"
-              onClick={() => fetchBundle(true)}
+              onClick={() => {
+                fetchBundle(true);
+                fetchConfig(true);
+              }}
               className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-zinc-800 bg-[#141417] px-3 text-[13.5px] font-medium text-zinc-200 hover:bg-[#1e1e24]"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loadingBundle ? "animate-spin" : ""}`} />
@@ -366,12 +395,12 @@ function FirewallWorkspaceInner() {
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               disabled={savingSettings || loadingConfig}
               onClick={() => updateSettings({ attackModeEnabled: !config.attackModeEnabled })}
-              className={`inline-flex h-9 items-center gap-2 rounded-lg border px-3.5 text-[13.5px] font-medium transition-colors ${
+              className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-[13px] font-medium transition-colors ${
                 config.attackModeEnabled
                   ? "border-amber-700 bg-amber-950/70 text-amber-200 hover:bg-amber-950"
                   : "border-zinc-800 bg-[#141417] text-zinc-200 hover:bg-[#1e1e24]"
@@ -381,33 +410,37 @@ function FirewallWorkspaceInner() {
               {config.attackModeEnabled ? "Disable Attack Mode" : "Attack Challenge Mode"}
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                setSdkAutoVerify(false);
-                setSdkModalOpen(true);
-              }}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-zinc-800 bg-[#141417] px-3.5 text-[13.5px] font-medium text-zinc-200 hover:bg-[#1e1e24]"
-            >
-              <Code2 className="h-4 w-4" />
-              SDK Setup
-            </button>
+            {!loadingConfig && !isSdkVerified && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSdkAutoVerify(false);
+                    setSdkModalOpen(true);
+                  }}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-zinc-800 bg-[#141417] px-3 text-[13px] font-medium text-zinc-200 hover:bg-[#1e1e24]"
+                >
+                  <Code2 className="h-4 w-4" />
+                  SDK Setup
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSdkAutoVerify(true);
+                    setSdkModalOpen(true);
+                  }}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-emerald-800/80 bg-emerald-950/50 px-3 text-[13px] font-medium text-emerald-200 hover:bg-emerald-950"
+                >
+                  <ShieldCheck className="h-4 w-4" />
+                  Verify Setup
+                </button>
+              </>
+            )}
 
             <button
               type="button"
-              onClick={() => {
-                setSdkAutoVerify(true);
-                setSdkModalOpen(true);
-              }}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-emerald-800/80 bg-emerald-950/50 px-3.5 text-[13.5px] font-medium text-emerald-200 hover:bg-emerald-950"
-            >
-              <ShieldCheck className="h-4 w-4" />
-              Verify Setup
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setRuleModalOpen(true)}
+              onClick={() => openRuleModal()}
               className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-white px-3.5 text-[13.5px] font-semibold text-black hover:bg-zinc-200"
             >
               <Plus className="h-4 w-4" />
@@ -417,19 +450,50 @@ function FirewallWorkspaceInner() {
         </div>
 
         {/* Status / Feedback Strip */}
-        {(toastMsg || bundle.source === "spans-traffic") && (
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-[#141417] px-4 py-2.5 text-[13px]">
-            <div className="flex items-center gap-2 text-zinc-300">
-              <AlertCircle className="h-4 w-4 text-blue-400 shrink-0" />
+        {(toastMsg || codeRemovedWarning || (!loadingConfig && !isSdkVerified)) && (
+          <div
+            className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-[13px] ${
+              codeRemovedWarning
+                ? "border-amber-900/70 bg-amber-950/25 text-amber-200"
+                : "border-zinc-800 bg-[#141417] text-zinc-300"
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              <AlertCircle
+                className={`h-4 w-4 shrink-0 ${codeRemovedWarning ? "text-amber-400" : "text-blue-400"}`}
+              />
               {toastMsg ? (
                 <span className="font-medium text-white">{toastMsg}</span>
+              ) : codeRemovedWarning ? (
+                <span>
+                  Firewall integration code was removed from your repository. Re-run{" "}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSdkAutoVerify(false);
+                      setSdkModalOpen(true);
+                    }}
+                    className="font-semibold text-white underline"
+                  >
+                    SDK Setup
+                  </button>{" "}
+                  to restore live WAF enforcement.
+                </span>
               ) : (
                 <span>
-                  Showing verified HTTP span traffic from your live services. Install{" "}
-                  <code className="rounded bg-[#101013] px-1.5 py-0.5 text-zinc-100">
-                    @swapnil454/tracepilot/firewall
-                  </code>{" "}
-                  via SDK Setup to enforce edge rate-limits, custom blocks & bot filtering.
+                  {bundle.source === "firewall_events"
+                    ? "Receiving live WAF events. Click Verify Setup to confirm repository & runtime status."
+                    : "Firewall SDK not verified yet. Open SDK Setup to connect Node.js, Next.js, Python, Java, Go, or Frontend SPA."}{" "}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSdkAutoVerify(true);
+                      setSdkModalOpen(true);
+                    }}
+                    className="font-medium text-white underline hover:text-zinc-200 ml-1"
+                  >
+                    Verify Setup
+                  </button>
                 </span>
               )}
             </div>
@@ -441,282 +505,275 @@ function FirewallWorkspaceInner() {
           </div>
         )}
 
-        {/* Main 2-Column Firewall Layout (Left Sub-Nav + Main Content) */}
-        <div className="flex flex-col gap-6 lg:flex-row">
-          <aside className="w-full shrink-0 lg:w-[210px]">
-            <div className="flex flex-row gap-1 overflow-x-auto pb-2 lg:flex-col lg:overflow-visible lg:pb-0">
-              <p className="hidden px-2.5 pb-1 text-[12px] font-semibold uppercase tracking-wider text-zinc-500 lg:block">
-                Firewall
-              </p>
-              {firewallNavItems
-                .filter((n) => n.group === "firewall")
-                .map((item) => {
-                  const Icon = item.icon;
-                  const active = activeTab === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setTab(item.id)}
-                      className={`inline-flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-[14px] font-medium transition-colors ${
-                        active
-                          ? "bg-[#1a1a20] text-white"
-                          : "text-zinc-400 hover:bg-[#141417] hover:text-zinc-200"
-                      }`}
-                    >
-                      <Icon className={`h-4 w-4 ${active ? "text-white" : "text-zinc-400"}`} />
-                      <span>{item.label}</span>
-                    </button>
-                  );
-                })}
+        {/* Active Tab Content — Full Horizontal Canvas */}
+        {activeTab === "overview" && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+              {/* Vercel Status Card (Left) */}
+              <div
+                className="xl:col-span-4 flex flex-col justify-between rounded-xl border border-zinc-800 p-5"
+                style={{
+                  background: config.attackModeEnabled
+                    ? "radial-gradient(120% 70% at 50% 0%, rgba(245, 158, 11, 0.14) 0%, #141417 65%)"
+                    : config.firewallEnabled
+                      ? "radial-gradient(120% 70% at 50% 0%, rgba(59, 130, 246, 0.14) 0%, #141417 65%)"
+                      : "#141417",
+                }}
+              >
+                <div className="flex flex-col items-center justify-center py-6 text-center">
+                  <div
+                    className={`mb-3.5 flex h-12 w-12 items-center justify-center rounded-xl border ${
+                      config.attackModeEnabled
+                        ? "border-amber-800 bg-amber-950/60"
+                        : config.firewallEnabled
+                          ? "border-blue-800/80 bg-blue-950/60"
+                          : "border-zinc-700 bg-[#1a1a20]"
+                    }`}
+                  >
+                    {config.attackModeEnabled ? (
+                      <ShieldAlert className="h-6 w-6 text-amber-400" />
+                    ) : (
+                      <ShieldCheck className="h-6 w-6 text-blue-400" />
+                    )}
+                  </div>
+                  <h2 className="text-[17px] font-semibold text-white">
+                    {!config.firewallEnabled
+                      ? "Firewall is paused"
+                      : config.attackModeEnabled
+                        ? "Attack Challenge Mode"
+                        : "Firewall is active"}
+                  </h2>
+                  <p className="mt-1 text-[13.5px] text-zinc-400">
+                    {!config.firewallEnabled
+                      ? "Emergency bypass active"
+                      : config.attackModeEnabled
+                        ? "Challenging suspicious traffic"
+                        : "All systems normal"}
+                  </p>
+                </div>
 
-              <p className="hidden px-2.5 pb-1 pt-4 text-[12px] font-semibold uppercase tracking-wider text-zinc-500 lg:block">
-                Observability
-              </p>
-              {firewallNavItems
-                .filter((n) => n.group === "obs")
-                .map((item) => {
-                  const Icon = item.icon;
-                  const active = activeTab === item.id;
-                  return (
+                <div className="divide-y divide-zinc-800/80 border-t border-zinc-800 pt-2 text-[14px]">
+                  <div className="flex items-center justify-between py-2.5">
+                    <span className="text-zinc-400">System Mitigations</span>
                     <button
-                      key={item.id}
                       type="button"
-                      onClick={() => setTab(item.id)}
-                      className={`inline-flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-[14px] font-medium transition-colors ${
-                        active
-                          ? "bg-[#1a1a20] text-white"
-                          : "text-zinc-400 hover:bg-[#141417] hover:text-zinc-200"
+                      onClick={() =>
+                        updateSettings({ systemMitigationsEnabled: !config.systemMitigationsEnabled })
+                      }
+                      className="font-medium text-white hover:underline"
+                    >
+                      {config.systemMitigationsEnabled ? "Active" : "Paused"}
+                    </button>
+                  </div>
+                  <div className="flex items-center justify-between py-2.5">
+                    <span className="text-zinc-400">Custom Rules</span>
+                    <button
+                      type="button"
+                      onClick={() => setTab("rules")}
+                      className="font-medium text-white tabular-nums hover:underline"
+                    >
+                      {config.rules.filter((r) => r.enabled).length}
+                    </button>
+                  </div>
+                  <div className="flex items-center justify-between py-2.5">
+                    <span className="text-zinc-400">Bot Protection</span>
+                    <button
+                      type="button"
+                      onClick={() => setTab("bots")}
+                      className="font-medium text-zinc-200 hover:underline"
+                    >
+                      {botStatusLabel}
+                    </button>
+                  </div>
+                  <div className="flex items-center justify-between py-2.5">
+                    <span className="text-zinc-400">Safety Kill-Switch</span>
+                    <button
+                      type="button"
+                      disabled={savingSettings}
+                      onClick={() => updateSettings({ firewallEnabled: !config.firewallEnabled })}
+                      className={`text-[13px] font-medium hover:underline ${
+                        config.firewallEnabled ? "text-emerald-300" : "text-amber-300"
                       }`}
                     >
-                      <Icon className={`h-4 w-4 ${active ? "text-white" : "text-zinc-400"}`} />
-                      <span>{item.label}</span>
+                      {config.firewallEnabled ? "Enforced (Pause)" : "Paused (Resume)"}
                     </button>
-                  );
-                })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Main Time-Series Chart (Right) */}
+              <div className="xl:col-span-8 min-w-0">
+                <FirewallTrafficChart bundle={bundle} loading={loadingBundle} />
+              </div>
             </div>
-          </aside>
 
-          <div className="min-w-0 flex-1 space-y-5">
-            {activeTab === "overview" && (
-              <>
-                <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-                  {/* Status Card (Left) */}
-                  <div className="xl:col-span-4 flex flex-col justify-between rounded-xl border border-zinc-800 bg-[#141417] p-5">
-                    <div className="flex flex-col items-center justify-center py-6 text-center">
+            {/* Bottom Row: Rules Card + Alerts & Recent Requests */}
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+              <div className="xl:col-span-4 rounded-xl border border-zinc-800 bg-[#141417] p-5">
+                <div className="mb-3 flex items-center justify-between">
+                  <h3 className="text-[15px] font-semibold text-white">Rules</h3>
+                  <button
+                    type="button"
+                    onClick={() => setTab("rules")}
+                    className="text-[12.5px] font-medium text-zinc-400 hover:text-white"
+                  >
+                    Manage
+                  </button>
+                </div>
+                {config.rules.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center py-8 text-center">
+                    <Shield className="mb-2 h-5 w-5 text-zinc-500" />
+                    <p className="text-[14px] text-zinc-400">There are no enforced rules</p>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {config.rules.slice(0, 5).map((r) => (
                       <div
-                        className={`mb-3.5 flex h-12 w-12 items-center justify-center rounded-xl border ${
-                          config.attackModeEnabled
-                            ? "border-amber-800 bg-amber-950/60"
-                            : config.firewallEnabled
-                              ? "border-blue-800 bg-blue-950/60"
-                              : "border-zinc-700 bg-[#1a1a20]"
+                        key={r.id}
+                        className="flex items-center justify-between rounded-lg border border-zinc-800/80 bg-[#101013] px-3 py-2"
+                      >
+                        <div className="min-w-0 pr-2">
+                          <p className="truncate text-[13.5px] font-medium text-white">{r.name}</p>
+                          <p className="truncate text-[12px] text-zinc-400">
+                            {r.conditionField}: {r.value}
+                          </p>
+                        </div>
+                        <ActionBadge action={r.action} />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="xl:col-span-8 rounded-xl border border-zinc-800 bg-[#141417] p-5">
+                <div className="mb-3 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Bell className="h-4 w-4 text-zinc-400" />
+                    <h3 className="text-[15px] font-semibold text-white">
+                      Alerts &amp; Recent Activity
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setTab("traffic")}
+                    className="text-[12.5px] font-medium text-zinc-400 hover:text-white"
+                  >
+                    View Traffic
+                  </button>
+                </div>
+
+                {anomalyAlerts.length > 0 && (
+                  <div className="mb-3 space-y-2">
+                    {anomalyAlerts.map((al, i) => (
+                      <div
+                        key={i}
+                        className={`rounded-lg border px-3.5 py-2 text-[12.5px] ${
+                          al.severity === "warn"
+                            ? "border-amber-900/70 bg-amber-950/30 text-amber-200"
+                            : "border-purple-900/70 bg-purple-950/30 text-purple-200"
                         }`}
                       >
-                        {config.attackModeEnabled ? (
-                          <ShieldAlert className="h-6 w-6 text-amber-400" />
-                        ) : (
-                          <ShieldCheck className="h-6 w-6 text-blue-400" />
-                        )}
+                        <span className="font-semibold">{al.title}:</span> {al.detail}
                       </div>
-                      <h2 className="text-[17px] font-semibold text-white">
-                        {config.attackModeEnabled
-                          ? "Attack Challenge Mode"
-                          : config.firewallEnabled
-                            ? "Firewall is active"
-                            : "Firewall is paused"}
-                      </h2>
-                      <p className="mt-1 text-[13.5px] text-zinc-400">
-                        {config.attackModeEnabled
-                          ? "Suspicious automation challenged at edge"
-                          : "All systems normal"}
-                      </p>
-                    </div>
-
-                    <div className="divide-y divide-zinc-800/80 border-t border-zinc-800 pt-2 text-[14px]">
-                      <div className="flex items-center justify-between py-2.5">
-                        <span className="text-zinc-400">System Mitigations</span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateSettings({ systemMitigationsEnabled: !config.systemMitigationsEnabled })
-                          }
-                          className="font-medium text-white hover:underline"
-                        >
-                          {config.systemMitigationsEnabled ? "Active" : "Paused"}
-                        </button>
-                      </div>
-                      <div className="flex items-center justify-between py-2.5">
-                        <span className="text-zinc-400">Custom Rules</span>
-                        <button
-                          type="button"
-                          onClick={() => setTab("rules")}
-                          className="font-medium text-white tabular-nums hover:underline"
-                        >
-                          {config.rules.filter((r) => r.enabled).length}
-                        </button>
-                      </div>
-                      <div className="flex items-center justify-between py-2.5">
-                        <span className="text-zinc-400">Bot Protection</span>
-                        <button
-                          type="button"
-                          onClick={() => setTab("bots")}
-                          className="font-medium text-zinc-200 hover:underline"
-                        >
-                          {botStatusLabel}
-                        </button>
-                      </div>
-                      <div className="flex items-center justify-between py-2.5">
-                        <span className="text-zinc-400">Blocked IPs</span>
-                        <button
-                          type="button"
-                          onClick={() => setTab("persistent")}
-                          className="font-medium text-white tabular-nums hover:underline"
-                        >
-                          {config.ipBlocks.length}
-                        </button>
-                      </div>
-                    </div>
+                    ))}
                   </div>
+                )}
 
-                  {/* Main Time-Series Chart (Right) */}
-                  <div className="xl:col-span-8 min-w-0">
-                    <FirewallTrafficChart bundle={bundle} loading={loadingBundle} />
+                {loadingBundle && bundle.recentEvents.length === 0 ? (
+                  <div className="flex items-center justify-center py-8 text-zinc-400">
+                    <Loader2 className="h-5 w-5 animate-spin mr-2" /> Loading telemetry...
                   </div>
-                </div>
-
-                {/* Bottom Row: Enforced Rules + Live Security Events */}
-                <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-                  <div className="xl:col-span-4 rounded-xl border border-zinc-800 bg-[#141417] p-5">
-                    <div className="mb-3 flex items-center justify-between">
-                      <h3 className="text-[15px] font-semibold text-white">Rules</h3>
-                      <button
-                        type="button"
-                        onClick={() => setTab("rules")}
-                        className="text-[12.5px] font-medium text-zinc-400 hover:text-white"
+                ) : bundle.recentEvents.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center py-8 text-center text-[14px] text-zinc-400">
+                    There are no active security alerts in this time range.
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {bundle.recentEvents.slice(0, 5).map((ev, idx) => (
+                      <div
+                        key={idx}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-800/80 bg-[#101013] px-3.5 py-2 text-[13px]"
                       >
-                        Manage
-                      </button>
-                    </div>
-                    {config.rules.length === 0 ? (
-                      <div className="flex flex-col items-center justify-center py-8 text-center">
-                        <Shield className="mb-2 h-5 w-5 text-zinc-500" />
-                        <p className="text-[14px] text-zinc-400">There are no enforced rules</p>
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <ActionBadge action={ev.action} />
+                          <span className="truncate font-mono text-zinc-200">
+                            {ev.method} {ev.path}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-3 text-[12px] text-zinc-400">
+                          <span>{ev.ruleName}</span>
+                          <span className="tabular-nums">HTTP {ev.statusCode}</span>
+                        </div>
                       </div>
-                    ) : (
-                      <div className="space-y-2">
-                        {config.rules.slice(0, 5).map((r) => (
-                          <div
-                            key={r.id}
-                            className="flex items-center justify-between rounded-lg border border-zinc-800/80 bg-[#101013] px-3 py-2"
-                          >
-                            <div className="min-w-0 pr-2">
-                              <p className="truncate text-[13.5px] font-medium text-white">{r.name}</p>
-                              <p className="truncate text-[12px] text-zinc-400">
-                                {r.conditionField}: {r.value}
-                              </p>
-                            </div>
-                            <ActionBadge action={r.action} />
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                    ))}
                   </div>
-
-                  <div className="xl:col-span-8 rounded-xl border border-zinc-800 bg-[#141417] p-5">
-                    <div className="mb-3 flex items-center justify-between">
-                      <h3 className="text-[15px] font-semibold text-white">
-                        Recent Requests & Mitigations
-                      </h3>
-                      <button
-                        type="button"
-                        onClick={() => setTab("traffic")}
-                        className="text-[12.5px] font-medium text-zinc-400 hover:text-white"
-                      >
-                        View Traffic
-                      </button>
-                    </div>
-                    {loadingBundle && bundle.recentEvents.length === 0 ? (
-                      <div className="flex items-center justify-center py-8 text-zinc-400">
-                        <Loader2 className="h-5 w-5 animate-spin mr-2" /> Loading telemetry...
-                      </div>
-                    ) : bundle.recentEvents.length === 0 ? (
-                      <div className="flex flex-col items-center justify-center py-8 text-center text-[14px] text-zinc-400">
-                        No request telemetry captured in this time range.
-                      </div>
-                    ) : (
-                      <div className="space-y-2">
-                        {bundle.recentEvents.slice(0, 6).map((ev, idx) => (
-                          <div
-                            key={idx}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-800/80 bg-[#101013] px-3.5 py-2 text-[13px]"
-                          >
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <ActionBadge action={ev.action} />
-                              <span className="truncate font-mono text-zinc-200">
-                                {ev.method} {ev.path}
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-3 text-[12px] text-zinc-400">
-                              <span>{ev.ruleName}</span>
-                              <span className="tabular-nums">HTTP {ev.statusCode}</span>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </>
-            )}
-
-            {activeTab === "rules" && (
-              <RulesSection
-                config={config}
-                bundle={bundle}
-                onOpenModal={() => setRuleModalOpen(true)}
-                onToggleRule={handleToggleRule}
-                onDeleteRule={handleDeleteRule}
-                onToggleMitigations={() =>
-                  updateSettings({ systemMitigationsEnabled: !config.systemMitigationsEnabled })
-                }
-                savingSettings={savingSettings}
-              />
-            )}
-
-            {activeTab === "audit" && <AuditLogSection auditLogs={auditLogs} />}
-
-            {activeTab === "bots" && (
-              <BotManagementSection
-                config={config}
-                bundle={bundle}
-                savingSettings={savingSettings}
-                onSetBotMode={(mode) => updateSettings({ botProtectionMode: mode })}
-              />
-            )}
-
-            {activeTab === "integrity" && (
-              <PageIntegritySection
-                integrity={integrity}
-                loading={loadingIntegrity}
-                onRescan={() => fetchPageIntegrity(true)}
-              />
-            )}
-
-            {activeTab === "traffic" && <TrafficSection bundle={bundle} />}
-
-            {activeTab === "persistent" && (
-              <PersistentActionsSection
-                config={config}
-                onAddIp={handleAddIp}
-                onRemoveIp={handleRemoveIp}
-              />
-            )}
+                )}
+              </div>
+            </div>
           </div>
-        </div>
+        )}
+
+        {activeTab === "rules" && (
+          <RulesSection
+            config={config}
+            bundle={bundle}
+            onOpenModal={() => openRuleModal()}
+            onToggleRule={handleToggleRule}
+            onDeleteRule={handleDeleteRule}
+            onToggleMitigations={() =>
+              updateSettings({ systemMitigationsEnabled: !config.systemMitigationsEnabled })
+            }
+            savingSettings={savingSettings}
+          />
+        )}
+
+        {activeTab === "audit" && <AuditLogSection auditLogs={auditLogs} />}
+
+        {activeTab === "bots" && (
+          <BotManagementSection
+            config={config}
+            bundle={bundle}
+            savingSettings={savingSettings}
+            onSetBotMode={(mode) => updateSettings({ botProtectionMode: mode })}
+            onSetAiBotsMode={(mode) => updateSettings({ aiBotsMode: mode })}
+            onOpenRuleModal={(preset) => openRuleModal(preset)}
+          />
+        )}
+
+        {activeTab === "integrity" && (
+          <PageIntegritySection
+            integrity={integrity}
+            loading={loadingIntegrity}
+            onRescan={() => fetchPageIntegrity(true)}
+          />
+        )}
+
+        {activeTab === "traffic" && (
+          <TrafficSection
+            bundle={bundle}
+            loading={loadingBundle}
+            onOpenRuleModal={(preset) => openRuleModal(preset)}
+          />
+        )}
+
+        {activeTab === "persistent" && (
+          <PersistentActionsSection
+            config={config}
+            onAddIp={handleAddIp}
+            onRemoveIp={handleRemoveIp}
+          />
+        )}
       </div>
 
-      <RuleModal open={ruleModalOpen} onClose={() => setRuleModalOpen(false)} onCreate={handleCreateRule} />
+      <RuleModal
+        open={ruleModalOpen}
+        initialPreset={rulePreset}
+        onClose={() => {
+          setRuleModalOpen(false);
+          setRulePreset(null);
+        }}
+        onCreate={handleCreateRule}
+      />
       <SdkSetupModal
         open={sdkModalOpen}
         onClose={() => {
@@ -726,7 +783,10 @@ function FirewallWorkspaceInner() {
         projectId={projectId}
         apiBase={API_BASE}
         autoVerifyOnOpen={sdkAutoVerify}
-        onVerifiedSuccess={() => fetchBundle(true)}
+        onVerifiedSuccess={() => {
+          fetchBundle(true);
+          fetchConfig(true);
+        }}
         onCreatePr={handleSetupPr}
       />
     </div>

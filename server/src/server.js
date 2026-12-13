@@ -6,6 +6,7 @@ import http from "http";
 import { Server } from "socket.io";
 import jwt from "jsonwebtoken";
 import HumanSupportCase from "./models/HumanSupportCase.js";
+import SandboxInstance from "./models/SandboxInstance.js";
 import { ensureMonitorCheckRetention } from "./models/MonitorCheck.js";
 import { initializeUptimeCronSchema, initializeClickHouseTelemetrySchema } from "./uptime-cron/schema.js";
 import { startUptimeCronScheduler, flushBuffers } from "./uptime-cron/service.js";
@@ -117,8 +118,24 @@ connect(process.env.MONGO_URI)
         // WebSocket Authentication Middleware
         io.use((socket, next) => {
           try {
-            // Check auth token (from handshake auth or query)
-            const token = socket.handshake.auth?.token || socket.handshake.query?.token;
+            const cookieName = process.env.COOKIE_NAME || "deployai_token";
+            let cookieToken = null;
+            const rawCookie = socket.handshake.headers?.cookie;
+            if (rawCookie) {
+              for (const part of rawCookie.split(";")) {
+                const idx = part.indexOf("=");
+                if (idx > 0) {
+                  const k = part.slice(0, idx).trim();
+                  const v = part.slice(idx + 1).trim();
+                  if (k === cookieName) {
+                    cookieToken = decodeURIComponent(v);
+                    break;
+                  }
+                }
+              }
+            }
+            // Check auth token (handshake auth, query, or httpOnly session cookie)
+            const token = socket.handshake.auth?.token || socket.handshake.query?.token || cookieToken;
             if (!token) return next(new Error("Authentication error: No token provided"));
 
             const decoded = jwt.verify(token, process.env.JWT_SECRET);
@@ -149,6 +166,23 @@ connect(process.env.MONGO_URI)
             } catch (err) {
               console.error("[Socket] Error joining case:", err.message);
             }
+          });
+
+          socket.on("join_sandbox", async (sandboxId) => {
+            try {
+              if (!socket.user || !sandboxId) return;
+              const sb = await SandboxInstance.findById(sandboxId).select("userId").lean();
+              if (!sb) return;
+              if (sb.userId.toString() === String(socket.user.userId)) {
+                socket.join(`sandbox:${sandboxId}`);
+              }
+            } catch (err) {
+              console.error("[Socket] Error joining sandbox:", err.message);
+            }
+          });
+
+          socket.on("leave_sandbox", (sandboxId) => {
+            if (sandboxId) socket.leave(`sandbox:${sandboxId}`);
           });
 
           socket.on("disconnect", () => {

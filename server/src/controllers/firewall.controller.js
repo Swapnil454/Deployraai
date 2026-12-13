@@ -30,6 +30,9 @@ const ALLOWED_ACTIONS = new Set(["allow", "deny", "challenge", "log", "rate_limi
 const ALLOWED_FIELDS = new Set(["path", "ip", "country", "user_agent", "method", "query"]);
 const ALLOWED_OPERATORS = new Set(["eq", "neq", "contains", "starts_with"]);
 const ALLOWED_BOT_MODES = new Set(["off", "log", "challenge", "block"]);
+const ALLOWED_AI_BOT_MODES = new Set(["allow", "log", "block"]);
+
+const CATASTROPHIC_CIDRS = new Set(["0.0.0.0/0", "::/0", "0.0.0.0", "::", "*"]);
 
 const MAX_CUSTOM_RULES = 100;
 const MAX_IP_ENTRIES = 500;
@@ -98,6 +101,7 @@ function buildPublicPolicyPayload(configDoc) {
     firewallEnabled: configDoc?.firewallEnabled !== false,
     attackModeEnabled: Boolean(configDoc?.attackModeEnabled),
     systemMitigationsEnabled: configDoc?.systemMitigationsEnabled !== false,
+    aiBotsMode: ALLOWED_AI_BOT_MODES.has(configDoc?.aiBotsMode) ? configDoc.aiBotsMode : "allow",
     botProtectionMode: ALLOWED_BOT_MODES.has(configDoc?.botProtectionMode)
       ? configDoc.botProtectionMode
       : "off",
@@ -375,19 +379,98 @@ export const getPublicFirewallPolicy = async (req, res) => {
 export const getFirewallOverviewConfig = async (req, res) => {
   try {
     const projectId = String(req.params.projectId || "").trim();
+    const forceRefresh = req.query.refresh === "1";
     const project = await Project.findById(projectId)
-      .select("_id userId repoOwner repoName repoFullName slug analytics configuration")
+      .select("_id userId repoOwner repoName repoFullName selectedBranch defaultBranch slug analytics configuration")
       .lean();
     if (!project) return res.status(404).json({ error: "Project not found" });
 
-    const [configDoc, auditLogs, liveUrls] = await Promise.all([
+    const [configDoc, auditLogs, liveUrls, githubToken] = await Promise.all([
       ensureFirewallConfig(project._id, req.user.userId),
       FirewallAuditLog.find({ projectId: project._id })
         .sort({ createdAt: -1 })
         .limit(50)
         .lean(),
       resolveProjectLiveUrls(project._id),
+      getGithubTokenForUser(req.user.userId).catch(() => null),
     ]);
+
+    // Live repo presence sync: detects manual SDK removal or fresh setup automatically
+    if (githubToken && (project.repoOwner || project.repoFullName)) {
+      try {
+        const analysis = await analyzeFirewallRepository(project, githubToken, { force: forceRefresh });
+        const repoPresent = Boolean(analysis?.alreadyConfigured);
+        const currVerified = Boolean(configDoc.sdkVerification?.verified);
+
+        if (!repoPresent && currVerified) {
+          configDoc.sdkVerification = {
+            verified: false,
+            lastVerifiedAt: new Date(),
+            lastCommitSha: analysis?.baseSha || null,
+            filePath: analysis?.targets?.targetFilePath || null,
+            reason: "Firewall integration code was removed from repository",
+          };
+          await configDoc.save();
+        } else if (repoPresent && (!currVerified || forceRefresh)) {
+          // If code is present, check if live telemetry OR runtime confirms active enforcement
+          let analyticsUrl = process.env.ANALYTICS_API_URL || "http://localhost:4318";
+          if (analyticsUrl.includes(process.env.RENDER_EXTERNAL_URL || "deployraai.onrender.com")) {
+            analyticsUrl = "http://localhost:4318";
+          }
+          const cookieName = process.env.COOKIE_NAME || "deployai_token";
+          const cookieToken = req.cookies?.[cookieName];
+          const authHeader = cookieToken ? `Bearer ${cookieToken}` : req.headers.authorization || "";
+          const bundleRes = await fetch(
+            `${analyticsUrl.replace(/\/+$/, "")}/firewall/bundle?projectId=${encodeURIComponent(
+              project._id.toString()
+            )}&window=24h&action=all${forceRefresh ? "&refresh=1" : ""}`,
+            { signal: AbortSignal.timeout(3000), headers: authHeader ? { Authorization: authHeader } : {} }
+          ).catch(() => null);
+
+          let telemetryLive = false;
+          if (bundleRes?.ok) {
+            const bData = await bundleRes.json().catch(() => null);
+            const t = bData?.totalsByAction || {};
+            const total =
+              Number(t.allow || 0) + Number(t.deny || 0) + Number(t.challenge || 0) + Number(t.log || 0) + Number(t.rate_limit || 0);
+            telemetryLive = bData?.source === "firewall_events" && total > 0;
+          }
+
+          if (telemetryLive) {
+            configDoc.sdkVerification = {
+              verified: true,
+              lastVerifiedAt: new Date(),
+              lastCommitSha: analysis?.baseSha || null,
+              filePath: analysis?.targets?.targetFilePath || null,
+              reason: "Verified in repository and live ClickHouse telemetry",
+            };
+            await configDoc.save();
+          } else if (forceRefresh && currVerified && !telemetryLive) {
+            const urlGroups = await resolveProjectLiveUrls(project._id, { includeBackend: true });
+            const ver = await verifyFirewallDeployment({
+              project,
+              githubToken,
+              liveUrls: urlGroups,
+              assertSafeHost: assertTargetHostSafe,
+              analyticsApiUrl: analyticsUrl,
+              authHeader,
+            });
+            if (ver.overallStatus !== "verified") {
+              configDoc.sdkVerification = {
+                verified: false,
+                lastVerifiedAt: new Date(),
+                lastCommitSha: analysis?.baseSha || null,
+                filePath: analysis?.targets?.targetFilePath || null,
+                reason: ver.summary,
+              };
+              await configDoc.save();
+            }
+          }
+        }
+      } catch {
+        // Non-fatal fallback: keep persisted sdkVerification state cleanly
+      }
+    }
 
     return res.json({
       config: configDoc.toObject ? configDoc.toObject() : configDoc,
@@ -438,6 +521,15 @@ export const updateFirewallSettings = async (req, res) => {
     ) {
       updates.systemMitigationsEnabled = req.body.systemMitigationsEnabled;
       changedFields.push(`System Mitigations ${req.body.systemMitigationsEnabled ? "enabled" : "paused"}`);
+    }
+    if (typeof req.body?.aiBotsMode === "string") {
+      if (!ALLOWED_AI_BOT_MODES.has(req.body.aiBotsMode)) {
+        return res.status(400).json({ error: "Invalid aiBotsMode" });
+      }
+      if (req.body.aiBotsMode !== configDoc.aiBotsMode) {
+        updates.aiBotsMode = req.body.aiBotsMode;
+        changedFields.push(`AI Crawlers set to ${req.body.aiBotsMode}`);
+      }
     }
     if (typeof req.body?.botProtectionMode === "string") {
       if (!ALLOWED_BOT_MODES.has(req.body.botProtectionMode)) {
@@ -491,7 +583,8 @@ export const createFirewallRule = async (req, res) => {
     const project = await Project.findById(projectId).select("_id slug analytics configuration").lean();
     if (!project) return res.status(404).json({ error: "Project not found" });
 
-    const { name, action, conditionField, operator, value, priority, rateLimitMax, rateLimitWindowSec } = req.body || {};
+    const { name, action, conditionField, operator, value, priority, rateLimitMax, rateLimitWindowSec, confirmDestructive } =
+      req.body || {};
 
     const cleanName = String(name || "").trim().slice(0, 80);
     const cleanValue = String(value || "").trim();
@@ -505,6 +598,30 @@ export const createFirewallRule = async (req, res) => {
       return res.status(400).json({ error: "Invalid rule conditionField" });
     }
     const cleanOperator = ALLOWED_OPERATORS.has(operator) ? operator : "starts_with";
+
+    // Destruction Prevention Guardrails: prevent self-DoS / total site lockout by mistake
+    const isDestructiveAction = action === "deny" || action === "challenge" || (action === "rate_limit" && Number(rateLimitMax) < 5);
+    if (
+      isDestructiveAction &&
+      conditionField === "path" &&
+      (cleanValue === "/" || cleanValue === "/*" || cleanValue === "/api" || cleanValue === "/api/") &&
+      (cleanOperator === "starts_with" || cleanOperator === "contains") &&
+      confirmDestructive !== true
+    ) {
+      return res.status(400).json({
+        error: `Anti-lockout guard: ${action.toUpperCase()} rule with path ${cleanOperator} "${cleanValue}" would match all routes. Use Simulation (Log) first or explicitly confirm this rule.`,
+        requiresConfirm: true,
+      });
+    }
+    if (
+      isDestructiveAction &&
+      conditionField === "ip" &&
+      CATASTROPHIC_CIDRS.has(cleanValue)
+    ) {
+      return res.status(400).json({
+        error: `Anti-lockout guard: Blocking "${cleanValue}" is blocked because it drops 100% of incoming traffic.`,
+      });
+    }
 
     const configDoc = await ensureFirewallConfig(project._id, req.user.userId);
     if ((configDoc.rules || []).length >= MAX_CUSTOM_RULES) {
@@ -621,6 +738,11 @@ export const addIpBlock = async (req, res) => {
 
     if (!/^[0-9a-fA-F.:\/]{3,64}$/.test(ipOrCidr)) {
       return res.status(400).json({ error: "Valid IPv4, IPv6, or CIDR address is required" });
+    }
+    if (action === "deny" && CATASTROPHIC_CIDRS.has(ipOrCidr)) {
+      return res.status(400).json({
+        error: `Anti-lockout guard: Blocking ${ipOrCidr} would block all incoming internet traffic and lock out your users.`,
+      });
     }
 
     const configDoc = await ensureFirewallConfig(project._id, req.user.userId);
@@ -947,6 +1069,23 @@ export const verifyFirewallSetup = async (req, res) => {
       analyticsApiUrl: analyticsUrl,
       authHeader,
     });
+
+    // Persist exact verification verdict so setup/verify buttons hide once active and reappear if removed
+    const isVerified = verification.overallStatus === "verified";
+    await FirewallConfig.updateOne(
+      { projectId: project._id },
+      {
+        $set: {
+          sdkVerification: {
+            verified: isVerified,
+            lastVerifiedAt: new Date(),
+            lastCommitSha: verification.analysis?.baseSha || null,
+            filePath: verification.checks?.repository?.filePath || null,
+            reason: verification.summary,
+          },
+        },
+      }
+    ).catch(() => {});
 
     return res.json(verification);
   } catch (err) {
