@@ -563,7 +563,7 @@ function FirewallWorkspaceInner() {
                   </div>
 
                   {/* Main Time-Series Chart (Right) */}
-                  <div className="xl:col-span-8">
+                  <div className="xl:col-span-8 min-w-0">
                     <FirewallTrafficChart bundle={bundle} loading={loadingBundle} />
                   </div>
                 </div>
@@ -704,6 +704,7 @@ function FirewallWorkspaceInner() {
         open={sdkModalOpen}
         onClose={() => setSdkModalOpen(false)}
         projectId={projectId}
+        apiBase={API_BASE}
         onCreatePr={handleSetupPr}
       />
     </div>

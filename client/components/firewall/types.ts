@@ -156,3 +156,24 @@ export interface PageIntegrityResult {
     type: string;
   }>;
 }
+
+export interface FirewallStackAnalysis {
+  suitability: "suitable" | "partial" | "unsuitable";
+  canAutoPr: boolean;
+  alreadyConfigured: boolean;
+  recommendedStrategy: string;
+  baseBranch?: string;
+  detectedFrameworks: string[];
+  nonJsStacks: string[];
+  stackSummary: string;
+  explanation: string;
+  recommendedSteps: string[];
+  warnings: string[];
+  aiPowered: boolean;
+  targets: {
+    packageJsonPath: string | null;
+    targetFilePath: string | null;
+    expressEntryPath: string | null;
+    nextTargetFile: string | null;
+  };
+}

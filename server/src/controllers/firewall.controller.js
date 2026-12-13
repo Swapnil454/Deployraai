@@ -9,7 +9,11 @@ import User from "../models/User.js";
 import { FirewallConfig, FirewallAuditLog } from "../models/FirewallConfig.js";
 import { BoundedCache } from "../utils/BoundedCache.js";
 import { decryptSecret } from "../utils/encryption.js";
-import { GitHubService } from "../services/providers/github.service.js";
+import {
+  analyzeFirewallRepository,
+  executeFirewallSetupPr,
+  sanitizeAnalysisForClient,
+} from "../services/observability/firewallAnalyzer.service.js";
 import {
   getVercelToken,
   updateVercelAttackMode,
@@ -837,6 +841,28 @@ async function getGithubTokenForUser(userId) {
   return null;
 }
 
+export const analyzeFirewallStack = async (req, res) => {
+  try {
+    const projectId = String(req.params.projectId || "").trim();
+    const force = req.query.force === "1";
+    const project = await Project.findById(projectId).lean();
+    if (!project) return res.status(404).json({ error: "Project not found" });
+
+    const token = await getGithubTokenForUser(req.user.userId);
+    if (!token) {
+      return res.status(400).json({ error: "GitHub account is not connected" });
+    }
+
+    const fullAnalysis = await analyzeFirewallRepository(project, token, { force });
+    return res.json({ analysis: sanitizeAnalysisForClient(fullAnalysis) });
+  } catch (err) {
+    console.warn("[Firewall] analyzeFirewallStack failed:", err?.message);
+    return res.status(err?.response?.status === 404 ? 404 : 500).json({
+      error: err?.response?.data?.message || err?.message || "Failed to analyze project stack",
+    });
+  }
+};
+
 export const setupFirewallPr = async (req, res) => {
   try {
     const projectId = String(req.params.projectId || "").trim();
@@ -848,114 +874,31 @@ export const setupFirewallPr = async (req, res) => {
       return res.status(400).json({ error: "GitHub account is not connected" });
     }
 
-    const gh = new GitHubService(token);
-    const owner = project.repoOwner;
-    const repo = project.repoName;
-    if (!owner || !repo) {
-      return res.status(400).json({ error: "Project does not have a linked GitHub repository" });
+    const result = await executeFirewallSetupPr(project, token);
+    if (result.prNumber) {
+      await recordAuditLog({
+        projectId: project._id,
+        userId: req.user.userId,
+        actor: req.user.email || req.user.username || "workspace-user",
+        actionType: "sdk_pr_opened",
+        summary: `Opened SDK integration PR #${result.prNumber} (${result.filePath})`,
+        details: {
+          prUrl: result.prUrl,
+          branchName: result.branchName,
+          targetPath: result.filePath,
+          strategy: result.framework,
+        },
+      });
     }
 
-    const baseBranch = project.selectedBranch || project.defaultBranch || (await gh.getDefaultBranch(owner, repo));
-    const baseSha = await gh.getBranchSha(owner, repo, baseBranch);
-    const tree = await gh.getRepoTree(owner, repo, baseSha);
-    const paths = (tree || []).filter((n) => n.type === "blob").map((n) => n.path);
-
-    const isNextApp = paths.some((p) => /(^|\/)(next\.config\.(ts|mjs|js))/.test(p));
-    const existingNextMw =
-      paths.find((p) => /(^|\/)(src\/)?(middleware|proxy)\.(ts|js)$/.test(p)) || null;
-    const packageJsonPath = paths.find((p) => /(^|\/)package\.json$/.test(p)) || "package.json";
-
-    const branchName = `deployra/firewall-sdk-${Date.now().toString(36)}`;
-    await gh.createBranch(owner, repo, branchName, baseSha);
-
-    // Ensure @swapnil454/tracepilot@^0.2.18 in package.json
-    const pkgFile = await gh.getFileContent(owner, repo, packageJsonPath, baseBranch);
-    if (pkgFile?.content) {
-      try {
-        const pkgJson = JSON.parse(pkgFile.content);
-        pkgJson.dependencies = pkgJson.dependencies || {};
-        pkgJson.dependencies["@swapnil454/tracepilot"] = "^0.2.18";
-        await gh.createOrUpdateFile(
-          owner,
-          repo,
-          packageJsonPath,
-          JSON.stringify(pkgJson, null, 2) + "\n",
-          "chore(firewall): add @swapnil454/tracepilot SDK for live firewall enforcement",
-          branchName,
-          pkgFile.sha
-        );
-      } catch {
-        // Non-fatal if package.json malformed
-      }
-    }
-
-    let targetPath;
-    if (isNextApp) {
-      const prefix = paths.some((p) => p.startsWith("src/app/") || p.startsWith("src/pages/"))
-        ? "src/"
-        : paths.some((p) => p.startsWith("client/app/"))
-          ? "client/"
-          : "";
-      targetPath = existingNextMw || `${prefix}middleware.ts`;
-      const existingMw = existingNextMw ? await gh.getFileContent(owner, repo, existingNextMw, baseBranch) : null;
-
-      if (existingMw?.content && existingMw.content.includes("withFirewall")) {
-        return res.json({ alreadyConfigured: true, filePath: targetPath });
-      }
-
-      const content = existingMw?.content
-        ? existingMw.content
-        : `import { NextResponse } from "next/server";\nimport { withFirewall } from "@swapnil454/tracepilot/firewall";\n\nexport const middleware = withFirewall(\n  () => NextResponse.next(),\n  {\n    projectId: "${project._id.toString()}",\n    policyRefreshMs: 15000,\n    failOpen: true,\n  }\n);\n\nexport const config = {\n  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],\n};\n`;
-
-      await gh.createOrUpdateFile(
-        owner,
-        repo,
-        targetPath,
-        content,
-        "feat(firewall): enable Deployra Edge Firewall & Rate Limiter middleware",
-        branchName,
-        existingMw?.sha
-      );
-    } else {
-      targetPath = "deployra-firewall.middleware.js";
-      const expressSnippet = `import { createFirewallMiddleware } from "@swapnil454/tracepilot/firewall";\n\n// Mount this near the top of your Express app before routes:\n// app.use(deployraFirewall);\nexport const deployraFirewall = createFirewallMiddleware({\n  projectId: "${project._id.toString()}",\n  policyRefreshMs: 15000,\n  failOpen: true,\n});\n`;
-      await gh.createOrUpdateFile(
-        owner,
-        repo,
-        targetPath,
-        expressSnippet,
-        "feat(firewall): add Deployra Express firewall middleware",
-        branchName
-      );
-    }
-
-    const pr = await gh.createPullRequest(
-      owner,
-      repo,
-      "feat(firewall): configure Deployra WAF & Edge Rate Limiting",
-      branchName,
-      baseBranch,
-      `Integrates \`@swapnil454/tracepilot/firewall\` (^0.2.18) for project \`${project.repoName}\`.\n\n- Zero-bloat policy evaluation & bounded sliding-window rate limiter\n- Fail-open background policy refresh every 15s\n- Batched blocked/challenged/allowed security telemetry to Deployra Firewall dashboard`
-    );
-
-    await recordAuditLog({
-      projectId: project._id,
-      userId: req.user.userId,
-      actor: req.user.email || req.user.username || "workspace-user",
-      actionType: "sdk_pr_opened",
-      summary: `Opened SDK integration PR #${pr.number} (${targetPath})`,
-      details: { prUrl: pr.html_url, branchName, targetPath },
-    });
-
-    return res.json({
-      prUrl: pr.html_url,
-      prNumber: pr.number,
-      branchName,
-      filePath: targetPath,
-      framework: isNextApp ? "nextjs" : "express",
-    });
+    return res.json(result);
   } catch (err) {
-    console.error("[Firewall] setupFirewallPr failed:", err?.message);
-    return res.status(500).json({ error: err?.message || "Failed to create Firewall SDK PR" });
+    const ghMsg = err?.response?.data?.message;
+    const status = err?.statusCode || (err?.response?.status && err.response.status >= 400 && err.response.status < 500 ? err.response.status : 500);
+    console.error("[Firewall] setupFirewallPr failed:", ghMsg || err?.message);
+    return res.status(status).json({
+      error: ghMsg || err?.message || "Failed to create Firewall SDK PR",
+      ...(err?.analysis ? { analysis: err.analysis } : {}),
+    });
   }
 };

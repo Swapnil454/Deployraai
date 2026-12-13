@@ -80,13 +80,13 @@ export function FirewallTrafficChart({ bundle, loading }: FirewallTrafficChartPr
         </div>
       </div>
 
-      <div className="h-[260px] w-full">
+      <div className="h-[260px] w-full min-w-0">
         {bundle.timeseries.length === 0 ? (
           <div className="flex h-full items-center justify-center rounded-lg border border-dashed border-zinc-800 text-[14px] text-zinc-500">
             No HTTP or Firewall request samples in this window yet.
           </div>
         ) : (
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height={260} minWidth={0}>
             <AreaChart data={bundle.timeseries} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
               <defs>
                 {SERIES.map((s) => (
