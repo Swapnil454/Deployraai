@@ -825,59 +825,64 @@ export async function verifyFirewallDeployment({
     }
   }
 
-  // 2. Live Deployment Header Probe (checks frontend & backend URLs for x-deployra-firewall)
-  const probedUrls = [];
-  let runtimeVerified = false;
-  let detectedRuntimeUrl = null;
+  // 2. Live Deployment Header Probe (prioritizes backend URLs for Express, frontend URLs for Next.js)
+  const rawList = Array.isArray(liveUrls)
+    ? liveUrls
+    : analysis?.recommendedStrategy === "express-middleware"
+      ? [...(liveUrls?.backendUrls || []), ...(liveUrls?.frontendUrls || [])]
+      : [...(liveUrls?.frontendUrls || []), ...(liveUrls?.backendUrls || [])];
+  const uniqueUrls = [...new Set(rawList.filter(Boolean))].slice(0, 4);
 
-  for (const urlStr of (liveUrls || []).slice(0, 4)) {
-    try {
-      const parsed = new URL(urlStr);
-      await assertSafeHost(parsed);
-      const t0 = Date.now();
-      let res = await fetch(urlStr, {
-        method: "HEAD",
-        redirect: "follow",
-        signal: AbortSignal.timeout(5500),
-        headers: { "User-Agent": "DeployraFirewallVerifier/1.0" },
-      }).catch(() => null);
-
-      if (!res || res.status === 405 || res.status === 501) {
-        res = await fetch(urlStr, {
-          method: "GET",
+  const probedUrls = await Promise.all(
+    uniqueUrls.map(async (urlStr) => {
+      try {
+        const parsed = new URL(urlStr);
+        await assertSafeHost(parsed);
+        const t0 = Date.now();
+        let res = await fetch(urlStr, {
+          method: "HEAD",
           redirect: "follow",
-          signal: AbortSignal.timeout(5500),
+          signal: AbortSignal.timeout(15000),
           headers: { "User-Agent": "DeployraFirewallVerifier/1.0" },
         }).catch(() => null);
-        if (res?.body) {
-          await res.body.cancel().catch(() => {});
-        }
-      }
 
-      const fwHeader = res?.headers?.get("x-deployra-firewall") || null;
-      const hit = Boolean(fwHeader);
-      if (hit) {
-        runtimeVerified = true;
-        detectedRuntimeUrl = urlStr;
+        if (!res || res.status === 405 || res.status === 501 || !res.headers?.get("x-deployra-firewall")) {
+          const getRes = await fetch(urlStr, {
+            method: "GET",
+            redirect: "follow",
+            signal: AbortSignal.timeout(15000),
+            headers: { "User-Agent": "DeployraFirewallVerifier/1.0" },
+          }).catch(() => null);
+          if (getRes) {
+            if (getRes.body) await getRes.body.cancel().catch(() => {});
+            res = getRes;
+          }
+        }
+
+        const fwHeader = res?.headers?.get("x-deployra-firewall") || null;
+        return {
+          url: urlStr,
+          status: res?.status || 0,
+          latencyMs: Date.now() - t0,
+          firewallHeader: fwHeader,
+          verified: Boolean(fwHeader),
+        };
+      } catch (err) {
+        return {
+          url: urlStr,
+          status: 0,
+          latencyMs: 0,
+          firewallHeader: null,
+          verified: false,
+          error: err?.message || "Unreachable",
+        };
       }
-      probedUrls.push({
-        url: urlStr,
-        status: res?.status || 0,
-        latencyMs: Date.now() - t0,
-        firewallHeader: fwHeader,
-        verified: hit,
-      });
-    } catch (err) {
-      probedUrls.push({
-        url: urlStr,
-        status: 0,
-        latencyMs: 0,
-        firewallHeader: null,
-        verified: false,
-        error: err?.message || "Unreachable",
-      });
-    }
-  }
+    })
+  );
+
+  const firstHit = probedUrls.find((p) => p.verified);
+  const runtimeVerified = Boolean(firstHit);
+  const detectedRuntimeUrl = firstHit?.url || null;
 
   // 3. ClickHouse Telemetry Ingestion Check
   let telemetryVerified = false;
@@ -889,7 +894,7 @@ export async function verifyFirewallDeployment({
     try {
       const target = `${analyticsApiUrl.replace(/\/+$/, "")}/firewall/bundle?projectId=${encodeURIComponent(
         project._id.toString()
-      )}&window=24h&action=all`;
+      )}&window=24h&action=all&refresh=1`;
       const res = await fetch(target, {
         signal: AbortSignal.timeout(5000),
         headers: authHeader ? { Authorization: authHeader } : {},
@@ -923,6 +928,10 @@ export async function verifyFirewallDeployment({
     overallStatus = "verified";
     summary = `Firewall middleware is live on ${detectedRuntimeUrl} and streaming telemetry (${totalEvents.toLocaleString()} events in 24h).`;
     nextStep = "Everything is verified. Configure custom WAF rules, bot policies, or rate limits anytime.";
+  } else if (repoVerified && telemetryVerified) {
+    overallStatus = "verified";
+    summary = `Firewall SDK is active in ${filePath || "your repository"} and streaming live ClickHouse telemetry (${totalEvents.toLocaleString()} events in 24h).`;
+    nextStep = "Telemetry confirmed live enforcement. Your rules & rate limits are actively protecting requests.";
   } else if (repoVerified && runtimeVerified) {
     overallStatus = "active_awaiting_telemetry";
     summary = `Middleware is live on ${detectedRuntimeUrl} (x-deployra-firewall: active). Waiting for first ClickHouse firewall_events batch.`;

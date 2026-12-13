@@ -4,6 +4,7 @@ import dns from "dns/promises";
 import Project from "../models/Project.js";
 import Deployment from "../models/Deployment.js";
 import DomainSetup from "../models/DomainSetup.js";
+import Monitor from "../models/Monitor.js";
 import ConnectedAccount from "../models/ConnectedAccount.js";
 import User from "../models/User.js";
 import { FirewallConfig, FirewallAuditLog } from "../models/FirewallConfig.js";
@@ -222,9 +223,29 @@ function normalizeHttpsUrl(raw) {
   return `https://${trimmed}`;
 }
 
-async function resolveProjectLiveUrls(projectId, { includeBackend = false } = {}) {
-  const deployTypes = includeBackend ? ["frontend", "backend", "full"] : ["frontend", "full"];
-  const [domains, deployments] = await Promise.all([
+function dedupePublicOrigins(rawCandidates, preservePath = false) {
+  const unique = [];
+  const seen = new Set();
+  for (const urlStr of rawCandidates) {
+    if (!urlStr) continue;
+    try {
+      const parsed = new URL(urlStr);
+      if (isPrivateOrLoopbackHost(parsed.hostname)) continue;
+      const target = preservePath ? `${parsed.origin}${parsed.pathname === "/" ? "" : parsed.pathname}` : parsed.origin;
+      if (!seen.has(target)) {
+        seen.add(target);
+        unique.push(target);
+      }
+    } catch {
+      // Ignore malformed URLs
+    }
+  }
+  return unique;
+}
+
+async function resolveProjectBackendUrls(projectId) {
+  const [monitors, domains, backendDeployments] = await Promise.all([
+    Monitor.find({ projectId, type: "backend" }).select("url healthPath").lean(),
     DomainSetup.find({
       projectId,
       status: { $in: ["active", "partially_active", "pending_dns", "verifying"] },
@@ -234,48 +255,80 @@ async function resolveProjectLiveUrls(projectId, { includeBackend = false } = {}
       .lean(),
     Deployment.find({
       projectId,
-      type: { $in: deployTypes },
+      type: { $in: ["backend", "full"] },
       status: { $in: ["success", "completed"] },
     })
       .sort({ createdAt: -1 })
-      .limit(8)
+      .limit(5)
       .lean(),
   ]);
 
   const candidates = [];
+  for (const m of monitors) {
+    const base = normalizeHttpsUrl(m.url);
+    if (base) {
+      candidates.push(base);
+      if (m.healthPath && m.healthPath !== "/") {
+        const cleanPath = m.healthPath.startsWith("/") ? m.healthPath : `/${m.healthPath}`;
+        candidates.push(`${base.replace(/\/+$/, "")}${cleanPath}`);
+      }
+    }
+  }
+  for (const dep of backendDeployments) {
+    candidates.push(
+      normalizeHttpsUrl(dep.finalSummary?.backendUrl),
+      normalizeHttpsUrl(dep.finalSummary?.providerBackendUrl),
+      normalizeHttpsUrl(dep.healthCheck?.backend?.url),
+      normalizeHttpsUrl(dep.domainSnapshot?.backendPrimaryDomain),
+      normalizeHttpsUrl(dep.deploymentUrl),
+      normalizeHttpsUrl(dep.providerUrl)
+    );
+  }
   for (const d of domains) {
-    if (d.frontendDomain) candidates.push(normalizeHttpsUrl(d.frontendDomain));
-    if (d.wwwDomain) candidates.push(normalizeHttpsUrl(d.wwwDomain));
-    if (includeBackend && d.backendDomain) candidates.push(normalizeHttpsUrl(d.backendDomain));
-    if (d.rootDomain) candidates.push(normalizeHttpsUrl(d.rootDomain));
+    if (d.backendDomain) candidates.push(normalizeHttpsUrl(d.backendDomain));
+  }
+  return dedupePublicOrigins(candidates, true);
+}
+
+async function resolveProjectLiveUrls(projectId, { includeBackend = false } = {}) {
+  const [domains, deployments, backendUrls] = await Promise.all([
+    DomainSetup.find({
+      projectId,
+      status: { $in: ["active", "partially_active", "pending_dns", "verifying"] },
+    })
+      .sort({ isPrimary: -1, updatedAt: -1 })
+      .limit(5)
+      .lean(),
+    Deployment.find({
+      projectId,
+      type: { $in: ["frontend", "full"] },
+      status: { $in: ["success", "completed"] },
+    })
+      .sort({ createdAt: -1 })
+      .limit(5)
+      .lean(),
+    includeBackend ? resolveProjectBackendUrls(projectId) : Promise.resolve([]),
+  ]);
+
+  const frontendCandidates = [];
+  for (const d of domains) {
+    if (d.frontendDomain) frontendCandidates.push(normalizeHttpsUrl(d.frontendDomain));
+    if (d.wwwDomain) frontendCandidates.push(normalizeHttpsUrl(d.wwwDomain));
+    if (d.rootDomain) frontendCandidates.push(normalizeHttpsUrl(d.rootDomain));
   }
   for (const dep of deployments) {
-    candidates.push(
+    frontendCandidates.push(
       normalizeHttpsUrl(dep.finalSummary?.frontendUrl),
-      ...(includeBackend ? [normalizeHttpsUrl(dep.finalSummary?.backendUrl), normalizeHttpsUrl(dep.healthCheck?.backend?.url)] : []),
+      normalizeHttpsUrl(dep.finalSummary?.providerFrontendUrl),
       normalizeHttpsUrl(dep.deploymentUrl),
       normalizeHttpsUrl(dep.previewUrl),
       normalizeHttpsUrl(dep.providerUrl)
     );
   }
 
-  const unique = [];
-  const seen = new Set();
-  for (const urlStr of candidates) {
-    if (!urlStr) continue;
-    try {
-      const parsed = new URL(urlStr);
-      if (isPrivateOrLoopbackHost(parsed.hostname)) continue;
-      const origin = parsed.origin;
-      if (!seen.has(origin)) {
-        seen.add(origin);
-        unique.push(origin);
-      }
-    } catch {
-      // Ignore malformed URLs
-    }
-  }
-  return unique;
+  const frontendUrls = dedupePublicOrigins(frontendCandidates, false);
+  if (!includeBackend) return frontendUrls;
+  return { backendUrls, frontendUrls };
 }
 
 // ---------------------------------------------------------------------------
@@ -873,7 +926,7 @@ export const verifyFirewallSetup = async (req, res) => {
     const project = await Project.findById(projectId).lean();
     if (!project) return res.status(404).json({ error: "Project not found" });
 
-    const [token, liveUrls] = await Promise.all([
+    const [token, urlGroups] = await Promise.all([
       getGithubTokenForUser(req.user.userId),
       resolveProjectLiveUrls(project._id, { includeBackend: true }),
     ]);
@@ -889,7 +942,7 @@ export const verifyFirewallSetup = async (req, res) => {
     const verification = await verifyFirewallDeployment({
       project,
       githubToken: token,
-      liveUrls,
+      liveUrls: urlGroups,
       assertSafeHost: assertTargetHostSafe,
       analyticsApiUrl: analyticsUrl,
       authHeader,

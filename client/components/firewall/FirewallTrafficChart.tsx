@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   AreaChart,
   Area,
@@ -34,6 +34,21 @@ function formatCompact(n: number): string {
 
 export function FirewallTrafficChart({ bundle, loading }: FirewallTrafficChartProps) {
   const [hidden, setHidden] = useState<Record<string, boolean>>({});
+
+  const chartData = useMemo(() => {
+    const rows = bundle.timeseries || [];
+    if (rows.length === 0) return [];
+    const spanMs = rows.length > 1 ? rows[rows.length - 1].timestamp - rows[0].timestamp : 0;
+    const daily = spanMs > 2 * 86400_000;
+    return rows.map((r) => ({
+      ...r,
+      label:
+        r.label ||
+        (daily
+          ? new Date(r.timestamp).toLocaleDateString([], { month: "short", day: "numeric" })
+          : new Date(r.timestamp).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })),
+    }));
+  }, [bundle.timeseries]);
 
   const toggleSeries = (key: string) => {
     setHidden((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -81,13 +96,13 @@ export function FirewallTrafficChart({ bundle, loading }: FirewallTrafficChartPr
       </div>
 
       <div className="h-[260px] w-full min-w-0">
-        {bundle.timeseries.length === 0 ? (
+        {chartData.length === 0 ? (
           <div className="flex h-full items-center justify-center rounded-lg border border-dashed border-zinc-800 text-[14px] text-zinc-500">
             No HTTP or Firewall request samples in this window yet.
           </div>
         ) : (
           <ResponsiveContainer width="100%" height={260} minWidth={0}>
-            <AreaChart data={bundle.timeseries} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+            <AreaChart data={chartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
               <defs>
                 {SERIES.map((s) => (
                   <linearGradient key={s.key} id={`fw_grad_${s.key}`} x1="0" y1="0" x2="0" y2="1">

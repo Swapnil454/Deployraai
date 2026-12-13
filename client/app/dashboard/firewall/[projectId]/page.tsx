@@ -153,6 +153,7 @@ function FirewallWorkspaceInner() {
           projectId,
           window: windowFilter,
           action: actionFilter,
+          ...(force ? { refresh: "1" } : {}),
         });
         const res = await fetch(`${API_BASE}/api/observability/firewall/bundle?${qs.toString()}`, {
           credentials: "include",

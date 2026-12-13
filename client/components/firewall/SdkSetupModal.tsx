@@ -103,7 +103,7 @@ export function SdkSetupModal({
         if (data.analysis.recommendedStrategy?.includes("express")) setFramework("express");
         else if (data.analysis.recommendedStrategy?.includes("nextjs")) setFramework("nextjs");
       }
-      if (data.overallStatus === "verified" && onVerifiedSuccess) {
+      if ((data.overallStatus === "verified" || data.checks?.telemetry?.verified) && onVerifiedSuccess) {
         onVerifiedSuccess();
       }
     } catch (err: any) {
@@ -402,9 +402,12 @@ app.use(createFirewallMiddleware({
                       </div>
                       <p className="mt-1 truncate text-[11.5px] text-zinc-400">
                         {verification.checks.runtime.verified
-                          ? "x-deployra-firewall: active"
+                          ? `${verification.checks.runtime.detectedUrl?.replace(/^https?:\/\//, "") || "active"}`
                           : verification.checks.runtime.probedUrls.length > 0
-                            ? `No WAF header (${verification.checks.runtime.probedUrls.length} URL probed)`
+                            ? verification.checks.runtime.probedUrls
+                                .map((u) => `${u.url.replace(/^https?:\/\//, "").split("/")[0]} (${u.status || "timeout"})`)
+                                .slice(0, 2)
+                                .join(", ")
                             : "No live URLs found"}
                       </p>
                     </div>
@@ -419,9 +422,13 @@ app.use(createFirewallMiddleware({
                           <AlertTriangle className="h-3.5 w-3.5 text-amber-400" />
                         )}
                       </div>
-                      <p className="mt-1 truncate text-[11.5px] text-zinc-400">
+                      <p className="mt-1 truncate text-[11.5px] text-zinc-400" title="ClickHouse firewall_events in past 24h">
                         {verification.checks.telemetry.verified
-                          ? `${verification.checks.telemetry.totalEvents24h.toLocaleString()} events · ${verification.checks.telemetry.totalsByAction.log || 0} logged`
+                          ? `${verification.checks.telemetry.totalEvents24h.toLocaleString()} live (${verification.checks.telemetry.totalsByAction.allow || 0} allowed · ${
+                              (verification.checks.telemetry.totalsByAction.deny || 0) +
+                              (verification.checks.telemetry.totalsByAction.challenge || 0) +
+                              (verification.checks.telemetry.totalsByAction.rate_limit || 0)
+                            } blocked)`
                           : `Source: ${verification.checks.telemetry.source}`}
                       </p>
                     </div>
