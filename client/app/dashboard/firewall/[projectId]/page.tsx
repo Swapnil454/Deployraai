@@ -97,6 +97,7 @@ function FirewallWorkspaceInner() {
 
   const [ruleModalOpen, setRuleModalOpen] = useState(false);
   const [sdkModalOpen, setSdkModalOpen] = useState(false);
+  const [sdkAutoVerify, setSdkAutoVerify] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const bundleCacheRef = useRef<Map<string, { data: FirewallBundle; ts: number }>>(new Map());
@@ -381,11 +382,26 @@ function FirewallWorkspaceInner() {
 
             <button
               type="button"
-              onClick={() => setSdkModalOpen(true)}
+              onClick={() => {
+                setSdkAutoVerify(false);
+                setSdkModalOpen(true);
+              }}
               className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-zinc-800 bg-[#141417] px-3.5 text-[13.5px] font-medium text-zinc-200 hover:bg-[#1e1e24]"
             >
               <Code2 className="h-4 w-4" />
               SDK Setup
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSdkAutoVerify(true);
+                setSdkModalOpen(true);
+              }}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-emerald-800/80 bg-emerald-950/50 px-3.5 text-[13.5px] font-medium text-emerald-200 hover:bg-emerald-950"
+            >
+              <ShieldCheck className="h-4 w-4" />
+              Verify Setup
             </button>
 
             <button
@@ -702,9 +718,14 @@ function FirewallWorkspaceInner() {
       <RuleModal open={ruleModalOpen} onClose={() => setRuleModalOpen(false)} onCreate={handleCreateRule} />
       <SdkSetupModal
         open={sdkModalOpen}
-        onClose={() => setSdkModalOpen(false)}
+        onClose={() => {
+          setSdkModalOpen(false);
+          setSdkAutoVerify(false);
+        }}
         projectId={projectId}
         apiBase={API_BASE}
+        autoVerifyOnOpen={sdkAutoVerify}
+        onVerifiedSuccess={() => fetchBundle(true)}
         onCreatePr={handleSetupPr}
       />
     </div>

@@ -177,3 +177,50 @@ export interface FirewallStackAnalysis {
     nextTargetFile: string | null;
   };
 }
+
+export interface FirewallVerificationResult {
+  overallStatus:
+    | "verified"
+    | "active_awaiting_telemetry"
+    | "pending_deploy"
+    | "pending_merge"
+    | "not_configured"
+    | "unsuitable";
+  summary: string;
+  nextStep: string;
+  checkedAt: string;
+  checks: {
+    repository: {
+      verified: boolean;
+      dependencyInstalled: boolean;
+      filePath: string | null;
+      openPr: { number: number; title: string; url: string } | null;
+      stackSummary: string | null;
+    };
+    runtime: {
+      verified: boolean;
+      detectedUrl: string | null;
+      probedUrls: Array<{
+        url: string;
+        status: number;
+        latencyMs: number;
+        firewallHeader: string | null;
+        verified: boolean;
+        error?: string;
+      }>;
+    };
+    telemetry: {
+      verified: boolean;
+      source: string;
+      totalEvents24h: number;
+      totalsByAction: {
+        allow: number;
+        deny: number;
+        challenge: number;
+        log: number;
+        rate_limit: number;
+      };
+    };
+  };
+  analysis?: FirewallStackAnalysis | null;
+}

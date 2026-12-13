@@ -72,6 +72,12 @@ export const firewallRouter: FastifyPluginAsync = async (app) => {
         } catch {
           return reply.status(400).send({ error: 'Invalid JSON payload' });
         }
+      } else if (Buffer.isBuffer(payload)) {
+        try {
+          payload = JSON.parse(payload.toString('utf8'));
+        } catch {
+          return reply.status(400).send({ error: 'Invalid buffer payload' });
+        }
       }
       if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
         return reply.status(400).send({ error: 'Invalid payload structure' });

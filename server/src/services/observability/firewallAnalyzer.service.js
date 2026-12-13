@@ -201,8 +201,30 @@ export function injectFirewallIntoExpressEntry(existingCode, projectId, pkgInfo)
 
   const middlewareCall = `\n${appLoc.appVar}.use(createFirewallMiddleware({\n  projectId: ${safeProjectId},\n  policyRefreshMs: 15000,\n  failOpen: true,\n}));`;
 
-  // Insert middleware call right after `const app = express();`
-  const insertAt = appLoc.matchIndex + appLoc.matchText.length;
+  // Insert middleware after trust proxy / cors if configured near app creation, otherwise right after app = express()
+  let insertAt = appLoc.matchIndex + appLoc.matchText.length;
+  const headWindow = existingCode.slice(insertAt, insertAt + 1200);
+  const escVar = appLoc.appVar.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const cfgRe = new RegExp(
+    `^\\s*${escVar}\\.(?:set\\(\\s*['"]trust proxy['"]|use\\(\\s*(?:cors|cookieParser|express\\.(?:json|urlencoded)))`,
+    ""
+  );
+  const lines = headWindow.split("\n");
+  let scannedLen = 0;
+  let lastConfigEnd = 0;
+  for (const line of lines) {
+    const lineLenWithNl = line.length + 1;
+    if (cfgRe.test(line)) {
+      lastConfigEnd = scannedLen + line.length;
+    } else if (new RegExp(`^\\s*${escVar}\\.(?:get|post|put|patch|delete|all)\\(`).test(line)) {
+      break;
+    }
+    scannedLen += lineLenWithNl;
+  }
+  if (lastConfigEnd > 0) {
+    insertAt += lastConfigEnd;
+  }
+
   let updated = `${existingCode.slice(0, insertAt)}${middlewareCall}${existingCode.slice(insertAt)}`;
 
   if (!updated.includes("@swapnil454/tracepilot/firewall")) {
@@ -750,4 +772,196 @@ export function sanitizeAnalysisForClient(analysis) {
   if (!analysis) return null;
   const { _internals, ...publicFields } = analysis;
   return publicFields;
+}
+
+export async function verifyFirewallDeployment({
+  project,
+  githubToken,
+  liveUrls,
+  assertSafeHost,
+  analyticsApiUrl,
+  authHeader,
+}) {
+  let repoVerified = false;
+  let dependencyInstalled = false;
+  let filePath = null;
+  let openPr = null;
+  let analysis = null;
+
+  // 1. GitHub repository verification (merged SDK + existing/open PR check)
+  if (githubToken) {
+    try {
+      const fullAnalysis = await analyzeFirewallRepository(project, githubToken, { force: true });
+      analysis = sanitizeAnalysisForClient(fullAnalysis);
+      filePath = fullAnalysis.targets?.targetFilePath || null;
+      const pkg = fullAnalysis._internals?.primaryPackageJson;
+      dependencyInstalled = Boolean(pkg?.json?.dependencies?.["@swapnil454/tracepilot"]);
+      repoVerified = Boolean(fullAnalysis.alreadyConfigured);
+
+      if (!repoVerified) {
+        const gh = new GitHubService(githubToken);
+        const owner = fullAnalysis._internals?.owner;
+        const repo = fullAnalysis._internals?.repo;
+        if (owner && repo) {
+          const pullsRes = await gh.api
+            .get(`/repos/${owner}/${repo}/pulls?state=open&per_page=10`)
+            .catch(() => null);
+          const openFirewallPr = (pullsRes?.data || []).find(
+            (p) =>
+              String(p.head?.ref || "").startsWith("deployra/firewall-sdk-") ||
+              String(p.title || "").toLowerCase().includes("firewall")
+          );
+          if (openFirewallPr) {
+            openPr = {
+              number: openFirewallPr.number,
+              title: openFirewallPr.title,
+              url: openFirewallPr.html_url,
+            };
+          }
+        }
+      }
+    } catch {
+      // Keep repoVerified false safely
+    }
+  }
+
+  // 2. Live Deployment Header Probe (checks frontend & backend URLs for x-deployra-firewall)
+  const probedUrls = [];
+  let runtimeVerified = false;
+  let detectedRuntimeUrl = null;
+
+  for (const urlStr of (liveUrls || []).slice(0, 4)) {
+    try {
+      const parsed = new URL(urlStr);
+      await assertSafeHost(parsed);
+      const t0 = Date.now();
+      let res = await fetch(urlStr, {
+        method: "HEAD",
+        redirect: "follow",
+        signal: AbortSignal.timeout(5500),
+        headers: { "User-Agent": "DeployraFirewallVerifier/1.0" },
+      }).catch(() => null);
+
+      if (!res || res.status === 405 || res.status === 501) {
+        res = await fetch(urlStr, {
+          method: "GET",
+          redirect: "follow",
+          signal: AbortSignal.timeout(5500),
+          headers: { "User-Agent": "DeployraFirewallVerifier/1.0" },
+        }).catch(() => null);
+        if (res?.body) {
+          await res.body.cancel().catch(() => {});
+        }
+      }
+
+      const fwHeader = res?.headers?.get("x-deployra-firewall") || null;
+      const hit = Boolean(fwHeader);
+      if (hit) {
+        runtimeVerified = true;
+        detectedRuntimeUrl = urlStr;
+      }
+      probedUrls.push({
+        url: urlStr,
+        status: res?.status || 0,
+        latencyMs: Date.now() - t0,
+        firewallHeader: fwHeader,
+        verified: hit,
+      });
+    } catch (err) {
+      probedUrls.push({
+        url: urlStr,
+        status: 0,
+        latencyMs: 0,
+        firewallHeader: null,
+        verified: false,
+        error: err?.message || "Unreachable",
+      });
+    }
+  }
+
+  // 3. ClickHouse Telemetry Ingestion Check
+  let telemetryVerified = false;
+  let telemetrySource = "unavailable";
+  let telemetryTotals = { allow: 0, deny: 0, challenge: 0, log: 0, rate_limit: 0 };
+  let totalEvents = 0;
+
+  if (analyticsApiUrl) {
+    try {
+      const target = `${analyticsApiUrl.replace(/\/+$/, "")}/firewall/bundle?projectId=${encodeURIComponent(
+        project._id.toString()
+      )}&window=24h&action=all`;
+      const res = await fetch(target, {
+        signal: AbortSignal.timeout(5000),
+        headers: authHeader ? { Authorization: authHeader } : {},
+      });
+      if (res.ok) {
+        const bundle = await res.json();
+        telemetrySource = bundle?.source || "unavailable";
+        if (bundle?.totalsByAction) telemetryTotals = bundle.totalsByAction;
+        totalEvents =
+          Number(telemetryTotals.allow || 0) +
+          Number(telemetryTotals.deny || 0) +
+          Number(telemetryTotals.challenge || 0) +
+          Number(telemetryTotals.log || 0) +
+          Number(telemetryTotals.rate_limit || 0);
+        telemetryVerified = telemetrySource === "firewall_events" && totalEvents > 0;
+      }
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  let overallStatus = "not_configured";
+  let summary = "Firewall SDK has not been detected in the repository yet.";
+  let nextStep = "Click Open Setup PR in GitHub (or install @swapnil454/tracepilot@^0.2.18) and redeploy.";
+
+  if (analysis && !analysis.canAutoPr && !repoVerified) {
+    overallStatus = "unsuitable";
+    summary = analysis.explanation;
+    nextStep = analysis.recommendedSteps?.[0] || "Review stack suitability above.";
+  } else if (repoVerified && runtimeVerified && telemetryVerified) {
+    overallStatus = "verified";
+    summary = `Firewall middleware is live on ${detectedRuntimeUrl} and streaming telemetry (${totalEvents.toLocaleString()} events in 24h).`;
+    nextStep = "Everything is verified. Configure custom WAF rules, bot policies, or rate limits anytime.";
+  } else if (repoVerified && runtimeVerified) {
+    overallStatus = "active_awaiting_telemetry";
+    summary = `Middleware is live on ${detectedRuntimeUrl} (x-deployra-firewall: active). Waiting for first ClickHouse firewall_events batch.`;
+    nextStep = "Send 1-2 requests to your live app (e.g. login or API call), wait 3 seconds, then click Re-verify.";
+  } else if (repoVerified) {
+    overallStatus = "pending_deploy";
+    summary = `SDK code is present in ${filePath || "your repository"}, but live deployment URLs did not return the x-deployra-firewall header yet.`;
+    nextStep = "Confirm your latest commit finished deploying and @swapnil454/tracepilot@^0.2.18 is published & installed in your build.";
+  } else if (openPr) {
+    overallStatus = "pending_merge";
+    summary = `Pull Request #${openPr.number} ("${openPr.title}") is open on GitHub and waiting to be merged.`;
+    nextStep = "Merge the open Firewall Setup PR on GitHub, wait for deployment to complete, and click Verify Setup again.";
+  }
+
+  return {
+    overallStatus,
+    summary,
+    nextStep,
+    checkedAt: new Date().toISOString(),
+    checks: {
+      repository: {
+        verified: repoVerified,
+        dependencyInstalled,
+        filePath,
+        openPr,
+        stackSummary: analysis?.stackSummary || null,
+      },
+      runtime: {
+        verified: runtimeVerified,
+        detectedUrl: detectedRuntimeUrl,
+        probedUrls,
+      },
+      telemetry: {
+        verified: telemetryVerified,
+        source: telemetrySource,
+        totalEvents24h: totalEvents,
+        totalsByAction: telemetryTotals,
+      },
+    },
+    analysis,
+  };
 }

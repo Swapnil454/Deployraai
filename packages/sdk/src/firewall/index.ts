@@ -56,12 +56,12 @@ interface TelemetryEvent {
 }
 
 const DEFAULT_API_URL = 'https://deployraai.onrender.com';
-const DEFAULT_INGESTOR_URL = 'https://deployraai-56i8.onrender.com';
 
 const MAX_RL_KEYS = 8192;
 const MAX_TELEMETRY_QUEUE = 500;
-const FLUSH_BATCH_SIZE = 25;
-const FLUSH_INTERVAL_MS = 3000;
+const FLUSH_BATCH_SIZE = 15;
+const FLUSH_INTERVAL_MS = 2000;
+const COLD_POLICY_WAIT_MS = 800;
 
 const rlCounters = new Map<string, { count: number; resetAt: number }>();
 
@@ -93,6 +93,7 @@ function classifyBot(ua: string): TelemetryEvent['botCategory'] {
     lower.includes('applebot') ||
     lower.includes('vercel') ||
     lower.includes('deployai-monitor') ||
+    lower.includes('deployrafirewallverifier') ||
     lower.includes('uptimerobot')
   ) {
     return 'verified_bot';
@@ -167,7 +168,6 @@ function ipMatchesEntry(clientIp: string, entryIp: string): boolean {
   const e = entryIp.trim();
   if (!c || !e) return false;
   if (c === e) return true;
-  // Support /24 or /16 quick prefix CIDR matching cleanly for IPv4 without extra dependencies
   if (e.includes('/')) {
     const [base, bitsStr] = e.split('/');
     const bits = Number(bitsStr);
@@ -190,7 +190,6 @@ function checkRateLimit(ruleId: string, ip: string, maxReq: number, windowSec: n
 
   if (!current || now >= current.resetAt) {
     if (rlCounters.size >= MAX_RL_KEYS) {
-      // Bounded eviction: delete oldest 500 entries to prevent OOM
       let removed = 0;
       for (const k of rlCounters.keys()) {
         rlCounters.delete(k);
@@ -326,6 +325,11 @@ export function evaluateFirewallRequest(
     };
   }
 
+  // Never break CORS preflight checks for authenticated cross-origin user sessions
+  if (req.method === 'OPTIONS') {
+    return { action: 'allow', ruleId: 'cors-preflight', ruleName: 'CORS Preflight', reason: 'preflight', botCategory };
+  }
+
   // 3. System Mitigations (zero-cost probe protection)
   if (policy.systemMitigationsEnabled) {
     const hit = matchesSystemMitigation(req.path, req.query);
@@ -374,7 +378,7 @@ export function evaluateFirewallRequest(
 class FirewallRuntimeClient {
   private policy: FirewallPolicy = DEFAULT_POLICY;
   private lastPolicyFetch = 0;
-  private fetchingPolicy = false;
+  private policyPromise: Promise<FirewallPolicy> | null = null;
   private queue: TelemetryEvent[] = [];
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly projectId: string;
@@ -393,53 +397,94 @@ class FirewallRuntimeClient {
     ).trim();
 
     const apiUrl = (opts.apiUrl || readEnv('DEPLOYAI_API_URL') || DEFAULT_API_URL).replace(/\/+$/, '');
-    const ingestorUrl = (opts.ingestorUrl || readEnv('TRACEPILOT_INGESTOR_URL') || DEFAULT_INGESTOR_URL).replace(
-      /\/+$/,
-      ''
-    );
+    const explicitIngestor = (opts.ingestorUrl || readEnv('TRACEPILOT_INGESTOR_URL') || '').replace(/\/+$/, '');
 
     this.policyUrl = this.projectId ? `${apiUrl}/api/firewall/${encodeURIComponent(this.projectId)}/policy` : '';
+    // Default through main API gateway so embedded ingestor + MongoDB->Postgres auto-sync always catch telemetry
     this.ingestUrl = this.projectId
-      ? `${ingestorUrl}/v1/firewall?projectId=${encodeURIComponent(this.projectId)}`
+      ? explicitIngestor
+        ? `${explicitIngestor}/v1/firewall?projectId=${encodeURIComponent(this.projectId)}`
+        : `${apiUrl}/api/observability/firewall?projectId=${encodeURIComponent(this.projectId)}`
       : '';
-    this.refreshMs = Math.max(10_000, opts.policyRefreshMs || 60_000);
+    this.refreshMs = Math.max(10_000, opts.policyRefreshMs || 15_000);
     this.allowSampleRate =
       typeof opts.allowSampleRate === 'number' ? Math.max(0, Math.min(1, opts.allowSampleRate)) : 1;
   }
 
-  getPolicy(): FirewallPolicy {
-    const now = Date.now();
-    if (this.policyUrl && !this.fetchingPolicy && now - this.lastPolicyFetch > this.refreshMs) {
-      this.fetchingPolicy = true;
-      fetch(this.policyUrl, {
-        headers: { 'x-tracepilot-project-id': this.projectId },
-        signal: AbortSignal.timeout(2500),
+  private refreshPolicy(): Promise<FirewallPolicy> {
+    if (!this.policyUrl) return Promise.resolve(this.policy);
+    if (this.policyPromise) return this.policyPromise;
+
+    this.policyPromise = fetch(this.policyUrl, {
+      headers: { 'x-tracepilot-project-id': this.projectId },
+      signal: AbortSignal.timeout(2500),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data && typeof data === 'object') {
+          this.policy = {
+            firewallEnabled: data.firewallEnabled !== false,
+            attackModeEnabled: Boolean(data.attackModeEnabled),
+            systemMitigationsEnabled: data.systemMitigationsEnabled !== false,
+            botProtectionMode: data.botProtectionMode || 'off',
+            rules: Array.isArray(data.rules) ? data.rules : [],
+            ipBlocks: Array.isArray(data.ipBlocks) ? data.ipBlocks : [],
+          };
+        }
+        this.lastPolicyFetch = Date.now();
+        return this.policy;
       })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((data) => {
-          if (data && typeof data === 'object') {
-            this.policy = {
-              firewallEnabled: data.firewallEnabled !== false,
-              attackModeEnabled: Boolean(data.attackModeEnabled),
-              systemMitigationsEnabled: data.systemMitigationsEnabled !== false,
-              botProtectionMode: data.botProtectionMode || 'off',
-              rules: Array.isArray(data.rules) ? data.rules : [],
-              ipBlocks: Array.isArray(data.ipBlocks) ? data.ipBlocks : [],
-            };
-          }
-          this.lastPolicyFetch = Date.now();
-        })
-        .catch(() => {
-          this.lastPolicyFetch = Date.now();
-        })
-        .finally(() => {
-          this.fetchingPolicy = false;
-        });
+      .catch(() => {
+        this.lastPolicyFetch = Date.now();
+        return this.policy;
+      })
+      .finally(() => {
+        this.policyPromise = null;
+      });
+
+    return this.policyPromise;
+  }
+
+  /**
+   * Cold-start safe policy fetcher:
+   * - On first invocation in an isolate (`lastPolicyFetch === 0`), awaits up to 800ms (fail-open)
+   *   so custom `log`, `deny`, `rate_limit`, and bot rules apply on Request #1.
+   * - On warm requests, returns cached policy in 0ms and refreshes asynchronously via `waitUntil`.
+   */
+  async ensurePolicy(waitCtx?: { waitUntil?: (p: Promise<any>) => void }): Promise<FirewallPolicy> {
+    if (!this.policyUrl) return this.policy;
+    const now = Date.now();
+
+    if (this.lastPolicyFetch === 0) {
+      const p = this.refreshPolicy();
+      await Promise.race([
+        p,
+        new Promise<void>((resolve) => setTimeout(resolve, COLD_POLICY_WAIT_MS)),
+      ]);
+      if (typeof waitCtx?.waitUntil === 'function') {
+        waitCtx.waitUntil(p);
+      }
+      return this.policy;
+    }
+
+    if (now - this.lastPolicyFetch > this.refreshMs) {
+      const p = this.refreshPolicy();
+      if (typeof waitCtx?.waitUntil === 'function') {
+        waitCtx.waitUntil(p);
+      }
     }
     return this.policy;
   }
 
-  recordEvent(ev: TelemetryEvent) {
+  getPolicy(): FirewallPolicy {
+    const now = Date.now();
+    if (this.policyUrl && !this.policyPromise && now - this.lastPolicyFetch > this.refreshMs) {
+      this.refreshPolicy().catch(() => {});
+    }
+    return this.policy;
+  }
+
+  recordEvent(ev: TelemetryEvent, waitCtx?: { waitUntil?: (p: Promise<any>) => void }) {
     if (!this.ingestUrl) return;
     if (ev.action === 'allow' && this.allowSampleRate < 1 && Math.random() > this.allowSampleRate) {
       return;
@@ -450,30 +495,42 @@ class FirewallRuntimeClient {
     }
     this.queue.push(ev);
 
-    if (this.queue.length >= FLUSH_BATCH_SIZE) {
-      this.flush();
+    const hasWaitUntil = typeof waitCtx?.waitUntil === 'function';
+    const isHighSignal = ev.action !== 'allow';
+
+    if (isHighSignal || hasWaitUntil || this.queue.length >= FLUSH_BATCH_SIZE) {
+      const p = this.flushAsync();
+      if (hasWaitUntil) {
+        try {
+          waitCtx!.waitUntil!(p);
+        } catch {}
+      }
     } else if (!this.flushTimer) {
-      this.flushTimer = setTimeout(() => this.flush(), FLUSH_INTERVAL_MS);
+      this.flushTimer = setTimeout(() => {
+        this.flushAsync().catch(() => {});
+      }, FLUSH_INTERVAL_MS);
     }
   }
 
-  private flush() {
+  flushAsync(): Promise<void> {
     if (this.flushTimer) {
       clearTimeout(this.flushTimer);
       this.flushTimer = null;
     }
-    if (this.queue.length === 0 || !this.ingestUrl) return;
+    if (this.queue.length === 0 || !this.ingestUrl) return Promise.resolve();
 
     const batch = this.queue.splice(0, FLUSH_BATCH_SIZE);
-    fetch(this.ingestUrl, {
+    return fetch(this.ingestUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'x-tracepilot-project-id': this.projectId,
       },
       body: JSON.stringify({ projectId: this.projectId, events: batch }),
-      signal: AbortSignal.timeout(3000),
-    }).catch(() => {});
+      signal: AbortSignal.timeout(3500),
+    })
+      .then(() => {})
+      .catch(() => {});
   }
 }
 
@@ -483,7 +540,7 @@ class FirewallRuntimeClient {
 export function createFirewallMiddleware(opts: FirewallOptions = {}) {
   const client = new FirewallRuntimeClient(opts);
 
-  return (req: any, res: any, next: any) => {
+  return async (req: any, res: any, next: any) => {
     try {
       const rawIp =
         (typeof req.headers?.['cf-connecting-ip'] === 'string' && req.headers['cf-connecting-ip']) ||
@@ -497,11 +554,19 @@ export function createFirewallMiddleware(opts: FirewallOptions = {}) {
           'Unknown'
       ).slice(0, 8);
       const userAgent = String(req.headers?.['user-agent'] || '').slice(0, 200);
-      const path = String(req.path || req.url?.split('?')[0] || '/');
-      const query = String(req.url?.includes('?') ? req.url.split('?')[1] : '');
+      const rawUrl = String(req.originalUrl || req.url || req.path || '/');
+      const qIdx = rawUrl.indexOf('?');
+      const path = qIdx >= 0 ? rawUrl.slice(0, qIdx) || '/' : rawUrl || '/';
+      const query = qIdx >= 0 ? rawUrl.slice(qIdx + 1) : '';
       const method = String(req.method || 'GET').toUpperCase();
 
-      const policy = client.getPolicy();
+      try {
+        if (!res.headersSent && typeof res.setHeader === 'function') {
+          res.setHeader('x-deployra-firewall', 'active');
+        }
+      } catch {}
+
+      const policy = await client.ensurePolicy();
       const decision = evaluateFirewallRequest({ path, query, method, ip: rawIp, country, userAgent }, policy);
 
       if (decision.action === 'deny' || decision.action === 'challenge') {
@@ -525,7 +590,9 @@ export function createFirewallMiddleware(opts: FirewallOptions = {}) {
 
       if (decision.action === 'rate_limit') {
         const statusCode = 429;
-        res.setHeader('Retry-After', '60');
+        try {
+          res.setHeader?.('Retry-After', '60');
+        } catch {}
         client.recordEvent({
           ...decision,
           method,
@@ -542,7 +609,10 @@ export function createFirewallMiddleware(opts: FirewallOptions = {}) {
         });
       }
 
-      res.on?.('finish', () => {
+      let recorded = false;
+      const emitFinishEvent = () => {
+        if (recorded) return;
+        recorded = true;
         client.recordEvent({
           action: decision.action,
           ruleId: decision.ruleId,
@@ -557,7 +627,10 @@ export function createFirewallMiddleware(opts: FirewallOptions = {}) {
           reason: decision.reason,
           ts: Date.now(),
         });
-      });
+      };
+
+      res.on?.('finish', emitFinishEvent);
+      res.on?.('close', emitFinishEvent);
 
       return next();
     } catch {
@@ -567,15 +640,16 @@ export function createFirewallMiddleware(opts: FirewallOptions = {}) {
 }
 
 /**
- * Next.js Edge / Middleware wrapper: evaluates rules before calling user middleware.
+ * Next.js Edge / Middleware wrapper: evaluates rules cleanly before user middleware
+ * and uses NextFetchEvent.waitUntil so policy sync & telemetry never drop on serverless isolates.
  */
 export function withFirewall(
-  nextHandler?: (req: any) => any,
+  nextHandler?: (req: any, event?: any) => any,
   opts: FirewallOptions = {}
 ) {
   const client = new FirewallRuntimeClient(opts);
 
-  return async (req: any) => {
+  return async (req: any, event?: any) => {
     try {
       const headers = req?.headers;
       const getHeader = (name: string) =>
@@ -597,21 +671,24 @@ export function withFirewall(
       const query = String(req?.nextUrl?.search || '');
       const method = String(req?.method || 'GET').toUpperCase();
 
-      const policy = client.getPolicy();
+      const policy = await client.ensurePolicy(event);
       const decision = evaluateFirewallRequest({ path, query, method, ip: rawIp, country, userAgent }, policy);
 
       if (decision.action === 'deny' || decision.action === 'challenge' || decision.action === 'rate_limit') {
         const statusCode = decision.action === 'rate_limit' ? 429 : 403;
-        client.recordEvent({
-          ...decision,
-          method,
-          path,
-          statusCode,
-          country,
-          ip: rawIp,
-          userAgent,
-          ts: Date.now(),
-        });
+        client.recordEvent(
+          {
+            ...decision,
+            method,
+            path,
+            statusCode,
+            country,
+            ip: rawIp,
+            userAgent,
+            ts: Date.now(),
+          },
+          event
+        );
         return new Response(
           JSON.stringify({
             error:
@@ -626,30 +703,38 @@ export function withFirewall(
             status: statusCode,
             headers: {
               'Content-Type': 'application/json',
+              'x-deployra-firewall': 'active',
               ...(statusCode === 429 ? { 'Retry-After': '60' } : {}),
             },
           }
         );
       }
 
-      const res = nextHandler ? await nextHandler(req) : undefined;
-      client.recordEvent({
-        action: decision.action,
-        ruleId: decision.ruleId,
-        ruleName: decision.ruleName,
-        method,
-        path,
-        statusCode: Number(res?.status || 200),
-        country,
-        ip: rawIp,
-        botCategory: decision.botCategory,
-        userAgent,
-        reason: decision.reason,
-        ts: Date.now(),
-      });
+      const res = nextHandler ? await nextHandler(req, event) : undefined;
+      try {
+        res?.headers?.set?.('x-deployra-firewall', 'active');
+      } catch {}
+
+      client.recordEvent(
+        {
+          action: decision.action,
+          ruleId: decision.ruleId,
+          ruleName: decision.ruleName,
+          method,
+          path,
+          statusCode: Number(res?.status || 200),
+          country,
+          ip: rawIp,
+          botCategory: decision.botCategory,
+          userAgent,
+          reason: decision.reason,
+          ts: Date.now(),
+        },
+        event
+      );
       return res;
     } catch {
-      return nextHandler ? nextHandler(req) : undefined;
+      return nextHandler ? nextHandler(req, event) : undefined;
     }
   };
 }

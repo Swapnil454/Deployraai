@@ -54,6 +54,7 @@ app.use("/api/observability/traces", openIngestCors);
 app.use("/api/observability/rum", openIngestCors);
 app.use("/api/observability/vitals", openIngestCors);
 app.use("/api/observability/v1/vitals", openIngestCors);
+app.use("/api/observability/firewall", openIngestCors);
 app.use("/api/observability/profiles/v1", openIngestCors);
 
 const firewallPolicyLimiter = rateLimit({

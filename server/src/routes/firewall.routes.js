@@ -10,6 +10,7 @@ import {
   removeIpBlock,
   scanPageIntegrity,
   analyzeFirewallStack,
+  verifyFirewallSetup,
   setupFirewallPr,
 } from "../controllers/firewall.controller.js";
 
@@ -30,6 +31,7 @@ router.delete("/:projectId/ips/:ipId", verifyProjectOwnership, removeIpBlock);
 
 router.get("/:projectId/page-integrity", verifyProjectOwnership, scanPageIntegrity);
 router.get("/:projectId/analyze", verifyProjectOwnership, analyzeFirewallStack);
+router.get("/:projectId/verify", verifyProjectOwnership, verifyFirewallSetup);
 router.post("/:projectId/setup-pr", verifyProjectOwnership, setupFirewallPr);
 
 export default router;

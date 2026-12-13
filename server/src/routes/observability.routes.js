@@ -270,6 +270,103 @@ router.post(
   }
 );
 
+// Unauthenticated Firewall Telemetry Ingestion Endpoint (forwards to embedded ingestor + self-heals Postgres sync)
+router.post(
+  '/firewall',
+  vitalsRateLimiter,
+  express.text({ type: ['text/plain', 'application/json'], limit: '256kb' }),
+  async (req, res) => {
+    try {
+      let bodyObj = req.body;
+      if (typeof bodyObj === 'string') {
+        try {
+          bodyObj = JSON.parse(bodyObj);
+        } catch {
+          return res.status(400).json({ error: 'Invalid firewall payload' });
+        }
+      }
+      if (!bodyObj || typeof bodyObj !== 'object' || Array.isArray(bodyObj)) {
+        return res.status(400).json({ error: 'Invalid firewall payload structure' });
+      }
+      if (Array.isArray(bodyObj.events) && bodyObj.events.length > 50) {
+        bodyObj = { ...bodyObj, events: bodyObj.events.slice(0, 50) };
+      }
+
+      const rawProject =
+        (typeof req.headers['x-tracepilot-project-id'] === 'string' && req.headers['x-tracepilot-project-id']) ||
+        (typeof req.query.projectId === 'string' && req.query.projectId) ||
+        (typeof bodyObj.projectId === 'string' && bodyObj.projectId) ||
+        '';
+      const candidate = rawProject.trim();
+      if (!candidate || !/^[a-zA-Z0-9_.:-]{8,128}$/.test(candidate)) {
+        return res.status(401).json({ error: 'Missing or invalid projectId' });
+      }
+
+      let resolvedProj = vitalsProjectCache.get(candidate);
+      if (!resolvedProj) {
+        const projectDoc = await Project.findOne({
+          $or: [
+            ...(candidate.match(/^[0-9a-fA-F]{24}$/) ? [{ _id: candidate }] : []),
+            { slug: candidate },
+            { 'analytics.rumWriteKey': candidate },
+          ],
+        })
+          .select('_id analytics.trackingId')
+          .lean()
+          .catch(() => null);
+
+        if (!projectDoc) {
+          vitalsProjectCache.set(candidate, VITALS_INVALID_SENTINEL, 30_000);
+          return res.status(401).json({ error: 'Unregistered project identifier' });
+        }
+        resolvedProj = {
+          id: projectDoc._id.toString(),
+          trackingId: projectDoc.analytics?.trackingId || '',
+        };
+        vitalsProjectCache.set(candidate, resolvedProj, 60_000);
+      }
+
+      if (resolvedProj === VITALS_INVALID_SENTINEL) {
+        return res.status(401).json({ error: 'Unregistered project identifier' });
+      }
+
+      const effectiveProjectId = resolvedProj.id;
+      const forwardHeaders = {
+        'Content-Type': 'application/json',
+        'x-tracepilot-project-id': effectiveProjectId,
+        ...(req.headers['user-agent'] ? { 'user-agent': String(req.headers['user-agent']) } : {}),
+        ...(req.headers['cf-ipcountry'] ? { 'cf-ipcountry': String(req.headers['cf-ipcountry']) } : {}),
+        ...(req.headers['x-vercel-ip-country'] ? { 'x-vercel-ip-country': String(req.headers['x-vercel-ip-country']) } : {}),
+        ...(req.headers['x-country'] ? { 'x-country': String(req.headers['x-country']) } : {}),
+        ...(req.headers['x-forwarded-for'] ? { 'x-forwarded-for': String(req.headers['x-forwarded-for']) } : {}),
+      };
+
+      const targetUrl = `${INGESTOR_URL}/v1/firewall?projectId=${encodeURIComponent(effectiveProjectId)}`;
+      let response;
+      try {
+        response = await axios.post(targetUrl, bodyObj, { headers: forwardHeaders, timeout: 4500 });
+      } catch (firstErr) {
+        if (firstErr?.response?.status === 401) {
+          const fullProjectDoc = await Project.findById(effectiveProjectId).catch(() => null);
+          if (fullProjectDoc) {
+            const { syncProjectToPostgres } = await import('../utils/postgresSync.js');
+            await syncProjectToPostgres(fullProjectDoc);
+            response = await axios.post(targetUrl, bodyObj, { headers: forwardHeaders, timeout: 4500 });
+          } else {
+            throw firstErr;
+          }
+        } else {
+          throw firstErr;
+        }
+      }
+      return res.status(response.status).json(response.data);
+    } catch (error) {
+      console.error('Firewall Ingestion Proxy Error:', error.message);
+      return res.status(error.response?.status || 502).json({ error: 'Firewall ingestion failed' });
+    }
+  }
+);
+
 // Unauthenticated Profiles Ingestion Endpoint (supports binary pprof AND browser/Python JSON samples)
 router.post('/profiles/v1/profiles', express.raw({ type: ['application/octet-stream', 'application/x-protobuf'], limit: '20mb' }), async (req, res) => {
   try {

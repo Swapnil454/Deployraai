@@ -13,6 +13,7 @@ import {
   analyzeFirewallRepository,
   executeFirewallSetupPr,
   sanitizeAnalysisForClient,
+  verifyFirewallDeployment,
 } from "../services/observability/firewallAnalyzer.service.js";
 import {
   getVercelToken,
@@ -221,7 +222,8 @@ function normalizeHttpsUrl(raw) {
   return `https://${trimmed}`;
 }
 
-async function resolveProjectLiveUrls(projectId) {
+async function resolveProjectLiveUrls(projectId, { includeBackend = false } = {}) {
+  const deployTypes = includeBackend ? ["frontend", "backend", "full"] : ["frontend", "full"];
   const [domains, deployments] = await Promise.all([
     DomainSetup.find({
       projectId,
@@ -232,11 +234,11 @@ async function resolveProjectLiveUrls(projectId) {
       .lean(),
     Deployment.find({
       projectId,
-      type: { $in: ["frontend", "full"] },
+      type: { $in: deployTypes },
       status: { $in: ["success", "completed"] },
     })
       .sort({ createdAt: -1 })
-      .limit(5)
+      .limit(8)
       .lean(),
   ]);
 
@@ -244,11 +246,13 @@ async function resolveProjectLiveUrls(projectId) {
   for (const d of domains) {
     if (d.frontendDomain) candidates.push(normalizeHttpsUrl(d.frontendDomain));
     if (d.wwwDomain) candidates.push(normalizeHttpsUrl(d.wwwDomain));
+    if (includeBackend && d.backendDomain) candidates.push(normalizeHttpsUrl(d.backendDomain));
     if (d.rootDomain) candidates.push(normalizeHttpsUrl(d.rootDomain));
   }
   for (const dep of deployments) {
     candidates.push(
       normalizeHttpsUrl(dep.finalSummary?.frontendUrl),
+      ...(includeBackend ? [normalizeHttpsUrl(dep.finalSummary?.backendUrl), normalizeHttpsUrl(dep.healthCheck?.backend?.url)] : []),
       normalizeHttpsUrl(dep.deploymentUrl),
       normalizeHttpsUrl(dep.previewUrl),
       normalizeHttpsUrl(dep.providerUrl)
@@ -860,6 +864,41 @@ export const analyzeFirewallStack = async (req, res) => {
     return res.status(err?.response?.status === 404 ? 404 : 500).json({
       error: err?.response?.data?.message || err?.message || "Failed to analyze project stack",
     });
+  }
+};
+
+export const verifyFirewallSetup = async (req, res) => {
+  try {
+    const projectId = String(req.params.projectId || "").trim();
+    const project = await Project.findById(projectId).lean();
+    if (!project) return res.status(404).json({ error: "Project not found" });
+
+    const [token, liveUrls] = await Promise.all([
+      getGithubTokenForUser(req.user.userId),
+      resolveProjectLiveUrls(project._id, { includeBackend: true }),
+    ]);
+
+    let analyticsUrl = process.env.ANALYTICS_API_URL || "http://localhost:4318";
+    if (analyticsUrl.includes(process.env.RENDER_EXTERNAL_URL || "deployraai.onrender.com")) {
+      analyticsUrl = "http://localhost:4318";
+    }
+    const cookieName = process.env.COOKIE_NAME || "deployai_token";
+    const cookieToken = req.cookies?.[cookieName];
+    const authHeader = cookieToken ? `Bearer ${cookieToken}` : req.headers.authorization || "";
+
+    const verification = await verifyFirewallDeployment({
+      project,
+      githubToken: token,
+      liveUrls,
+      assertSafeHost: assertTargetHostSafe,
+      analyticsApiUrl: analyticsUrl,
+      authHeader,
+    });
+
+    return res.json(verification);
+  } catch (err) {
+    console.error("[Firewall] verifyFirewallSetup failed:", err?.message);
+    return res.status(500).json({ error: err?.message || "Failed to verify firewall setup" });
   }
 };
 
