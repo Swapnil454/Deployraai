@@ -73,6 +73,19 @@ export default function VercelDocsPage() {
       ]}
       previous={{ label: "GitHub", href: "/docs/integrations/github" }}
       next={{ label: "Render", href: "/docs/integrations/render" }}
+      whatItUnlocks={[
+        { capability: "Frontend & Next.js Deployments", detail: "Provisions Vercel projects, deploys Next.js, Vite, React, and static builds, and streams compiler logs." },
+        { capability: "Automatic Env Var Sync", detail: "Pushes Frontend & Shared AES-256 environment variables (including Dynamic Backend URL injection) directly into Vercel." },
+        { capability: "Custom Domains & Open Graph Checks", detail: "Binds apex/subdomain records and previews live Open Graph metadata after rollouts." },
+      ]}
+      settingsFormExample={[
+        { field: "Vercel Token Input", whatToEnter: "Paste your Personal Access Token created at vercel.com/account/tokens", example: "vk1_live_9f8e7d6c5b4a3f2e1d0c9b8a..." },
+        { field: "Token Scope (on Vercel)", whatToEnter: "Must select Full Account (or target Team) with No Expiration recommended", example: "Scope: Full Account · Expiration: No Expiration" },
+      ]}
+      troubleshooting={[
+        { issue: "403 Forbidden or Team projects failing to create?", solution: "Verify your token on Vercel was created under Full Account scope (or explicitly includes the Vercel Team owning your project)." },
+        { issue: "Frontend build fails with Missing Module / TypeScript error?", solution: "Check Frontend Root Directory in Project Configure (e.g. set to `client` for monorepos), then open failed deployment Logs -> Analyze Error with AI." },
+      ]}
     />
   );
 }

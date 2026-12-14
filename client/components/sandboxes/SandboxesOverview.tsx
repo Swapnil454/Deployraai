@@ -655,44 +655,45 @@ export function SandboxesOverview({ projectId }: { projectId?: string }) {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-5 text-zinc-100 font-sans antialiased">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-[30px] font-semibold tracking-tight text-white leading-tight">
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 xl:gap-4">
+        <div className="min-w-0">
+          <h1 className="text-[24px] xl:text-[30px] font-semibold tracking-tight text-white leading-tight">
             Sandboxes
           </h1>
-          <p className="text-[15.5px] text-zinc-300 mt-1">
+          <p className="text-[13.5px] xl:text-[15.5px] text-zinc-300 mt-1">
             Run autonomous coding agents, live dev servers, and untrusted code inside isolated cloud containers.
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="flex items-center gap-2 flex-nowrap shrink-0">
           <Link
             href={
               projectId
                 ? `/dashboard/sandboxes/snapshots?projectId=${encodeURIComponent(projectId)}`
                 : "/dashboard/sandboxes/snapshots"
             }
-            className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-[#15151c] hover:bg-[#1e1e28] px-4 py-2.5 text-[14.5px] font-medium text-white transition-colors"
+            className="inline-flex items-center gap-1.5 xl:gap-2 rounded-lg border border-zinc-700 bg-[#15151c] hover:bg-[#1e1e28] h-9 xl:h-10 px-3 xl:px-4 text-[13px] xl:text-[14.5px] font-medium text-white whitespace-nowrap transition-colors"
           >
-            <Camera className="h-4 w-4 text-violet-300" />
+            <Camera className="h-4 w-4 text-violet-300 shrink-0" />
             <span>Snapshots ({counts.snapshots})</span>
           </Link>
 
           <button
             type="button"
             onClick={() => fetchAll()}
-            className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-[#15151c] hover:bg-[#1e1e28] px-4 py-2.5 text-[14.5px] font-medium text-white transition-colors"
+            title="Refresh"
+            aria-label="Refresh"
+            className="inline-flex items-center justify-center rounded-lg border border-zinc-700 bg-[#15151c] hover:bg-[#1e1e28] h-9 w-9 xl:h-10 xl:w-10 text-white shrink-0 transition-colors"
           >
             <RefreshCw className={`h-4 w-4 text-sky-300 ${loading ? "animate-spin" : ""}`} />
-            <span>Refresh</span>
           </button>
 
           <button
             type="button"
             onClick={() => setShowBuilder((v) => !v)}
-            className="inline-flex items-center gap-2 rounded-lg bg-white hover:bg-zinc-200 text-black px-4.5 py-2.5 text-[14.5px] font-semibold transition-colors"
+            className="inline-flex items-center gap-1.5 xl:gap-2 rounded-lg bg-white hover:bg-zinc-200 text-black h-9 xl:h-10 px-3.5 xl:px-4.5 text-[13px] xl:text-[14.5px] font-semibold whitespace-nowrap transition-colors"
           >
-            <Plus className="h-4 w-4" />
+            <Plus className="h-4 w-4 shrink-0" />
             <span>{showBuilder ? "Hide Launcher" : "New Sandbox"}</span>
           </button>
         </div>
@@ -715,7 +716,7 @@ export function SandboxesOverview({ projectId }: { projectId?: string }) {
       )}
 
       {/* Compact Short Colorful KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 xl:gap-3">
         <div className="rounded-xl border border-zinc-800 bg-[#111116] px-4 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="h-7 w-7 rounded-lg border border-[#24436b] bg-[#112036] flex items-center justify-center shrink-0">

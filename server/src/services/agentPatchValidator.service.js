@@ -158,6 +158,61 @@ function checkBalancedDelimiters(code) {
 }
 
 /**
+ * Validates a complete file's syntax, JSON/JS/TS structure, and optional declared npm imports
+ * before writing or committing an AI-synthesized fix to GitHub.
+ */
+export async function validateFullFileContent({ filePath, content, declaredDeps = null }) {
+  const checks = [];
+  const cleanPath = String(filePath || "").trim();
+  const source = String(content || "");
+
+  if (!cleanPath || !source.trim()) {
+    return { ok: false, checks, reason: "Empty file path or empty generated content." };
+  }
+
+  const ext = path.extname(cleanPath).toLowerCase();
+  if (ext === ".json") {
+    try {
+      JSON.parse(source);
+      checks.push("JSON syntax valid");
+      return { ok: true, checks };
+    } catch (jsonErr) {
+      return { ok: false, checks, reason: `Invalid JSON: ${jsonErr.message}` };
+    }
+  }
+
+  if (declaredDeps && declaredDeps.size > 0 && /\.(js|mjs|cjs|ts|tsx|jsx|mts|cts)$/i.test(cleanPath)) {
+    const pkgCheck = checkPackageImports(source, declaredDeps);
+    if (!pkgCheck.ok) {
+      return { ok: false, checks, reason: pkgCheck.reason };
+    }
+    checks.push("Package imports verified");
+  }
+
+  if (ext === ".js" || ext === ".mjs" || ext === ".cjs") {
+    const isCjs = ext === ".cjs" || (!source.includes("import ") && !source.includes("export "));
+    const res = await runNodeSyntaxCheck(source, !isCjs);
+    if (!res.ok) return { ok: false, checks, reason: res.reason };
+    checks.push("Node V8 syntax verified");
+  } else if (ext === ".ts" || ext === ".mts" || ext === ".cts") {
+    try {
+      const stripped = stripTypeScriptTypes(source, { mode: "strip" });
+      const res = await runNodeSyntaxCheck(stripped, true);
+      if (!res.ok) return { ok: false, checks, reason: res.reason };
+      checks.push("TypeScript + V8 syntax verified");
+    } catch (tsErr) {
+      return { ok: false, checks, reason: `TS syntax error: ${tsErr.message}` };
+    }
+  } else if (ext === ".tsx" || ext === ".jsx" || ext === ".css" || ext === ".scss") {
+    const balance = checkBalancedDelimiters(source);
+    if (!balance.ok) return { ok: false, checks, reason: balance.reason };
+    checks.push("Delimiter balance verified");
+  }
+
+  return { ok: true, checks };
+}
+
+/**
  * Validates an AI-generated code finding against the real head file content, PR diff hunks,
  * project package dependencies, and syntax/type verification.
  */

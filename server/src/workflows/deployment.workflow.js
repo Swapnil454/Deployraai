@@ -79,6 +79,8 @@ export default defineWorkflow("project-deployment-pipeline", 1, async ({ payload
     let backendDone = false;
     let backendStatus = null;
     let backendPollAttempts = 0;
+    let lastBackendError = null;
+    let lastBackendLogLines = [];
 
     while (!backendDone && backendPollAttempts < 40) { // Max 10 minutes (15s * 40)
       const pollRes = await step.run(`wait_backend_deploy_poll_v1_${backendPollAttempts}`, async () => {
@@ -95,6 +97,10 @@ export default defineWorkflow("project-deployment-pipeline", 1, async ({ payload
       backendDone = pollRes.done;
       backendStatus = pollRes.status;
       if (pollRes.url) backendUrl = pollRes.url;
+      if (pollRes.error) lastBackendError = pollRes.error;
+      if (Array.isArray(pollRes.logLines) && pollRes.logLines.length > 0) {
+        lastBackendLogLines = pollRes.logLines;
+      }
 
       if (!backendDone) {
         await new Promise(resolve => setTimeout(resolve, 15000));
@@ -129,16 +135,29 @@ export default defineWorkflow("project-deployment-pipeline", 1, async ({ payload
       });
     } else {
       await step.run("finalize_backend_failure_v1", async () => {
-        await Deployment.findByIdAndUpdate(existingBackendDeploymentId, { status: 'failed', completedAt: new Date() });
-        await appendLog(existingBackendDeploymentId, 'error', 'deploy_trigger', 'Backend deployment failed or did not complete successfully.');
+        const failureSummary = lastBackendError || 'Backend deployment failed or did not complete successfully.';
+        await Deployment.findByIdAndUpdate(existingBackendDeploymentId, {
+          status: 'failed',
+          completedAt: new Date(),
+          errorMessage: failureSummary.slice(0, 1200),
+          'finalSummary.failedStep': 'backend_build',
+          'finalSummary.failureReason': failureSummary.slice(0, 4000)
+        });
+        if (lastBackendLogLines.length > 0) {
+          for (const line of lastBackendLogLines.slice(-80)) {
+            const isErrLine = /error|failed|exception|fatal|cannot find|syntaxerror|typeerror/i.test(line);
+            await appendLog(existingBackendDeploymentId, isErrLine ? 'error' : 'info', 'provider_build', line);
+          }
+        }
+        await appendLog(existingBackendDeploymentId, 'error', 'deploy_trigger', lastBackendError ? lastBackendError.split('\n')[0] : 'Backend deployment failed or did not complete successfully.');
         
         const user = await User.findById(userId);
         if (user && user.notificationPreferences?.emailEnabled !== false) {
-          await sendDeploymentFailed(user.email, project, 'Backend deployment failed or timed out.');
+          await sendDeploymentFailed(user.email, project, lastBackendError || 'Backend deployment failed or timed out.');
         }
 
         if (target === 'fullstack' && payload.existingFullDeploymentId) {
-          await Deployment.findByIdAndUpdate(payload.existingFullDeploymentId, { status: 'failed', completedAt: new Date(), errorMessage: "Backend deployment failed" });
+          await Deployment.findByIdAndUpdate(payload.existingFullDeploymentId, { status: 'failed', completedAt: new Date(), errorMessage: failureSummary.slice(0, 1200) });
         }
       });
       
@@ -209,6 +228,8 @@ export default defineWorkflow("project-deployment-pipeline", 1, async ({ payload
     let frontendDone = false;
     let frontendStatus = null;
     let frontendPollAttempts = 0;
+    let lastFrontendError = null;
+    let lastFrontendLogLines = [];
 
     while (!frontendDone && frontendPollAttempts < 60) { // Max 5 minutes (5s * 60)
       const pollRes = await step.run(`wait_frontend_deploy_poll_v1_${frontendPollAttempts}`, async () => {
@@ -226,6 +247,10 @@ export default defineWorkflow("project-deployment-pipeline", 1, async ({ payload
       frontendDone = pollRes.done;
       frontendStatus = pollRes.status;
       if (pollRes.url) frontendUrl = pollRes.url;
+      if (pollRes.error) lastFrontendError = pollRes.error;
+      if (Array.isArray(pollRes.logLines) && pollRes.logLines.length > 0) {
+        lastFrontendLogLines = pollRes.logLines;
+      }
 
       if (!frontendDone) {
         await new Promise(resolve => setTimeout(resolve, 5000));
@@ -291,16 +316,29 @@ export default defineWorkflow("project-deployment-pipeline", 1, async ({ payload
       });
     } else {
       await step.run("finalize_frontend_failure_v1", async () => {
-        await Deployment.findByIdAndUpdate(existingFrontendDeploymentId, { status: 'failed', completedAt: new Date() });
-        await appendLog(existingFrontendDeploymentId, 'error', 'deploy_trigger', 'Frontend deployment failed or did not complete successfully.');
+        const failureSummary = lastFrontendError || 'Frontend deployment failed or did not complete successfully.';
+        await Deployment.findByIdAndUpdate(existingFrontendDeploymentId, {
+          status: 'failed',
+          completedAt: new Date(),
+          errorMessage: failureSummary.slice(0, 1200),
+          'finalSummary.failedStep': 'frontend_build',
+          'finalSummary.failureReason': failureSummary.slice(0, 4000)
+        });
+        if (lastFrontendLogLines.length > 0) {
+          for (const line of lastFrontendLogLines.slice(-100)) {
+            const isErrLine = /error|failed|exception|fatal|cannot find module|ts\d{4}|syntaxerror|typeerror|command .* exited/i.test(line);
+            await appendLog(existingFrontendDeploymentId, isErrLine ? 'error' : 'info', 'provider_build', line);
+          }
+        }
+        await appendLog(existingFrontendDeploymentId, 'error', 'deploy_trigger', lastFrontendError ? lastFrontendError.split('\n')[0] : 'Frontend deployment failed or did not complete successfully.');
         
         const user = await User.findById(userId);
         if (user && user.notificationPreferences?.emailEnabled !== false) {
-          await sendDeploymentFailed(user.email, project, 'Frontend deployment failed or timed out.');
+          await sendDeploymentFailed(user.email, project, lastFrontendError || 'Frontend deployment failed or timed out.');
         }
 
         if (target === 'fullstack' && payload.existingFullDeploymentId) {
-          await Deployment.findByIdAndUpdate(payload.existingFullDeploymentId, { status: 'failed', completedAt: new Date(), errorMessage: "Frontend deployment failed" });
+          await Deployment.findByIdAndUpdate(payload.existingFullDeploymentId, { status: 'failed', completedAt: new Date(), errorMessage: failureSummary.slice(0, 1200) });
         }
       });
       

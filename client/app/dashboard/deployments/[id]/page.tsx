@@ -5,7 +5,8 @@ import { useRouter, useParams } from "next/navigation";
 import { 
   ArrowLeft, ExternalLink, Loader2, RefreshCw, Bot, AlertTriangle, 
   CheckCircle2, Share, List, ChevronDown, ChevronRight, Clock, 
-  Globe, GitBranch, GitCommit, Copy, MoreHorizontal, ArrowUp, ArrowUpCircle, Zap, CircleDashed, Smartphone, RotateCcw
+  Globe, GitBranch, GitCommit, Copy, MoreHorizontal, ArrowUp, ArrowUpCircle, Zap, CircleDashed, Smartphone, RotateCcw,
+  FileCode, GitPullRequest, Wrench, Terminal
 } from "lucide-react";
 import { ProjectAvatar } from "@/components/dashboard/ProjectAvatar";
 import QRCode from "react-qr-code";
@@ -424,6 +425,10 @@ export default function DeploymentDetailsPage() {
         const data = await res.json();
         setDeployment(data);
         if (data.aiAnalysis) setAiAnalysis(data.aiAnalysis);
+        if (data.fixPr) setFixPrData(data.fixPr);
+        if (data.status === 'failed' || data.status === 'warning') {
+          setOpenSummary(true);
+        }
       } else {
         router.push('/dashboard');
       }
@@ -434,16 +439,21 @@ export default function DeploymentDetailsPage() {
     }
   };
 
-  const handleExplainError = async () => {
+  const handleExplainError = async (force = false) => {
     try {
       setExplaining(true);
       const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/deployments/${deploymentId}/explain-error`, {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ force }),
         credentials: "include"
       });
       const data = await res.json();
       if (res.ok && data.aiAnalysis) {
         setAiAnalysis(data.aiAnalysis);
+        if (Array.isArray(data.logs)) {
+          setDeployment((prev: any) => prev ? { ...prev, logs: data.logs, aiAnalysis: data.aiAnalysis } : prev);
+        }
         setOpenSummary(true); // Open summary to show the AI diagnosis
       } else {
         alert(data.error || "Failed to generate explanation");
@@ -477,17 +487,19 @@ export default function DeploymentDetailsPage() {
     }
   };
 
-  const handleCreateFixPr = async () => {
+  const handleCreateFixPr = async (force = false) => {
     try {
       setCreatingFix(true);
       const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/deployments/${deploymentId}/create-fix-pr`, {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ force }),
         credentials: "include"
       });
       const data = await res.json();
       if (res.ok && data.pr) {
         setFixPrData(data.pr);
-        setAiAnalysis({...aiAnalysis, fixStatus: 'pr_created'});
+        setAiAnalysis((prev: any) => prev ? { ...prev, fixStatus: 'pr_created' } : prev);
       } else {
         alert(data.error || "Failed to create Fix PR");
       }
@@ -1053,86 +1065,264 @@ export default function DeploymentDetailsPage() {
               )}
 
               {isFailed && (!aiAnalysis || !aiAnalysis.summary) && (
-                <div className="flex flex-col items-center justify-center py-8 text-center bg-zinc-900/30 rounded-lg border border-zinc-800 border-dashed">
-                  <AlertTriangle className="h-8 w-8 text-red-500 mb-3" />
-                  <p className="text-zinc-300 font-medium mb-1">Deployment Failed</p>
-                  <p className="text-zinc-500 mb-4 max-w-sm">We can use AI to analyze the logs and pinpoint the exact issue.</p>
+                <div className="flex flex-col items-center justify-center py-9 text-center bg-[#141417] rounded-xl border border-zinc-800 border-dashed px-6">
+                  <div className="h-11 w-11 rounded-xl bg-red-950/60 border border-red-800/60 flex items-center justify-center mb-3.5">
+                    <AlertTriangle className="h-5 w-5 text-red-400" />
+                  </div>
+                  <p className="text-white font-semibold text-base mb-1.5">Deployment Failed</p>
+                  <p className="text-zinc-400 mb-5 max-w-md text-[13.5px] leading-relaxed">
+                    Run Deep Code &amp; Log Analysis to pull live provider build logs, inspect repository files, pinpoint the exact breaking line, and prepare an AI Fix PR.
+                  </p>
                   <button 
-                    onClick={handleExplainError}
+                    onClick={() => handleExplainError(true)}
                     disabled={explaining}
-                    className="flex items-center gap-2 rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50 transition-colors"
+                    className="flex items-center gap-2 rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50 transition-colors"
                   >
                     {explaining ? <Loader2 className="h-4 w-4 animate-spin" /> : <Bot className="h-4 w-4" />}
-                    Explain Error with AI
+                    {explaining ? 'Analyzing Repo & Build Logs...' : 'Analyze Failure & Code with AI'}
                   </button>
                 </div>
               )}
 
               {/* AI Diagnosis Block inside Summary */}
               {isFailed && aiAnalysis && aiAnalysis.summary && (
-                <div className="rounded-xl border border-indigo-500/20 bg-indigo-500/5 p-6 shadow-lg shadow-indigo-500/5">
-                  <div className="flex items-center gap-3 mb-6 border-b border-indigo-500/10 pb-4">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/20 text-indigo-400">
-                      <Bot className="h-6 w-6" />
+                <div className="rounded-xl border border-zinc-800 bg-[#141417] p-6">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 border-b border-zinc-800 pb-5">
+                    <div className="flex items-start gap-3.5">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#232329] border border-zinc-700 text-indigo-400">
+                        <Bot className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-lg font-bold text-white">AI Forensic Diagnosis</h3>
+                          {aiAnalysis.severity && (
+                            <span className={`px-2 py-0.5 rounded text-[11px] font-semibold uppercase ${
+                              aiAnalysis.severity === 'high' ? 'bg-red-600 text-white' :
+                              aiAnalysis.severity === 'medium' ? 'bg-amber-600 text-white' : 'bg-zinc-700 text-zinc-200'
+                            }`}>
+                              {aiAnalysis.severity}
+                            </span>
+                          )}
+                          {aiAnalysis.failureCategory && (
+                            <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-zinc-800 text-zinc-300 border border-zinc-700">
+                              {aiAnalysis.failureCategory.replace(/_/g, ' ')}
+                            </span>
+                          )}
+                          {aiAnalysis.fixType && aiAnalysis.fixType !== 'unknown' && (
+                            <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-indigo-600 text-white">
+                              {aiAnalysis.fixType.replace(/_/g, ' ')}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-400 mt-1">
+                          <span>Generated {new Date(aiAnalysis.generatedAt || Date.now()).toLocaleString()}</span>
+                          {typeof aiAnalysis.analyzedFilesCount === 'number' && aiAnalysis.analyzedFilesCount > 0 && (
+                            <span className="text-zinc-300 font-medium">• {aiAnalysis.analyzedFilesCount} repo files inspected</span>
+                          )}
+                          {aiAnalysis.providerLogsFetched && (
+                            <span className="text-emerald-400 font-medium">• Provider build logs captured</span>
+                          )}
+                        </div>
+                      </div>
                     </div>
-                    <div>
-                      <h3 className="text-lg font-bold text-white">AI Diagnosis</h3>
-                      <p className="text-xs text-indigo-400/80">Generated {new Date(aiAnalysis.generatedAt || Date.now()).toLocaleString()}</p>
+
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <button
+                        onClick={() => handleExplainError(true)}
+                        disabled={explaining}
+                        className="flex items-center gap-2 rounded-lg bg-[#232329] border border-zinc-700 px-3.5 py-2 text-[13px] font-medium text-zinc-200 hover:bg-zinc-800 hover:text-white disabled:opacity-50 transition-colors"
+                      >
+                        {explaining ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                        {explaining ? 'Analyzing...' : 'Re-analyze Code & Logs'}
+                      </button>
+
+                      {aiAnalysis.canAutoFix && aiAnalysis.fixStatus !== 'pr_created' && !fixPrData && (
+                        <button
+                          onClick={() => handleCreateFixPr(false)}
+                          disabled={creatingFix}
+                          className="flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-[13px] font-semibold text-white hover:bg-emerald-500 disabled:opacity-50 transition-colors"
+                        >
+                          {creatingFix ? (
+                            <><Loader2 className="h-4 w-4 animate-spin" /> Generating &amp; Verifying PR...</>
+                          ) : (
+                            <><GitPullRequest className="h-4 w-4" /> Fix with AI &amp; Raise PR</>
+                          )}
+                        </button>
+                      )}
                     </div>
                   </div>
                   
-                  <div className="space-y-6">
+                  <div className="space-y-5">
+                    {/* Failing File Callout + Summary */}
                     <div>
-                      <p className="text-[12px] font-semibold text-zinc-500 uppercase tracking-wider mb-2">Problem Summary</p>
-                      <p className="text-white text-[14px] bg-black/40 p-4 rounded-lg border border-zinc-800/50 leading-relaxed">{aiAnalysis.summary}</p>
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                        <p className="text-[12px] font-semibold text-zinc-400 uppercase tracking-wider">Problem Summary</p>
+                        {aiAnalysis.failingFile && (
+                          <span className="inline-flex items-center gap-1.5 font-mono text-xs bg-red-950/70 text-red-300 border border-red-800/70 px-2.5 py-1 rounded-md">
+                            <FileCode className="h-3.5 w-3.5" />
+                            {aiAnalysis.failingFile}{aiAnalysis.failingLine ? `:${aiAnalysis.failingLine}` : ''}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-white text-[14.5px] bg-[#101013] p-4 rounded-lg border border-zinc-800 leading-relaxed font-medium">
+                        {aiAnalysis.summary}
+                      </p>
                     </div>
                     
-                    {aiAnalysis.likelyCause && (
+                    {/* Deep Technical Root Cause */}
+                    {(aiAnalysis.technicalRootCause || aiAnalysis.likelyCause) && (
                       <div>
-                        <p className="text-[12px] font-semibold text-zinc-500 uppercase tracking-wider mb-2">Likely Cause</p>
-                        <p className="text-zinc-300 text-[14px] bg-black/40 p-4 rounded-lg border border-zinc-800/50 leading-relaxed">{aiAnalysis.likelyCause}</p>
+                        <p className="text-[12px] font-semibold text-zinc-400 uppercase tracking-wider mb-2 flex items-center gap-2">
+                          <Terminal className="h-3.5 w-3.5 text-indigo-400" /> Deep Technical Root Cause
+                        </p>
+                        <div className="text-zinc-200 text-[14px] bg-[#101013] p-4 rounded-lg border border-zinc-800 leading-relaxed space-y-2.5 whitespace-pre-wrap">
+                          {aiAnalysis.technicalRootCause || aiAnalysis.likelyCause}
+                          {aiAnalysis.technicalRootCause && aiAnalysis.likelyCause && aiAnalysis.likelyCause !== aiAnalysis.technicalRootCause && (
+                            <div className="pt-2.5 border-t border-zinc-800/80 text-zinc-400 text-[13.5px]">
+                              <span className="text-zinc-300 font-semibold">Context: </span>{aiAnalysis.likelyCause}
+                            </div>
+                          )}
+                        </div>
                       </div>
                     )}
 
-                    {aiAnalysis.suggestedFixes && aiAnalysis.suggestedFixes.length > 0 && (
+                    {/* Exact Code Evidence */}
+                    {Array.isArray(aiAnalysis.codeEvidence) && aiAnalysis.codeEvidence.length > 0 && (
                       <div>
-                        <p className="text-[12px] font-semibold text-emerald-400 uppercase tracking-wider mb-2 flex items-center gap-2">
-                          <CheckCircle2 className="h-3.5 w-3.5" /> Suggested Fixes
+                        <p className="text-[12px] font-semibold text-zinc-400 uppercase tracking-wider mb-2 flex items-center gap-2">
+                          <FileCode className="h-3.5 w-3.5 text-amber-400" /> Affected Files &amp; Code Evidence
+                        </p>
+                        <div className="space-y-3">
+                          {aiAnalysis.codeEvidence.map((ev: any, idx: number) => (
+                            <div key={idx} className="rounded-lg border border-zinc-800 bg-[#101013] overflow-hidden">
+                              <div className="flex items-center justify-between px-3.5 py-2 bg-[#1a1a20] border-b border-zinc-800">
+                                <span className="font-mono text-xs text-zinc-200 font-medium">
+                                  {ev.filePath || 'Source snippet'}{ev.line ? ` : line ${ev.line}` : ''}
+                                </span>
+                              </div>
+                              {ev.snippet && (
+                                <pre className="p-3.5 text-[12.5px] font-mono text-zinc-200 overflow-x-auto bg-black/50 leading-5">
+                                  <code>{ev.snippet}</code>
+                                </pre>
+                              )}
+                              {ev.explanation && (
+                                <div className="px-3.5 py-2.5 text-[13px] text-zinc-300 border-t border-zinc-800/70 bg-[#121216] leading-relaxed">
+                                  {ev.explanation}
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Cross-File / Dependency Impact */}
+                    {Array.isArray(aiAnalysis.crossFileImpact) && aiAnalysis.crossFileImpact.length > 0 && (
+                      <div>
+                        <p className="text-[12px] font-semibold text-zinc-400 uppercase tracking-wider mb-2">
+                          Cross-File &amp; Dependency Impact
                         </p>
                         <ul className="space-y-2">
-                          {aiAnalysis.suggestedFixes.map((fix: string, idx: number) => (
-                            <li key={idx} className="flex gap-3 text-[14px] text-zinc-300 bg-black/40 p-3 rounded-lg border border-zinc-800/50">
-                              <span className="text-indigo-400 font-bold">{idx + 1}.</span> {fix}
+                          {aiAnalysis.crossFileImpact.map((impact: string, idx: number) => (
+                            <li key={idx} className="flex gap-2.5 text-[13.5px] text-zinc-300 bg-[#101013] p-3 rounded-lg border border-zinc-800 leading-relaxed">
+                              <span className="text-amber-400 font-bold shrink-0">•</span>
+                              <span>{impact}</span>
                             </li>
                           ))}
                         </ul>
                       </div>
                     )}
 
+                    {/* Suggested Fixes & AI PR Plan */}
+                    {aiAnalysis.suggestedFixes && aiAnalysis.suggestedFixes.length > 0 && (
+                      <div>
+                        <p className="text-[12px] font-semibold text-emerald-400 uppercase tracking-wider mb-2 flex items-center gap-2">
+                          <CheckCircle2 className="h-3.5 w-3.5" /> Recommended Resolution Steps
+                        </p>
+                        <ul className="space-y-2">
+                          {aiAnalysis.suggestedFixes.map((fix: string, idx: number) => (
+                            <li key={idx} className="flex gap-3 text-[13.5px] text-zinc-200 bg-[#101013] p-3 rounded-lg border border-zinc-800 leading-relaxed">
+                              <span className="text-indigo-400 font-bold shrink-0">{idx + 1}.</span>
+                              <span>{fix}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    {/* AI Fix Plan Preview */}
+                    {aiAnalysis.canAutoFix && aiAnalysis.fixPlan?.targetFiles?.length > 0 && !fixPrData && (
+                      <div className="rounded-lg border border-emerald-800/60 bg-emerald-950/20 p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                          <p className="text-xs font-semibold text-emerald-400 uppercase tracking-wider flex items-center gap-2">
+                            <Wrench className="h-3.5 w-3.5" /> AI Auto-Fix Patch Plan
+                          </p>
+                          <span className="text-xs text-zinc-400">
+                            Will validate syntax before opening GitHub PR
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-2 mb-3">
+                          {aiAnalysis.fixPlan.targetFiles.map((tf: string, idx: number) => (
+                            <span key={idx} className="font-mono text-xs px-2.5 py-1 rounded bg-[#141417] border border-zinc-700 text-zinc-200">
+                              {tf}
+                            </span>
+                          ))}
+                        </div>
+                        {Array.isArray(aiAnalysis.fixPlan.changes) && aiAnalysis.fixPlan.changes.length > 0 && (
+                          <ul className="space-y-1.5 text-[13px] text-zinc-300">
+                            {aiAnalysis.fixPlan.changes.map((c: string, idx: number) => (
+                              <li key={idx} className="flex gap-2">
+                                <span className="text-emerald-400">→</span>
+                                <span>{c}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    )}
+
                     {/* PR Result Card */}
                     {(fixPrData || aiAnalysis.fixStatus === 'pr_created') && (
-                      <div className="mt-6 p-5 rounded-lg bg-emerald-950/30 border border-emerald-500/30">
-                        <div className="flex items-center gap-2 text-emerald-400 font-bold mb-3 text-lg">
-                          <CheckCircle2 className="h-5 w-5" /> Fix PR Created Successfully!
+                      <div className="p-5 rounded-lg bg-emerald-950/30 border border-emerald-600/40">
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                          <div className="flex items-center gap-2 text-emerald-400 font-bold text-base">
+                            <CheckCircle2 className="h-5 w-5" />
+                            Fix PR Created {fixPrData?.pullRequestNumber ? `(#${fixPrData.pullRequestNumber})` : ''}
+                          </div>
+                          {fixPrData?.branchName && (
+                            <span className="font-mono text-xs px-2.5 py-1 rounded bg-black/50 border border-zinc-700 text-zinc-300">
+                              {fixPrData.branchName}
+                            </span>
+                          )}
                         </div>
-                        <p className="text-[14px] text-zinc-300 mb-5 leading-relaxed">
-                          DeployAI has created a new GitHub branch and opened a pull request with the fix. Review and merge it, then retry your deployment.
+                        <p className="text-[13.5px] text-zinc-300 mb-4 leading-relaxed">
+                          DeployAI patched and syntax-verified the affected repository files on a new branch and opened a Pull Request. Review and merge it on GitHub, then redeploy.
                         </p>
-                        
-                        {fixPrData?.pullRequestUrl ? (
-                          <a 
-                            href={fixPrData.pullRequestUrl} 
-                            target="_blank" 
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-2 rounded-md bg-emerald-500/10 border border-emerald-500/30 px-4 py-2 text-sm font-medium text-emerald-400 hover:bg-emerald-500/20 transition-colors"
-                          >
-                            Review PR on GitHub <ExternalLink className="h-4 w-4" />
-                          </a>
-                        ) : (
-                          <p className="text-[13px] text-zinc-500 italic">Refresh to view PR link or check your GitHub repo.</p>
+
+                        {Array.isArray(fixPrData?.filesChanged) && fixPrData.filesChanged.length > 0 && (
+                          <div className="flex flex-wrap gap-2 mb-4">
+                            {fixPrData.filesChanged.map((fc: string, idx: number) => (
+                              <span key={idx} className="font-mono text-xs px-2.5 py-1 rounded bg-[#141417] border border-emerald-800/50 text-emerald-300">
+                                {fc}
+                              </span>
+                            ))}
+                          </div>
                         )}
                         
-                        <div className="mt-5 pt-5 border-t border-emerald-500/10 flex items-center gap-3">
+                        <div className="flex flex-wrap items-center gap-3">
+                          {fixPrData?.pullRequestUrl ? (
+                            <a 
+                              href={fixPrData.pullRequestUrl} 
+                              target="_blank" 
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-2 rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500 transition-colors"
+                            >
+                              Review PR on GitHub <ExternalLink className="h-4 w-4" />
+                            </a>
+                          ) : (
+                            <p className="text-[13px] text-zinc-400 italic">Open your GitHub repository Pull Requests tab to review.</p>
+                          )}
+
                           <button 
                             onClick={handleRetryDeployment}
                             disabled={retrying}
@@ -1141,48 +1331,59 @@ export default function DeploymentDetailsPage() {
                             {retrying ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
                             Retry After Merge
                           </button>
+
+                          <button
+                            onClick={() => handleCreateFixPr(true)}
+                            disabled={creatingFix}
+                            className="flex items-center gap-2 rounded-md bg-[#232329] border border-zinc-700 px-3.5 py-2 text-[13px] font-medium text-zinc-300 hover:text-white hover:bg-zinc-800 disabled:opacity-50 transition-colors"
+                          >
+                            {creatingFix ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <GitPullRequest className="h-3.5 w-3.5" />}
+                            Generate Fresh PR
+                          </button>
                         </div>
                       </div>
                     )}
                     
-                    <div className="flex gap-4 pt-4 border-t border-indigo-500/10 items-center justify-between">
-                      <div className="flex gap-6">
+                    <div className="flex flex-wrap gap-4 pt-4 border-t border-zinc-800 items-center justify-between">
+                      <div className="flex flex-wrap gap-6">
                         {aiAnalysis.severity && (
                           <div className="flex flex-col gap-1">
                             <span className="text-zinc-500 text-[11px] uppercase tracking-wider font-semibold">Severity</span>
-                            <span className={`capitalize font-medium text-[13px] ${aiAnalysis.severity === 'high' ? 'text-red-400' : aiAnalysis.severity === 'medium' ? 'text-yellow-400' : 'text-indigo-400'}`}>
+                            <span className={`capitalize font-medium text-[13px] ${aiAnalysis.severity === 'high' ? 'text-red-400' : aiAnalysis.severity === 'medium' ? 'text-amber-400' : 'text-indigo-400'}`}>
                               {aiAnalysis.severity}
                             </span>
                           </div>
                         )}
                         <div className="flex flex-col gap-1">
-                          <span className="text-zinc-500 text-[11px] uppercase tracking-wider font-semibold">Auto-fix</span>
+                          <span className="text-zinc-500 text-[11px] uppercase tracking-wider font-semibold">Auto-Fix PR</span>
                           <span className={`font-medium text-[13px] ${aiAnalysis.canAutoFix ? 'text-emerald-400' : 'text-zinc-400'}`}>
-                            {aiAnalysis.canAutoFix ? 'Possible' : 'Not Available'}
+                            {aiAnalysis.canAutoFix ? 'Ready via GitHub PR' : 'Manual Action Required'}
                           </span>
                         </div>
                       </div>
 
-                      {/* Action buttons */}
-                      {aiAnalysis.userAction === 'create_fix_pr' && aiAnalysis.canAutoFix && aiAnalysis.fixStatus !== 'pr_created' && !fixPrData && (
-                        <button 
-                          onClick={handleCreateFixPr}
-                          disabled={creatingFix}
-                          className="flex items-center gap-2 rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500 disabled:opacity-50 transition-colors shadow-lg shadow-emerald-500/20"
-                        >
-                          {creatingFix ? <><Loader2 className="h-4 w-4 animate-spin" /> Generating...</> : <>Create Fix PR</>}
-                        </button>
-                      )}
-                      {(aiAnalysis.userAction === 'retry' || !aiAnalysis.userAction) && !aiAnalysis.canAutoFix && aiAnalysis.failureCategory !== 'platform_internal_bug' && (
-                        <button 
-                          onClick={handleRetryDeployment}
-                          disabled={retrying}
-                          className="flex items-center gap-2 rounded-md bg-zinc-800 border border-zinc-700 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 transition-colors"
-                        >
-                          {retrying ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-                          Retry Deployment
-                        </button>
-                      )}
+                      {/* Bottom action buttons */}
+                      <div className="flex items-center gap-2.5">
+                        {aiAnalysis.canAutoFix && aiAnalysis.fixStatus !== 'pr_created' && !fixPrData && (
+                          <button 
+                            onClick={() => handleCreateFixPr(false)}
+                            disabled={creatingFix}
+                            className="flex items-center gap-2 rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-50 transition-colors"
+                          >
+                            {creatingFix ? <><Loader2 className="h-4 w-4 animate-spin" /> Fixing &amp; Raising PR...</> : <><GitPullRequest className="h-4 w-4" /> Fix with AI &amp; Raise PR</>}
+                          </button>
+                        )}
+                        {aiAnalysis.failureCategory !== 'platform_internal_bug' && (
+                          <button 
+                            onClick={handleRetryDeployment}
+                            disabled={retrying}
+                            className="flex items-center gap-2 rounded-md bg-[#232329] border border-zinc-700 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 transition-colors"
+                          >
+                            {retrying ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                            Retry Deployment
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>

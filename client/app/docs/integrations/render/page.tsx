@@ -60,6 +60,18 @@ export default function RenderDocsPage() {
       ]}
       previous={{ label: "Vercel", href: "/docs/integrations/vercel" }}
       next={{ label: "Netlify", href: "/docs/integrations/netlify" }}
+      whatItUnlocks={[
+        { capability: "Backend Web Service Deployments", detail: "Provisions Node.js, Express, FastAPI, Django, and Go services automatically from your backend root folder." },
+        { capability: "Dynamic Backend URL Extraction", detail: "Captures your live `*.onrender.com` HTTPS endpoint automatically and injects it into Frontend builds." },
+        { capability: "Secret Sync & Live CORS Updates", detail: "Pushes Backend secrets & updates `CLIENT_URL` automatically after Frontend deployment succeeds." },
+      ]}
+      settingsFormExample={[
+        { field: "Render API Key Input", whatToEnter: "Paste your Account API Key created at dashboard.render.com/settings/api", example: "rnd_a1b2c3d4e5f6g7h8i9j0..." },
+      ]}
+      troubleshooting={[
+        { issue: "Deploy succeeds on build but times out / returns 502 Bad Gateway?", solution: "Render requires your server to listen on `process.env.PORT` AND bind host `'0.0.0.0'` (`app.listen(process.env.PORT || 5000, '0.0.0.0')`)." },
+        { issue: "CORS error when Vercel frontend calls Render backend?", solution: "Ensure `CLIENT_URL` is added to Backend Env Variables with Auto-Inject Live Frontend URL enabled, and strip any trailing `/` inside your CORS origin check." },
+      ]}
     />
   );
 }

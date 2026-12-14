@@ -516,11 +516,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-2 flex-nowrap shrink-0">
             <select
               value={windowRange}
               onChange={(e) => setWindowRange(e.target.value as WindowFilter)}
-              className="bg-[#232329] border border-zinc-700 rounded-xl px-3.5 py-2 text-[13px] font-semibold text-white outline-none cursor-pointer"
+              className="bg-[#232329] border border-zinc-700 rounded-xl pl-3 pr-7 h-9 xl:h-10 text-[12.5px] xl:text-[13px] font-semibold text-white outline-none cursor-pointer whitespace-nowrap"
             >
               <option value="1h">Last 1 Hour</option>
               <option value="24h">Last 24 Hours</option>
@@ -532,13 +532,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <button
                 type="button"
                 onClick={() => setShowOnboarding((p) => !p)}
-                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-[13px] font-semibold transition-colors ${
+                className={`inline-flex items-center gap-1.5 h-9 xl:h-10 px-3 rounded-xl border text-[12.5px] xl:text-[13px] font-semibold whitespace-nowrap transition-colors ${
                   showOnboarding
                     ? "bg-white text-black border-white"
                     : "bg-[#232329] hover:bg-[#2d2d35] border-zinc-700 text-white"
                 }`}
               >
-                <BookOpen className="h-4 w-4" />
+                <BookOpen className="h-4 w-4 shrink-0" />
                 {showOnboarding ? "Back to Metrics" : "SDK Setup"}
               </button>
             )}
@@ -547,10 +547,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               type="button"
               onClick={() => loadTelemetry(true)}
               disabled={loading}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white hover:bg-zinc-200 text-black text-[13px] font-semibold transition-colors disabled:opacity-50"
+              title="Refresh"
+              aria-label="Refresh"
+              className="inline-flex items-center justify-center h-9 w-9 xl:h-10 xl:w-10 rounded-xl bg-white hover:bg-zinc-200 text-black shrink-0 transition-colors disabled:opacity-50"
             >
               <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-              {loading && bundle ? "Updating..." : "Refresh"}
             </button>
           </div>
         </div>
@@ -779,7 +780,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5 xl:gap-4">
                 {(["LCP", "INP", "CLS", "FCP", "TTFB"] as VitalName[]).map((name) => {
                   const stat = activeVitalsMap[name];
                   const meta = METRIC_META[name];
@@ -793,18 +794,18 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                       key={name}
                       type="button"
                       onClick={() => setSelectedMetric(name)}
-                      className={`text-left rounded-2xl border p-5 flex flex-col justify-between transition-colors ${
+                      className={`text-left rounded-2xl border p-3.5 xl:p-5 flex flex-col justify-between min-w-0 transition-colors ${
                         isSelected
                           ? "bg-[#1a1a20] border-zinc-500"
                           : "bg-[#141417] border-zinc-800 hover:border-zinc-700"
                       }`}
                     >
                       <div>
-                        <div className="flex items-center justify-between gap-2 mb-3">
-                          <span className="text-[14px] font-bold text-white">{name}</span>
+                        <div className="flex items-center justify-between gap-1.5 mb-2 xl:mb-3">
+                          <span className="text-[13px] xl:text-[14px] font-bold text-white">{name}</span>
                           {stat && (
                             <span
-                              className={`px-2.5 py-0.5 rounded-md text-[11px] font-semibold ${getSolidRatingBadge(
+                              className={`px-2 py-0.5 rounded-md text-[10px] xl:text-[11px] font-semibold whitespace-nowrap ${getSolidRatingBadge(
                                 stat.rating
                               )}`}
                             >
@@ -812,7 +813,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                             </span>
                           )}
                         </div>
-                        <div className="text-2xl font-bold text-white tabular-nums">
+                        <div className="text-xl xl:text-2xl font-bold text-white tabular-nums">
                           {formatMetricValue(name, stat?.value)}
                         </div>
                         <div className="text-[12px] text-zinc-400 mt-1">{meta.title}</div>

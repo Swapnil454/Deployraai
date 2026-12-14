@@ -357,7 +357,7 @@ export default function ProjectsPage() {
               )}
             </div>
           ) : viewMode === 'grid' ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5 xl:gap-5">
               {projects.map((project: any) => {
                 const liveUrl = getProjectLiveUrl(project);
                 const platforms = getProjectPlatforms(project);
@@ -367,17 +367,17 @@ export default function ProjectsPage() {
                 return (
                   <div 
                     key={project._id} 
-                    className="group flex flex-col justify-between rounded-2xl border border-zinc-800 bg-[#141417] hover:border-zinc-600 transition-colors cursor-pointer p-5 min-h-[224px]"
+                    className="group flex flex-col justify-between rounded-2xl border border-zinc-800 bg-[#141417] hover:border-zinc-600 transition-colors cursor-pointer p-4 xl:p-5 min-h-[196px] xl:min-h-[224px]"
                     onClick={() => router.push(targetPath)}
                   >
                     <div>
-                      <div className="flex items-start justify-between gap-3 mb-4">
-                        <div className="flex items-center gap-3.5 min-w-0">
-                          <div className="h-11 w-11 shrink-0 flex items-center justify-center overflow-hidden rounded-xl border border-zinc-700 bg-[#1a1a20]">
+                      <div className="flex items-start justify-between gap-2.5 xl:gap-3 mb-3 xl:mb-4">
+                        <div className="flex items-center gap-2.5 xl:gap-3.5 min-w-0">
+                          <div className="h-9 w-9 xl:h-11 xl:w-11 shrink-0 flex items-center justify-center overflow-hidden rounded-xl border border-zinc-700 bg-[#1a1a20]">
                             <ProjectAvatar project={project} />
                           </div>
                           <div className="min-w-0">
-                            <h3 className="font-bold text-white text-[17px] group-hover:text-indigo-400 transition-colors leading-snug truncate">
+                            <h3 className="font-bold text-white text-[15px] xl:text-[17px] group-hover:text-indigo-400 transition-colors leading-snug truncate">
                               {project.repoName}
                             </h3>
                             {liveUrl ? (

@@ -46,6 +46,7 @@ import {
 } from "../services/providers/vercel.service.js";
 import { checkBackendHealth, checkFrontendHealth, checkCors } from "../services/healthCheck.service.js";
 import { sanitizeDeploymentLogs } from "../utils/sanitizeLogs.js";
+import { analyzeDeploymentFailure } from "../services/deploymentFailureAnalyzer.service.js";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 // Helper to construct a log entry
 const createLog = (level, step, message, metadata = {}) => ({
@@ -388,6 +389,14 @@ export const getDeployment = async (req, res) => {
        if (ds.backendDomain) deploymentObj.customDomains.push({ type: 'backend', url: `https://${ds.backendDomain}`, status: ds.backendVerification });
     });
 
+    const FixPullRequest = (await import('../models/FixPullRequest.js')).default;
+    const latestFixPr = await FixPullRequest.findOne({ deploymentId: deployment._id, userId: req.user.userId })
+      .sort({ createdAt: -1 })
+      .lean();
+    if (latestFixPr) {
+      deploymentObj.fixPr = latestFixPr;
+    }
+
     res.json(deploymentObj);
   } catch (error) {
     console.error("Get deployment error:", error);
@@ -723,6 +732,7 @@ export const syncDeployment = async (req, res) => {
 export const explainDeploymentError = async (req, res) => {
   try {
     const { deploymentId } = req.params;
+    const force = Boolean(req.body?.force || req.query?.force === 'true');
     const deployment = await Deployment.findById(deploymentId);
     
     if (!deployment) return res.status(404).json({ error: "Deployment not found" });
@@ -731,233 +741,34 @@ export const explainDeploymentError = async (req, res) => {
       return res.status(400).json({ error: "Explanation is only available for failed or warning deployments" });
     }
 
-    if (deployment.aiAnalysis && deployment.aiAnalysis.summary) {
-       return res.json({ success: true, aiAnalysis: deployment.aiAnalysis });
+    if (!force && deployment.aiAnalysis && deployment.aiAnalysis.summary && deployment.aiAnalysis.technicalRootCause) {
+      return res.json({
+        success: true,
+        aiAnalysis: deployment.aiAnalysis,
+        logs: deployment.logs || [],
+        providerLogsFetched: Boolean(deployment.aiAnalysis.providerLogsFetched)
+      });
     }
 
     if (!process.env.GEMINI_API_KEY) {
-       return res.status(400).json({ error: "AI Provider not configured. Please add GEMINI_API_KEY." });
+      return res.status(400).json({ error: "AI Provider not configured. Please add GEMINI_API_KEY." });
     }
 
-    const sanitizedLogs = sanitizeDeploymentLogs(deployment.logs || []);
-    const logString = sanitizedLogs.map(l => `[${l.level}] ${l.step}: ${l.message}`).join('\n');
-
-    const { isPlatformInternalBug, extractErrorStack } = await import('../utils/extractErrorStack.js');
-    if (isPlatformInternalBug(deployment.logs || [])) {
-       const { default: PlatformBugReport } = await import('../models/PlatformBugReport.js');
-       
-       const stackTrace = extractErrorStack(deployment.logs || [], deployment.finalSummary?.failureReason);
-       
-       const aiAnalysis = {
-         summary: "DeployAI encountered an internal function reference error or missing component.",
-         likelyCause: "An internal bug occurred within the DeployAI platform during this deployment step.",
-         failedStep: deployment.finalSummary?.failedStep || 'Unknown',
-         suggestedFixes: ["A bug report has been generated. Our engineering team has been notified.", "Please try deploying again later or contact support."],
-         severity: "high",
-         canAutoFix: false,
-         fixType: "unknown",
-         failureCategory: "platform_internal_bug",
-         userAction: "contact_support",
-         generatedAt: new Date()
-       };
-
-       deployment.aiAnalysis = aiAnalysis;
-       await deployment.save();
-
-       await PlatformBugReport.create({
-         userId: req.user.userId,
-         projectId: deployment.projectId,
-         deploymentId: deployment._id,
-         errorMessage: stackTrace.split('\n')[0] || "Internal Platform Error",
-         stackTraceSanitized: stackTrace,
-         sanitizedLogs: sanitizedLogs,
-         failedStep: deployment.finalSummary?.failedStep || 'Unknown',
-       });
-
-       return res.json({ success: true, aiAnalysis });
-    }
-
-    if (logString.includes("Render deployment is not available in this version")) {
-       const aiAnalysis = {
-         summary: "Render backend deployment is not yet supported in this version.",
-         likelyCause: "Render automation is still under development.",
-         failedStep: "backend_deployment",
-         suggestedFixes: ["Go to project configuration.", "Change backend platform to Railway.", "Save and deploy again."],
-         severity: "medium",
-         canAutoFix: false,
-         fixType: "unknown",
-         failureCategory: "provider_issue",
-         userAction: "update_config",
-         generatedAt: new Date()
-       };
-       deployment.aiAnalysis = aiAnalysis;
-       await deployment.save();
-       return res.json({ success: true, aiAnalysis });
-    }
-
-    const Project = (await import('../models/Project.js')).default;
-    const project = await Project.findById(deployment.projectId);
-
-    if (project && project.analysis?.backend?.dependencies?.mongoose) {
-       const hasMongoUri = project.configuration?.envVariables?.backend?.some(e => e.key === 'MONGO_URI');
-       if (!hasMongoUri && (logString.toLowerCase().includes('mongo') || logString.toLowerCase().includes('database') || logString.toLowerCase().includes('timeout'))) {
-         const aiAnalysis = {
-           summary: "Missing database connection string.",
-           likelyCause: "The backend uses Mongoose but MONGO_URI is missing from the environment variables.",
-           failedStep: "health_check",
-           suggestedFixes: ["Go to project configuration.", "Add MONGO_URI to backend environment variables.", "Redeploy."],
-           severity: "high",
-           canAutoFix: false,
-           fixType: "unknown",
-           failureCategory: "config_issue",
-           userAction: "update_config",
-           configFixSuggestion: {
-             fieldPath: "configuration.envVariables.backend.MONGO_URI",
-             currentValue: null,
-             suggestedValue: "",
-             reason: "MONGO_URI is required for MongoDB/Mongoose backend deployment.",
-             confidence: "high"
-           },
-           generatedAt: new Date()
-         };
-         deployment.aiAnalysis = aiAnalysis;
-         await deployment.save();
-         return res.json({ success: true, aiAnalysis });
-       }
-    }
-
-    const prompt = `You are an AI deployment assistant. Analyze the failed deployment and return ONLY valid JSON.
-Do not wrap it in markdown code blocks. Just return the raw JSON object.
-
-Deployment Type: ${deployment.type}
-Status: ${deployment.status}
-Failed Step: ${deployment.finalSummary?.failedStep || 'Unknown'}
-Frontend URL: ${deployment.finalSummary?.frontendUrl ? 'available' : 'missing'}
-Backend URL: ${deployment.finalSummary?.backendUrl ? 'available' : 'missing'}
-
-Health Checks:
-Backend: ${deployment.healthCheck?.backend?.status || 'N/A'}
-Frontend: ${deployment.healthCheck?.frontend?.status || 'N/A'}
-CORS: ${deployment.healthCheck?.cors?.status || 'N/A'}
-Database: ${deployment.healthCheck?.database?.status || 'N/A'}
-
-Logs:
-${logString}
-
-Task:
-Explain the failure in simple language and suggest practical fixes for a developer.
-Also classify the error strictly into one of the following failure categories:
-1. repo_issue: Problem is inside the user's GitHub repo (e.g., compilation error, syntax error, missing package, missing /health, CORS).
-2. config_issue: Problem is from user deployment config (e.g., missing env vars, wrong build command).
-3. provider_issue: Problem is from the hosting provider (e.g., token expired, quota exceeded).
-4. unknown: Unclear origin.
-
-Assign the most appropriate userAction based on the failureCategory:
-- repo_issue: "create_fix_pr" (if auto-fixable) or "retry"
-- config_issue: "update_config"
-- provider_issue: "reconnect_provider" or "retry"
-- unknown: "retry"
-
-If the failure is specifically a missing backend health route (/health missing), set fixType to "missing_health_route".
-If the failure is specifically a missing or wrong CORS configuration preventing frontend from calling backend, set fixType to "cors_origin".
-If the failure is a compilation error, syntax error, missing npm package, or TypeScript error in the user's code, set fixType to "build_error".
-If the failure is a backend port binding error where the server hardcodes a port instead of using process.env.PORT, set fixType to "port_binding_error".
-For ONLY these FOUR issues (missing_health_route, cors_origin, build_error, port_binding_error), set canAutoFix to true and provide a fixPlan. 
-For "build_error", you MUST populate fixPlan.targetFiles with the specific file(s) that need fixing based on the build logs (e.g. "client/src/App.js", "client/package.json").
-For all other issues, set canAutoFix to false, fixType to "unknown" and fixPlan to null.
-
-If failureCategory is "config_issue", you MUST provide a configFixSuggestion. 
-A configFixSuggestion targets a specific field in the project's configuration to update.
-Allowed field paths: "configuration.backendStartCommand", "configuration.frontendBuildCommand", "configuration.frontendRoot", "configuration.backendRoot".
-Do NOT suggest values for sensitive environment variables (set suggestedValue to "").
-
-Response MUST match this exact JSON schema:
-{
-  "summary": "String",
-  "likelyCause": "String",
-  "failedStep": "String",
-  "suggestedFixes": ["String", "String"],
-  "severity": "low" | "medium" | "high",
-  "canAutoFix": Boolean,
-  "fixType": "missing_health_route" | "cors_origin" | "build_error" | "port_binding_error" | "unknown",
-  "fixPlan": {
-    "targetFiles": ["String"],
-    "changes": ["String"]
-  } | null,
-  "failureCategory": "repo_issue" | "config_issue" | "provider_issue" | "platform_internal_bug" | "unknown",
-  "userAction": "create_fix_pr" | "update_config" | "reconnect_provider" | "contact_support" | "retry",
-  "configFixSuggestion": {
-    "fieldPath": "String",
-    "currentValue": "String | null",
-    "suggestedValue": "String | null",
-    "reason": "String",
-    "confidence": "low" | "medium" | "high"
-  } | null
-}`;
-
-    const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-
-    const generateWithRetry = async (promptText) => {
-      const fallbackModels = ["gemini-2.5-flash", "gemini-3.6-flash", "gemini-flash-latest"];
-      for (const modelName of fallbackModels) {
-        const currentModel = genAI.getGenerativeModel({ model: modelName });
-        for (let i = 0; i < 2; i++) {
-          try {
-            return await currentModel.generateContent(promptText);
-          } catch (err) {
-            if (err.status === 503 || err.status === 429) {
-              console.log(`[AI Analysis] API error ${err.status} with ${modelName}, retrying in ${(i + 1) * 2} seconds...`);
-              await new Promise(res => setTimeout(res, (i + 1) * 2000));
-            } else {
-              throw err;
-            }
-          }
-        }
-      }
-      throw new Error("All Gemini models exhausted or failed with 503/429");
-    };
-
-    const result = await generateWithRetry(prompt);
-    const usageMeta = result?.response?.usageMetadata || {};
-    await trackAiUsage(req.user.userId, deployment.projectId, 'deployment_analysis', {
-      tokensUsed: Number(usageMeta.totalTokenCount || 0) || undefined,
-      promptTokens: Number(usageMeta.promptTokenCount || 0) || undefined,
-      completionTokens: Number(usageMeta.candidatesTokenCount || 0) || undefined,
+    const { aiAnalysis, refreshedLogs, providerLogsFetched } = await analyzeDeploymentFailure({
+      deployment,
+      userId: req.user.userId,
+      force
     });
 
-    let jsonText = result.response.text().trim();
-    
-    const blockMatch = jsonText.match(/```(?:json)?\n([\s\S]*?)```/);
-    if (blockMatch) {
-       jsonText = blockMatch[1].trim();
-    } else {
-       jsonText = jsonText.replace(/^```(?:json)?\n?/, "").replace(/```$/, "").trim();
-    }
-
-    let aiAnalysis;
-    try {
-      aiAnalysis = JSON.parse(jsonText);
-      aiAnalysis.generatedAt = new Date();
-    } catch (e) {
-      console.error("AI JSON parse error:", e, "Text:", jsonText);
-      aiAnalysis = {
-         summary: "Deployment failed, but AI explanation could not be parsed.",
-         likelyCause: "Unknown configuration or runtime error.",
-         failedStep: deployment.finalSummary?.failedStep || "unknown",
-         suggestedFixes: ["Check the logs manually.", "Verify environment variables."],
-         severity: "medium",
-         canAutoFix: false,
-         generatedAt: new Date()
-      };
-    }
-
-    deployment.aiAnalysis = aiAnalysis;
-    await deployment.save();
-
-    res.json({ success: true, aiAnalysis });
+    res.json({
+      success: true,
+      aiAnalysis,
+      logs: refreshedLogs,
+      providerLogsFetched
+    });
   } catch (error) {
     console.error("Explain error:", error);
-    res.status(500).json({ error: "Failed to generate AI explanation" });
+    res.status(500).json({ error: error.message || "Failed to generate AI explanation" });
   }
 };
 

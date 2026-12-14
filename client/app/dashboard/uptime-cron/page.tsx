@@ -1131,20 +1131,20 @@ function SummaryBar({ monitors }: { monitors: Monitor[] }) {
 
   return (
     <div
-      className={`mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3 ${
-        pending > 0 ? "lg:grid-cols-6" : "lg:grid-cols-5"
+      className={`mb-5 grid grid-cols-2 gap-2.5 xl:gap-3 ${
+        pending > 0 ? "md:grid-cols-6" : "md:grid-cols-5"
       }`}
     >
       {stats.map(({ label, value, color, dot }) => (
         <div
           key={label}
-          className="rounded-xl border border-zinc-700/75 bg-[#18181b] px-4 py-4 shadow-sm transition-colors hover:border-zinc-600"
+          className="rounded-xl border border-zinc-700/75 bg-[#18181b] px-3 py-3 xl:px-4 xl:py-4 shadow-sm transition-colors hover:border-zinc-600 min-w-0"
         >
-          <div className="flex items-center gap-2 text-[11.5px] font-medium text-zinc-300">
-            <span className={`h-2 w-2 rounded-full ${dot}`} />
-            <span>{label}</span>
+          <div className="flex items-center gap-1.5 xl:gap-2 text-[11px] xl:text-[11.5px] font-medium text-zinc-300">
+            <span className={`h-2 w-2 rounded-full shrink-0 ${dot}`} />
+            <span className="truncate">{label}</span>
           </div>
-          <div className={`mt-2 text-2xl font-bold tracking-tight tabular-nums ${color}`}>{value}</div>
+          <div className={`mt-1.5 xl:mt-2 text-lg xl:text-2xl font-bold tracking-tight tabular-nums ${color}`}>{value}</div>
         </div>
       ))}
     </div>

@@ -284,7 +284,7 @@ export default function MonitoringProjectSelectorPage() {
         )}
 
         {/* Top KPI Strip */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 xl:gap-4">
           <div className="rounded-2xl border border-zinc-800 bg-[#141417] p-5">
             <div className="flex items-center justify-between text-xs font-semibold text-zinc-400 mb-2">
               <span>Projects / Monitors</span>

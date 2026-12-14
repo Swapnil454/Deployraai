@@ -75,6 +75,7 @@ export const startFrontendProviderDeployment = async (deployment, project, injec
   let providerServiceId = project.configuration.vercelProjectId;
   let deploymentUrl;
   let dashboardUrl;
+  let providerDeploymentId = null;
   const safeRepoName = (project.repoName || 'app').toLowerCase().replace(/[^a-z0-9]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
   let projectName = `${safeRepoName}-deployra`;
   let installCommandPayload = project.configuration.installCommand;
@@ -89,6 +90,7 @@ export const startFrontendProviderDeployment = async (deployment, project, injec
       const deployRes = await triggerVercelDeploy(token, {
         name: projectName, projectId: providerServiceId, repoFullName: project.repoFullName, branch: project.selectedBranch
       });
+      providerDeploymentId = deployRes.id || deployRes.uid || null;
       deploymentUrl = deployRes.url ? `https://${deployRes.url}` : null;
     } catch (deployErr) {
       throw new Error('Vercel API trigger failed: ' + deployErr.message);
@@ -121,15 +123,20 @@ export const startFrontendProviderDeployment = async (deployment, project, injec
     const deployRes = await triggerVercelDeploy(token, {
       name: projectName, projectId: providerServiceId, repoFullName: project.repoFullName, branch: project.selectedBranch
     });
+    providerDeploymentId = deployRes.id || deployRes.uid || null;
     deploymentUrl = deployRes.url ? `https://${deployRes.url}` : null;
   }
 
   dashboardUrl = `https://vercel.com/${user.username}/${projectName}`;
   await Deployment.findByIdAndUpdate(deployment._id, {
-    providerServiceId, deploymentUrl, providerUrl: deploymentUrl, providerDashboardUrl: dashboardUrl
+    providerServiceId,
+    ...(providerDeploymentId ? { providerDeploymentId } : {}),
+    deploymentUrl,
+    providerUrl: deploymentUrl,
+    providerDashboardUrl: dashboardUrl
   });
 
-  return { token, providerServiceId, username: user.username, projectName };
+  return { token, providerServiceId, providerDeploymentId, username: user.username, projectName };
 };
 
 export const checkFrontendProviderStatus = async (deploymentId, token, providerServiceId, pollStartTime, username, projectName, domainSnapshot) => {
@@ -161,15 +168,34 @@ export const checkFrontendProviderStatus = async (deploymentId, token, providerS
     });
     return { done: true, status: 'completed', url: deploymentUrl, dashboardUrl };
   } else if (status === 'ERROR' || status === 'CANCELED') {
+    const failedVercelDeployId = latest.uid || latest.id;
     let errorMsg = `Vercel build failed with status: ${status}`;
+    const logLines = [];
     try {
-      const events = await getVercelDeploymentEvents(token, latest.uid || latest.id);
+      const events = await getVercelDeploymentEvents(token, failedVercelDeployId);
       if (events && events.length > 0) {
-        const logMsgs = events.map(e => e.text || e.message || JSON.stringify(e)).filter(Boolean);
-        if (logMsgs.length > 0) errorMsg += `\nLogs:\n${logMsgs.join('\n')}`;
+        for (const ev of events) {
+          const msg = ev.text || ev.payload?.text || ev.message || ev.payload?.info?.name;
+          if (msg && typeof msg === 'string' && msg.trim()) {
+            logLines.push(msg.trim());
+          }
+        }
+      }
+      if (latest.errorMessage) {
+        logLines.unshift(`Vercel Error: ${latest.errorMessage}${latest.errorCode ? ` (${latest.errorCode})` : ''}`);
       }
     } catch(e) {}
-    return { done: true, status: 'failed', error: errorMsg };
+
+    if (logLines.length > 0) {
+      errorMsg += `\nLogs:\n${logLines.slice(-120).join('\n')}`;
+    }
+
+    await Deployment.findByIdAndUpdate(deploymentId, {
+      ...(failedVercelDeployId ? { providerDeploymentId: failedVercelDeployId } : {}),
+      providerDashboardUrl: latest.inspectorUrl || `https://vercel.com/${username}/${projectName}`,
+    });
+
+    return { done: true, status: 'failed', error: errorMsg, logLines: logLines.slice(-120) };
   }
 
   return { done: false, status: status.toLowerCase() };
@@ -289,7 +315,10 @@ export const startBackendProviderDeployment = async (deployment, project, inject
     
     const dashboardUrl = `https://dashboard.render.com/web/${providerServiceId}`;
     await Deployment.findByIdAndUpdate(deployment._id, {
-       providerServiceId, providerUrl: dashboardUrl, providerDashboardUrl: dashboardUrl
+       providerServiceId,
+       ...(newDeployId ? { providerDeploymentId: newDeployId } : {}),
+       providerUrl: dashboardUrl,
+       providerDashboardUrl: dashboardUrl
     });
 
     return { platform: 'render', token, providerServiceId, newDeployId, dashboardUrl };
@@ -329,7 +358,30 @@ export const checkBackendProviderStatus = async (deploymentId, token, platform, 
       });
       return { done: true, status: 'completed', url: pollRenderUrl };
     } else if (st === 'build_failed' || st === 'update_failed' || st === 'canceled' || st === 'deactivated') {
-      return { done: true, status: 'failed', error: `Render build ${st}` };
+      const logLines = [];
+      try {
+        const url = process.env.RENDER_API_URL || 'https://api.render.com/v1';
+        const logsRes = await fetch(`${url}/services/${providerServiceId}/logs?limit=100`, {
+          headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+          signal: AbortSignal.timeout(10000),
+        });
+        if (logsRes.ok) {
+          const text = await logsRes.text();
+          try {
+            const parsed = JSON.parse(text);
+            const entries = Array.isArray(parsed) ? parsed : (parsed.logs || []);
+            for (const entry of entries) {
+              const msg = entry.message || entry.text || (typeof entry === 'string' ? entry : '');
+              if (msg && msg.trim()) logLines.push(msg.trim());
+            }
+          } catch {
+            text.split('\n').filter(Boolean).forEach((l) => logLines.push(l.trim()));
+          }
+        }
+      } catch (e) {}
+      const detail = deployStatus?.deploy?.finishedAt ? ` (${deployStatus.deploy.status})` : '';
+      const errorMsg = `Render build ${st}${detail}` + (logLines.length ? `\nLogs:\n${logLines.slice(-100).join('\n')}` : '');
+      return { done: true, status: 'failed', error: errorMsg, logLines: logLines.slice(-100) };
     }
     return { done: false, status: st };
   }

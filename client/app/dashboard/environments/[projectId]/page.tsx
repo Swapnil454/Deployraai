@@ -208,38 +208,38 @@ export default function ProjectEnvironmentsPage() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-2 flex-nowrap shrink-0 overflow-x-auto">
             <button
               type="button"
               onClick={handleExportEnv}
-              className="h-10 px-3.5 rounded-lg border border-zinc-700 bg-[#18181f] hover:bg-[#22222b] text-[13.5px] font-medium text-zinc-100 flex items-center gap-2 transition-colors"
+              className="h-9 xl:h-10 px-2.5 xl:px-3.5 rounded-lg border border-zinc-700 bg-[#18181f] hover:bg-[#22222b] text-[12.5px] xl:text-[13.5px] font-medium text-zinc-100 flex items-center gap-1.5 whitespace-nowrap transition-colors"
             >
-              <Download className="h-4 w-4" />
+              <Download className="h-3.5 w-3.5 xl:h-4 xl:w-4 shrink-0" />
               Export .env
             </button>
             <button
               type="button"
               onClick={() => handleSync("all")}
               disabled={syncing}
-              className="h-10 px-3.5 rounded-lg border border-zinc-700 bg-[#18181f] hover:bg-[#22222b] text-[13.5px] font-medium text-zinc-100 flex items-center gap-2 transition-colors disabled:opacity-50"
+              className="h-9 xl:h-10 px-2.5 xl:px-3.5 rounded-lg border border-zinc-700 bg-[#18181f] hover:bg-[#22222b] text-[12.5px] xl:text-[13.5px] font-medium text-zinc-100 flex items-center gap-1.5 whitespace-nowrap transition-colors disabled:opacity-50"
             >
-              <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`} />
+              <RefreshCw className={`h-3.5 w-3.5 xl:h-4 xl:w-4 shrink-0 ${syncing ? "animate-spin" : ""}`} />
               Sync to Provider
             </button>
             <button
               type="button"
               onClick={() => setRedeployModal({ isOpen: true, defaultTarget: "all" })}
-              className="h-10 px-3.5 rounded-lg border border-zinc-600 bg-[#1e1e26] hover:bg-[#272732] text-[13.5px] font-medium text-white flex items-center gap-2 transition-colors"
+              className="h-9 xl:h-10 px-2.5 xl:px-3.5 rounded-lg border border-zinc-600 bg-[#1e1e26] hover:bg-[#272732] text-[12.5px] xl:text-[13.5px] font-medium text-white flex items-center gap-1.5 whitespace-nowrap transition-colors"
             >
-              <Rocket className="h-4 w-4" />
+              <Rocket className="h-3.5 w-3.5 xl:h-4 xl:w-4 shrink-0" />
               Redeploy
             </button>
             <button
               type="button"
               onClick={() => setEditorState({ isOpen: true, mode: "add", variable: null })}
-              className="h-10 px-4 rounded-lg bg-white hover:bg-zinc-200 text-[14px] font-semibold text-black flex items-center gap-2 transition-colors"
+              className="h-9 xl:h-10 px-3 xl:px-4 rounded-lg bg-white hover:bg-zinc-200 text-[12.5px] xl:text-[14px] font-semibold text-black flex items-center gap-1.5 whitespace-nowrap transition-colors"
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-3.5 w-3.5 xl:h-4 xl:w-4 shrink-0" />
               Add Environment Variable
             </button>
           </div>
@@ -311,22 +311,22 @@ export default function ProjectEnvironmentsPage() {
         </div>
 
         {/* Filter Bar */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1fr_165px_185px_175px] gap-2.5">
-          <div className="relative">
-            <Search className="h-4 w-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-[minmax(150px,1fr)_auto_auto_auto] gap-2 lg:gap-2.5">
+          <div className="relative min-w-0">
+            <Search className="h-4 w-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search variables..."
-              className="w-full h-11 rounded-lg border border-zinc-800 bg-[#141418] pl-10 pr-4 text-[14.5px] text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-600"
+              className="w-full h-10 xl:h-11 rounded-lg border border-zinc-800 bg-[#141418] pl-9 pr-3 text-[13px] xl:text-[14.5px] text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-600"
             />
           </div>
 
           <select
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value as any)}
-            className="h-11 rounded-lg border border-zinc-800 bg-[#141418] px-3.5 text-[14px] font-medium text-zinc-100 focus:outline-none focus:border-zinc-600"
+            className="h-10 xl:h-11 rounded-lg border border-zinc-800 bg-[#141418] pl-3 pr-7 text-[12.5px] xl:text-[14px] font-medium text-zinc-100 focus:outline-none focus:border-zinc-600 whitespace-nowrap"
           >
             <option value="all">All Types</option>
             <option value="secret">Secret</option>
@@ -337,7 +337,7 @@ export default function ProjectEnvironmentsPage() {
           <select
             value={envFilter}
             onChange={(e) => setEnvFilter(e.target.value as any)}
-            className="h-11 rounded-lg border border-zinc-800 bg-[#141418] px-3.5 text-[14px] font-medium text-zinc-100 focus:outline-none focus:border-zinc-600"
+            className="h-10 xl:h-11 rounded-lg border border-zinc-800 bg-[#141418] pl-3 pr-7 text-[12.5px] xl:text-[14px] font-medium text-zinc-100 focus:outline-none focus:border-zinc-600 whitespace-nowrap"
           >
             <option value="all">All Environments</option>
             <option value="production">Production</option>
@@ -348,7 +348,7 @@ export default function ProjectEnvironmentsPage() {
           <select
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as any)}
-            className="h-11 rounded-lg border border-zinc-800 bg-[#141418] px-3.5 text-[14px] font-medium text-zinc-100 focus:outline-none focus:border-zinc-600"
+            className="h-10 xl:h-11 rounded-lg border border-zinc-800 bg-[#141418] pl-3 pr-7 text-[12.5px] xl:text-[14px] font-medium text-zinc-100 focus:outline-none focus:border-zinc-600 whitespace-nowrap"
           >
             <option value="updated">Last Updated</option>
             <option value="key_asc">Key A–Z</option>

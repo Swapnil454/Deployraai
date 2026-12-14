@@ -95,7 +95,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         collapsed={isSidebarCollapsed}
         onCollapsedChange={handleSidebarCollapsedChange}
       />
-      <main className="flex-1 min-w-0 flex flex-col h-screen overflow-y-auto relative">
+      <main className="dashboard-main flex-1 min-w-0 flex flex-col h-screen overflow-y-auto overflow-x-hidden relative">
         <Header
           projects={projects}
           isSidebarCollapsed={isSidebarCollapsed}

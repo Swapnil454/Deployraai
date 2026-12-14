@@ -157,38 +157,39 @@ export function SandboxesSnapshotsView() {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-5 text-zinc-100 font-sans antialiased">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-[30px] font-semibold tracking-tight text-white leading-tight">
+        <div className="min-w-0">
+          <h1 className="text-[24px] xl:text-[30px] font-semibold tracking-tight text-white leading-tight">
             Snapshots
           </h1>
-          <p className="text-[15.5px] text-zinc-300 mt-1">
+          <p className="text-[13.5px] xl:text-[15.5px] text-zinc-300 mt-1">
             Reusable workspace images containing your installed tools, dependencies, and project files.
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="flex items-center gap-2 flex-nowrap shrink-0">
           <Link
             href={overviewHref}
-            className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-[#15151c] hover:bg-[#1e1e28] px-4 py-2.5 text-[14.5px] font-medium text-white transition-colors"
+            className="inline-flex items-center gap-1.5 xl:gap-2 rounded-lg border border-zinc-700 bg-[#15151c] hover:bg-[#1e1e28] h-9 xl:h-10 px-3 xl:px-4 text-[13px] xl:text-[14.5px] font-medium text-white whitespace-nowrap transition-colors"
           >
-            <ArrowLeft className="h-4 w-4 text-zinc-300" />
+            <ArrowLeft className="h-4 w-4 text-zinc-300 shrink-0" />
             <span>Back to Overview</span>
           </Link>
 
           <button
             type="button"
             onClick={loadData}
-            className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-[#15151c] hover:bg-[#1e1e28] px-4 py-2.5 text-[14.5px] font-medium text-white transition-colors"
+            title="Refresh"
+            aria-label="Refresh"
+            className="inline-flex items-center justify-center rounded-lg border border-zinc-700 bg-[#15151c] hover:bg-[#1e1e28] h-9 w-9 xl:h-10 xl:w-10 text-white shrink-0 transition-colors"
           >
             <RefreshCw className={`h-4 w-4 text-sky-300 ${loading ? "animate-spin" : ""}`} />
-            <span>Refresh</span>
           </button>
 
           <Link
             href={overviewHref}
-            className="inline-flex items-center gap-2 rounded-lg bg-white hover:bg-zinc-200 text-black px-4.5 py-2.5 text-[14.5px] font-semibold transition-colors"
+            className="inline-flex items-center gap-1.5 xl:gap-2 rounded-lg bg-white hover:bg-zinc-200 text-black h-9 xl:h-10 px-3.5 xl:px-4.5 text-[13px] xl:text-[14.5px] font-semibold whitespace-nowrap transition-colors"
           >
-            <Box className="h-4 w-4" />
+            <Box className="h-4 w-4 shrink-0" />
             <span>Open Sandboxes</span>
           </Link>
         </div>

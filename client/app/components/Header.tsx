@@ -17,7 +17,9 @@ export default function Header() {
     pathname.startsWith("/register") ||
     pathname.startsWith("/signup") ||
     pathname.startsWith("/status-page") ||
-    pathname.startsWith("/admin");
+    pathname.startsWith("/admin") ||
+    pathname === "/docs" ||
+    pathname.startsWith("/docs/");
 
   useEffect(() => {
     if (isStandalonePage) return;
@@ -61,7 +63,7 @@ export default function Header() {
 
   const navLinks = [
     { label: "Product", href: "/product" },
-    { label: "Developers", href: "/docs/integrations" },
+    { label: "Developers", href: "/docs" },
     { label: "Resources", href: "/pricing" },
     { label: "Pricing", href: "/pricing" },
     { label: "Company", href: "/about" },

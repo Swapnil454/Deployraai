@@ -398,3 +398,76 @@ html[data-theme="light"] .home-theme-root input::placeholder {
   color: #94a3b8;
 }
 
+/* ═════════════════════════════════════════════════════════════════════════════
+   DASHBOARD RESPONSIVE SCALING FOR LAPTOP & COMPACT VIEWPORTS (ALL PAGES)
+   Proportionally reduces text, control heights & card spacing instead of forcing
+   premature multi-row wrapping or text clipping on 768px-1380px laptop screens.
+   ═════════════════════════════════════════════════════════════════════════════ */
+
+@media (min-width: 1024px) and (max-width: 1380px) {
+  html:has(.dashboard-main) {
+    font-size: 14px;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  html:has(.dashboard-main) {
+    font-size: 13px;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1380px) {
+  .dashboard-main [class*="text-[28px]"],
+  .dashboard-main [class*="text-[26px]"] {
+    font-size: 22px;
+    line-height: 1.25;
+  }
+
+  .dashboard-main [class*="text-[20px]"] {
+    font-size: 17px;
+  }
+
+  .dashboard-main [class*="text-[15px]"],
+  .dashboard-main [class*="text-[14.5px]"] {
+    font-size: 13px;
+  }
+
+  .dashboard-main [class*="text-[14px]"],
+  .dashboard-main [class*="text-[13.5px]"] {
+    font-size: 12.5px;
+  }
+
+  .dashboard-main select {
+    font-size: 12.5px;
+    padding-left: 0.65rem;
+    padding-right: 1.85rem;
+    height: 2.35rem;
+    min-width: 0;
+    max-width: 100%;
+    text-overflow: ellipsis;
+  }
+
+  .dashboard-main input:not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+    font-size: 12.5px;
+    height: 2.35rem;
+  }
+
+  .dashboard-main [class*="max-w-[1440px]"],
+  .dashboard-main [class*="max-w-[1600px]"] {
+    padding-left: 1.15rem;
+    padding-right: 1.15rem;
+  }
+}
+
+@media (max-width: 767px) {
+  html:has(.dashboard-main) {
+    font-size: 14px;
+  }
+
+  .dashboard-main [class*="max-w-[1440px]"],
+  .dashboard-main [class*="max-w-[1600px]"] {
+    padding-left: 0.9rem;
+    padding-right: 0.9rem;
+  }
+}
+

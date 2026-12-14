@@ -54,6 +54,20 @@ export default function GitHubDocsPage() {
       ]}
       previous={{ label: "Introduction", href: "/docs/integrations" }}
       next={{ label: "Vercel", href: "/docs/integrations/vercel" }}
+      whatItUnlocks={[
+        { capability: "Repository Import & Branch Picker", detail: "Lists your public and private GitHub repos cleanly inside Projects -> New Deployment." },
+        { capability: "Automated Stack Analysis", detail: "Inspects package.json, root folders, and framework configs to prefill build & start commands." },
+        { capability: "AST PR Code Reviews & Fix PRs", detail: "Posts line-by-line review comments, opens 1-click SDK Setup PRs, and commits verified Security/Issue fixes onto clean PR branches." },
+        { capability: "Branch Security Scans", detail: "Downloads archives in isolated memory for AST data-flow & OSV CVE vulnerability scanning." },
+      ]}
+      settingsFormExample={[
+        { field: "GitHub Row -> Action Button", whatToEnter: "Click Connect (uses GitHub OAuth 2.0 — no manual Personal Access Token copy needed)", example: "Click Connect -> Approve Authorize DeployAI" },
+        { field: "Organization Access (If Org Repo)", whatToEnter: "Click Grant next to your GitHub Organization during OAuth consent", example: "Grant access to your-org" },
+      ]}
+      troubleshooting={[
+        { issue: "Private or Organization repository not showing up in Import list?", solution: "Disconnect GitHub in Settings and click Connect again — on the GitHub OAuth consent page, verify private repo scope (`repo`) is granted and click Grant beside any Organization." },
+        { issue: "Setup SDK PR or Create Fix PR returns permission error?", solution: "Ensure your GitHub account has write access to the selected repository and is not blocked by organization branch-protection rules preventing PR branch creation." },
+      ]}
     />
   );
 }

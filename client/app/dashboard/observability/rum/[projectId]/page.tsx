@@ -205,7 +205,7 @@ export default function RumDashboard() {
           <div className="h-9 w-48 bg-zinc-800/60 rounded-xl animate-pulse" />
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5 xl:gap-4">
           {[1, 2, 3, 4, 5].map((i) => (
             <div key={i} className="h-[148px] bg-[#18181d] border border-zinc-700/80 rounded-2xl animate-pulse" />
           ))}

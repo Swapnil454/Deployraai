@@ -449,25 +449,26 @@ export function DeploymentCategoryView({
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
-            <span className="inline-flex items-center h-10 px-3.5 rounded-lg border border-zinc-800 bg-[#141417] text-xs font-semibold text-zinc-200 whitespace-nowrap">
+          <div className="flex items-center gap-2 flex-nowrap shrink-0">
+            <span className="inline-flex items-center h-9 xl:h-10 px-3 rounded-lg border border-zinc-800 bg-[#141417] text-xs font-semibold text-zinc-200 whitespace-nowrap">
               {deployments.length} {deployments.length === 1 ? "deployment" : "deployments"}
             </span>
             <button
               type="button"
               onClick={() => fetchDeployments(1, false)}
               disabled={loading}
-              className="inline-flex items-center gap-2 h-10 px-3.5 rounded-lg border border-zinc-700 bg-[#232329] hover:bg-[#2d2d35] text-sm font-semibold text-white whitespace-nowrap transition-colors disabled:opacity-50"
+              title="Refresh"
+              aria-label="Refresh"
+              className="inline-flex items-center justify-center h-9 w-9 xl:h-10 xl:w-10 rounded-lg border border-zinc-700 bg-[#232329] hover:bg-[#2d2d35] text-white shrink-0 transition-colors disabled:opacity-50"
             >
               <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-              Refresh
             </button>
             <button
               type="button"
               onClick={() => router.push("/dashboard/new-deployment")}
-              className="inline-flex items-center gap-2 h-10 px-4 rounded-lg bg-white hover:bg-zinc-200 text-black text-sm font-semibold whitespace-nowrap transition-colors"
+              className="inline-flex items-center gap-1.5 xl:gap-2 h-9 xl:h-10 px-3.5 xl:px-4 rounded-lg bg-white hover:bg-zinc-200 text-black text-[13px] xl:text-sm font-semibold whitespace-nowrap transition-colors"
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-4 w-4 shrink-0" />
               New Deployment
             </button>
           </div>

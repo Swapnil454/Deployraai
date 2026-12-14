@@ -62,6 +62,17 @@ export default function NetlifyDocsPage() {
       ]}
       previous={{ label: "Render", href: "/docs/integrations/render" }}
       next={{ label: "Railway", href: "/docs/integrations/railway" }}
+      whatItUnlocks={[
+        { capability: "Static & Edge Site Deployments", detail: "Creates Netlify sites and triggers production deploys for React Vite, Astro, Vue, and Next.js frontends." },
+        { capability: "Environment Variable Synchronization", detail: "Syncs Frontend & Shared build variables (including Auto Backend URL) cleanly to Netlify." },
+      ]}
+      settingsFormExample={[
+        { field: "Netlify Token Input", whatToEnter: "Paste your Personal Access Token created under Netlify User Settings -> Applications", example: "nfp_AbCdEfGhIjKlMnOpQrStUvWx..." },
+      ]}
+      troubleshooting={[
+        { issue: "Site shows Page Not Found on SPA client routes (/dashboard, /login)?", solution: "Add a `_redirects` file in `public/` containing `/* /index.html 200` (or configure `netlify.toml`) so React Router / SPA refreshes serve `index.html`." },
+        { issue: "Blank page after build?", solution: "Check Output Directory in Project Configure matches your bundler (`dist` for Vite, `build` for Create React App)." },
+      ]}
     />
   );
 }

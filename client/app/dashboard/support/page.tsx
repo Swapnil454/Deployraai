@@ -445,8 +445,10 @@ export default function SupportCasesPage() {
             <ArrowUpRight className="h-4 w-4 shrink-0 text-zinc-500 group-hover:text-white" />
           </Link>
 
-          <Link
-            href="/dashboard/uptime-cron/status-pages"
+          <a
+            href="https://deployraai.vercel.app/status-page/deployra-ai"
+            target="_blank"
+            rel="noopener noreferrer"
             className="group flex items-start justify-between gap-3 rounded-xl border border-[#232630] bg-[#111319] p-4 text-left transition-colors hover:border-[#323644] hover:bg-[#171922]"
           >
             <div className="flex items-start gap-3">
@@ -459,7 +461,7 @@ export default function SupportCasesPage() {
               </div>
             </div>
             <ArrowUpRight className="h-4 w-4 shrink-0 text-zinc-500 group-hover:text-white" />
-          </Link>
+          </a>
         </div>
       </div>
 

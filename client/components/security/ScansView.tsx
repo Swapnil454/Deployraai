@@ -252,47 +252,48 @@ export function ScansView({ projectId }: { projectId?: string }) {
     <div className="min-h-screen bg-black text-zinc-100 font-sans">
       <div className="max-w-[1440px] mx-auto px-5 sm:px-8 py-7 space-y-6">
         {/* Header */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-[28px] font-semibold text-white tracking-tight">Scans</h1>
-            <p className="text-[15px] text-zinc-400 mt-1">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 xl:gap-4">
+          <div className="min-w-0">
+            <h1 className="text-[24px] xl:text-[28px] font-semibold text-white tracking-tight">Scans</h1>
+            <p className="text-[13.5px] xl:text-[15px] text-zinc-400 mt-1">
               On-demand cross-file code security audits, credential scanning, and live OSV CVE dependency checks.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-2 flex-nowrap shrink-0">
             <Link
               href={
                 projectId
                   ? `/dashboard/security/vulnerabilities/${projectId}`
                   : "/dashboard/security/vulnerabilities"
               }
-              className="h-10 px-3.5 rounded-lg border border-zinc-700 bg-[#18181f] hover:bg-[#22222c] text-[13.5px] font-medium text-zinc-100 flex items-center gap-2"
+              className="h-9 xl:h-10 px-3 xl:px-3.5 rounded-lg border border-zinc-700 bg-[#18181f] hover:bg-[#22222c] text-[12.5px] xl:text-[13.5px] font-medium text-zinc-100 flex items-center gap-1.5 xl:gap-2 whitespace-nowrap"
             >
-              <Bug className="h-4 w-4 text-zinc-300" />
+              <Bug className="h-3.5 w-3.5 xl:h-4 xl:w-4 text-zinc-300 shrink-0" />
               Vulnerabilities ({summary.openVulnerabilities})
             </Link>
             <button
               type="button"
               onClick={() => fetchScans(false)}
-              className="h-10 px-3.5 rounded-lg border border-zinc-700 bg-[#18181f] hover:bg-[#22222c] text-[13.5px] font-medium text-zinc-100 flex items-center gap-2"
+              title="Refresh"
+              aria-label="Refresh"
+              className="h-9 w-9 xl:h-10 xl:w-10 rounded-lg border border-zinc-700 bg-[#18181f] hover:bg-[#22222c] text-zinc-100 flex items-center justify-center shrink-0 transition-colors"
             >
               <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-              Refresh
             </button>
             <button
               type="button"
               onClick={() => setIsModalOpen(true)}
-              className="h-10 px-4 rounded-lg bg-white hover:bg-zinc-200 text-[14px] font-semibold text-black flex items-center gap-2 transition-colors"
+              className="h-9 xl:h-10 px-3.5 xl:px-4 rounded-lg bg-white hover:bg-zinc-200 text-[13px] xl:text-[14px] font-semibold text-black flex items-center gap-1.5 xl:gap-2 whitespace-nowrap transition-colors"
             >
-              <Play className="h-3.5 w-3.5 fill-black" />
+              <Play className="h-3.5 w-3.5 fill-black shrink-0" />
               Run Deep Scan
             </button>
           </div>
         </div>
 
         {/* Summary Strip */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 lg:gap-3">
           {[
             { label: "Total Scans", value: summary.totalScans },
             { label: "Running Now", value: summary.runningScans },
@@ -301,10 +302,10 @@ export function ScansView({ projectId }: { projectId?: string }) {
           ].map((stat) => (
             <div
               key={stat.label}
-              className="rounded-xl border border-zinc-800 bg-[#111115] px-4 py-3 flex items-center justify-between"
+              className="rounded-xl border border-zinc-800 bg-[#111115] px-3 py-2.5 xl:px-4 xl:py-3 flex items-center justify-between gap-2 min-w-0"
             >
-              <span className="text-[13px] font-medium text-zinc-400">{stat.label}</span>
-              <span className="text-[20px] font-semibold text-white">{stat.value}</span>
+              <span className="text-[11.5px] xl:text-[13px] font-medium text-zinc-400 truncate">{stat.label}</span>
+              <span className="text-[17px] xl:text-[20px] font-semibold text-white shrink-0 tabular-nums">{stat.value}</span>
             </div>
           ))}
         </div>
@@ -337,22 +338,22 @@ export function ScansView({ projectId }: { projectId?: string }) {
         )}
 
         {/* Filter Bar matching Vercel Scans */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1fr_190px_165px_165px] gap-2.5">
-          <div className="relative">
-            <Search className="h-4 w-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-[minmax(160px,1fr)_auto_auto_auto] gap-2 lg:gap-2.5">
+          <div className="relative min-w-0">
+            <Search className="h-4 w-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search scans by project, branch, or commit SHA..."
-              className="w-full h-11 rounded-lg border border-zinc-800 bg-[#141418] pl-10 pr-4 text-[14px] text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-600"
+              className="w-full h-10 xl:h-11 rounded-lg border border-zinc-800 bg-[#141418] pl-9 pr-3 text-[13px] xl:text-[14px] text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-600"
             />
           </div>
 
           <select
             value={hasVulnsFilter}
             onChange={(e) => setHasVulnsFilter(e.target.value)}
-            className="h-11 rounded-lg border border-zinc-800 bg-[#141418] px-3.5 text-[14px] font-medium text-zinc-100 focus:outline-none focus:border-zinc-600"
+            className="h-10 xl:h-11 rounded-lg border border-zinc-800 bg-[#141418] pl-3 pr-8 text-[12.5px] xl:text-[14px] font-medium text-zinc-100 focus:outline-none focus:border-zinc-600 whitespace-nowrap"
           >
             <option value="all">Has Vulnerabilities: All</option>
             <option value="yes">Has Vulnerabilities</option>
@@ -362,7 +363,7 @@ export function ScansView({ projectId }: { projectId?: string }) {
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-11 rounded-lg border border-zinc-800 bg-[#141418] px-3.5 text-[14px] font-medium text-zinc-100 focus:outline-none focus:border-zinc-600"
+            className="h-10 xl:h-11 rounded-lg border border-zinc-800 bg-[#141418] pl-3 pr-8 text-[12.5px] xl:text-[14px] font-medium text-zinc-100 focus:outline-none focus:border-zinc-600 whitespace-nowrap"
           >
             <option value="all">Status: All</option>
             <option value="running">Status Running</option>
@@ -373,7 +374,7 @@ export function ScansView({ projectId }: { projectId?: string }) {
           <select
             value={severityFilter}
             onChange={(e) => setSeverityFilter(e.target.value)}
-            className="h-11 rounded-lg border border-zinc-800 bg-[#141418] px-3.5 text-[14px] font-medium text-zinc-100 focus:outline-none focus:border-zinc-600"
+            className="h-10 xl:h-11 rounded-lg border border-zinc-800 bg-[#141418] pl-3 pr-8 text-[12.5px] xl:text-[14px] font-medium text-zinc-100 focus:outline-none focus:border-zinc-600 whitespace-nowrap"
           >
             <option value="all">Severity: All</option>
             <option value="critical">Severity Critical</option>

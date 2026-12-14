@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Activity,
+  AlertTriangle,
   BarChart3,
   Bell,
   BookOpen,
@@ -13,7 +14,6 @@ import {
   Box,
   Bug,
   Camera,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronsUpDown,
@@ -29,14 +29,18 @@ import {
   GitPullRequest,
   Globe,
   Home,
+  Layers,
   Layout,
   LayoutGrid,
   LifeBuoy,
+  LineChart,
   ListFilter,
   LogOut,
   Menu,
   MessageSquare,
   MoreHorizontal,
+  Network,
+  Plug,
   Plus,
   Radar,
   Rocket,
@@ -47,8 +51,10 @@ import {
   Shield,
   Sparkles,
   Trash2,
+  Users,
   Variable,
   Workflow,
+  Wrench,
   X,
   Zap,
   type LucideIcon,
@@ -79,38 +85,39 @@ const SIDEBAR_ITEMS: { name: string; path: string; icon: LucideIcon }[] = [
   { name: "Uptime Cron Job", path: "/dashboard/uptime-cron", icon: Clock },
   { name: "Support", path: "/dashboard/support", icon: LifeBuoy },
   { name: "Notifications", path: "/dashboard/notifications", icon: Bell },
+  { name: "Documentation", path: "/docs", icon: BookOpen },
   { name: "Settings", path: "/dashboard/settings", icon: Settings },
 ];
 
-const DEPLOYMENT_SUBPAGES = [
-  { name: "Frontend", path: "/dashboard/deployments/frontend" },
-  { name: "Backend", path: "/dashboard/deployments/backend" },
-  { name: "Fullstack", path: "/dashboard/deployments/fullstack" }
+const DEPLOYMENT_SUBPAGES: { name: string; path: string; icon: LucideIcon }[] = [
+  { name: "Frontend", path: "/dashboard/deployments/frontend", icon: Layout },
+  { name: "Backend", path: "/dashboard/deployments/backend", icon: Server },
+  { name: "Fullstack", path: "/dashboard/deployments/fullstack", icon: Layers },
 ];
 
-const OBSERVABILITY_SUBPAGES = [
-  { name: "Topology", path: "/dashboard/observability/topology" },
-  { name: "Dashboards", path: "/dashboard/observability/dashboards" },
-  { name: "Analysis", path: "/dashboard/observability/analysis" },
-  { name: "Profiling", path: "/dashboard/observability/profiling" },
-  { name: "RUM & Vitals", path: "/dashboard/observability/rum" },
-  { name: "Sessions", path: "/dashboard/observability/sessions" },
-  { name: "Logs", path: "/dashboard/observability/logs" },
-  { name: "Issues", path: "/dashboard/issues" },
-  { name: "Alerts", path: "/dashboard/alerts" },
-  { name: "Incidents", path: "/dashboard/incidents" },
-  { name: "Status Pages", path: "/dashboard/status-pages" },
-  { name: "SLOs", path: "/dashboard/slos" }
+const OBSERVABILITY_SUBPAGES: { name: string; path: string; icon: LucideIcon; group: "telemetry" | "reliability" }[] = [
+  { name: "Topology", path: "/dashboard/observability/topology", icon: Network, group: "telemetry" },
+  { name: "Dashboards", path: "/dashboard/observability/dashboards", icon: LayoutGrid, group: "telemetry" },
+  { name: "Analysis", path: "/dashboard/observability/analysis", icon: LineChart, group: "telemetry" },
+  { name: "Profiling", path: "/dashboard/observability/profiling", icon: Cpu, group: "telemetry" },
+  { name: "RUM & Vitals", path: "/dashboard/observability/rum", icon: Zap, group: "telemetry" },
+  { name: "Sessions", path: "/dashboard/observability/sessions", icon: Eye, group: "telemetry" },
+  { name: "Logs", path: "/dashboard/observability/logs", icon: ScrollText, group: "telemetry" },
+  { name: "Issues", path: "/dashboard/issues", icon: Bug, group: "reliability" },
+  { name: "Alerts", path: "/dashboard/alerts", icon: Bell, group: "reliability" },
+  { name: "Incidents", path: "/dashboard/incidents", icon: AlertTriangle, group: "reliability" },
+  { name: "Status Pages", path: "/dashboard/status-pages", icon: Globe, group: "reliability" },
+  { name: "SLOs", path: "/dashboard/slos", icon: Gauge, group: "reliability" },
 ];
 
-const UPTIME_CRON_SUBPAGES = [
-  { name: "Monitoring", path: "/dashboard/uptime-cron" },
-  { name: "Groups", path: "/dashboard/uptime-cron/groups" },
-  { name: "Incidents", path: "/dashboard/uptime-cron/incidents" },
-  { name: "Status pages", path: "/dashboard/uptime-cron/status-pages" },
-  { name: "Maintenance", path: "/dashboard/uptime-cron/maintenance" },
-  { name: "Team members", path: "/dashboard/uptime-cron/team-members" },
-  { name: "Integrations & API", path: "/dashboard/uptime-cron/integrations" }
+const UPTIME_CRON_SUBPAGES: { name: string; path: string; icon: LucideIcon }[] = [
+  { name: "Monitoring", path: "/dashboard/uptime-cron", icon: Activity },
+  { name: "Groups", path: "/dashboard/uptime-cron/groups", icon: FolderKanban },
+  { name: "Incidents", path: "/dashboard/uptime-cron/incidents", icon: AlertTriangle },
+  { name: "Status pages", path: "/dashboard/uptime-cron/status-pages", icon: Globe },
+  { name: "Maintenance", path: "/dashboard/uptime-cron/maintenance", icon: Wrench },
+  { name: "Team members", path: "/dashboard/uptime-cron/team-members", icon: Users },
+  { name: "Integrations & API", path: "/dashboard/uptime-cron/integrations", icon: Plug },
 ];
 
 type SidebarUser = {
@@ -132,14 +139,22 @@ const API_BASE = `${process.env.NEXT_PUBLIC_API_URL || ""}/api`;
 
 const SIDEBAR_STORAGE_KEY = "deployra_sidebar_width_v2";
 const DEFAULT_SIDEBAR_WIDTH = 300;
-const MIN_SIDEBAR_WIDTH = 220;
+const LAPTOP_DEFAULT_SIDEBAR_WIDTH = 244;
+const MIN_SIDEBAR_WIDTH = 210;
 const MAX_SIDEBAR_WIDTH = 460;
 const COLLAPSE_DRAG_THRESHOLD = 140;
+
+const getResponsiveDefaultSidebarWidth = () => {
+  if (typeof window !== "undefined" && window.innerWidth < 1380) {
+    return LAPTOP_DEFAULT_SIDEBAR_WIDTH;
+  }
+  return DEFAULT_SIDEBAR_WIDTH;
+};
 
 const clampSidebarWidth = (width: number) => {
   const viewportCap =
     typeof window !== "undefined"
-      ? Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, Math.floor(window.innerWidth * 0.45)))
+      ? Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, Math.floor(window.innerWidth * 0.42)))
       : MAX_SIDEBAR_WIDTH;
   return Math.min(viewportCap, Math.max(MIN_SIDEBAR_WIDTH, Math.round(width)));
 };
@@ -164,27 +179,58 @@ const SidebarInner = ({
     pathname.match(/\/([0-9a-fA-F]{24})(?:\/|$)/)?.[1] ||
     searchParams?.get("projectId") ||
     "";
-  const isFirewallPath = pathname.startsWith("/dashboard/firewall/");
-  const [firewallMenuOpen, setFirewallMenuOpen] = useState(isFirewallPath);
-  const isAgentPath = pathname.startsWith("/dashboard/agent");
-  const [agentMenuOpen, setAgentMenuOpen] = useState(isAgentPath);
-  const isSandboxPath = pathname.startsWith("/dashboard/sandboxes");
-  const [sandboxMenuOpen, setSandboxMenuOpen] = useState(isSandboxPath);
+  const isDeploymentsActive = pathname.startsWith("/dashboard/deployments");
+  const isObservabilityActive =
+    pathname.startsWith("/dashboard/observability/topology") ||
+    pathname.startsWith("/dashboard/observability/dashboards") ||
+    pathname.startsWith("/dashboard/observability/analysis") ||
+    pathname.startsWith("/dashboard/observability/profiling") ||
+    pathname.startsWith("/dashboard/observability/rum") ||
+    pathname.startsWith("/dashboard/observability/sessions") ||
+    pathname.startsWith("/dashboard/observability/logs") ||
+    pathname.startsWith("/dashboard/issues") ||
+    pathname.startsWith("/dashboard/alerts") ||
+    pathname.startsWith("/dashboard/incidents") ||
+    pathname.startsWith("/dashboard/status-pages") ||
+    pathname.startsWith("/dashboard/slos");
+  const isUptimeCronActive = pathname.startsWith("/dashboard/uptime-cron") && !activeWorkspace;
+
+  type SubmenuKey =
+    | null
+    | "agent"
+    | "sandbox"
+    | "firewall"
+    | "deployments"
+    | "observability"
+    | "uptime-personal"
+    | `uptime-team:${string}`;
+
+  const resolveSubmenuFromRoute = (): SubmenuKey => {
+    if (pathname.startsWith("/dashboard/firewall/")) return "firewall";
+    if (pathname.startsWith("/dashboard/agent")) return "agent";
+    if (pathname.startsWith("/dashboard/sandboxes")) return "sandbox";
+    if (pathname.startsWith("/dashboard/deployments")) return "deployments";
+    if (isObservabilityActive) return "observability";
+    if (pathname.startsWith("/dashboard/uptime-cron")) {
+      return activeWorkspace ? `uptime-team:${activeWorkspace}` : "uptime-personal";
+    }
+    return null;
+  };
+
+  const [activeSubmenu, setActiveSubmenu] = useState<SubmenuKey>(resolveSubmenuFromRoute);
   const [agentThreads, setAgentThreads] = useState<any[]>([]);
 
   useEffect(() => {
-    setFirewallMenuOpen(pathname.startsWith("/dashboard/firewall/"));
-    if (pathname.startsWith("/dashboard/agent")) {
-      setAgentMenuOpen(true);
-      setSandboxMenuOpen(false);
-    } else if (pathname.startsWith("/dashboard/sandboxes")) {
-      setSandboxMenuOpen(true);
-      setAgentMenuOpen(false);
+    const next = resolveSubmenuFromRoute();
+    if (next) {
+      setActiveSubmenu(next);
+    } else if (!pathname.startsWith("/dashboard/firewall/")) {
+      setActiveSubmenu((prev) => (prev === "firewall" ? null : prev));
     }
-  }, [pathname]);
+  }, [pathname, activeWorkspace]);
 
   useEffect(() => {
-    if (!agentMenuOpen) return;
+    if (activeSubmenu !== "agent") return;
     let active = true;
     const loadThreads = () => {
       fetch(`${API_BASE}/agent/chat/threads`, { credentials: "include" })
@@ -202,11 +248,10 @@ const SidebarInner = ({
       active = false;
       window.removeEventListener("agent-threads-updated", loadThreads);
     };
-  }, [agentMenuOpen]);
+  }, [activeSubmenu]);
 
   const [joinedWorkspaces, setJoinedWorkspaces] = useState<JoinedWorkspace[]>([]);
   const [pendingInvitesCount, setPendingInvitesCount] = useState(0);
-  const [expandedTeams, setExpandedTeams] = useState<Record<string, boolean>>({});
   const [workspaceRefreshTick, setWorkspaceRefreshTick] = useState(0);
   const [sidebarSearch, setSidebarSearch] = useState("");
   const [isFindOpen, setIsFindOpen] = useState(false);
@@ -269,24 +314,6 @@ const SidebarInner = ({
     };
   }, [workspaceRefreshTick]);
 
-  // Keep Deployments & Uptime Cron Job expanded; Observability remains collapsible
-  const isDeploymentsActive = pathname.startsWith("/dashboard/deployments");
-  const isObservabilityActive =
-    pathname.startsWith("/dashboard/observability/topology") ||
-    pathname.startsWith("/dashboard/observability/dashboards") ||
-    pathname.startsWith("/dashboard/observability/analysis") ||
-    pathname.startsWith("/dashboard/observability/profiling") ||
-    pathname.startsWith("/dashboard/observability/rum") ||
-    pathname.startsWith("/dashboard/observability/sessions") ||
-    pathname.startsWith("/dashboard/observability/logs") ||
-    pathname.startsWith("/dashboard/issues") ||
-    pathname.startsWith("/dashboard/alerts") ||
-    pathname.startsWith("/dashboard/incidents") ||
-    pathname.startsWith("/dashboard/status-pages") ||
-    pathname.startsWith("/dashboard/slos");
-  const [isObservabilityExpanded, setIsObservabilityExpanded] = useState(isObservabilityActive);
-  const isUptimeCronActive = pathname.startsWith("/dashboard/uptime-cron") && !activeWorkspace;
-
   useEffect(() => {
     const openFind = () => {
       setIsCollapsed(false);
@@ -348,8 +375,12 @@ const SidebarInner = ({
           const next = clampSidebarWidth(parsed);
           widthRef.current = next;
           setSidebarWidth(next);
+          return;
         }
       }
+      const initialDefault = clampSidebarWidth(getResponsiveDefaultSidebarWidth());
+      widthRef.current = initialDefault;
+      setSidebarWidth(initialDefault);
     } catch {
       // Ignore storage access errors
     }
@@ -447,13 +478,6 @@ const SidebarInner = ({
       active
         ? "bg-[#1c1c22] text-white font-semibold"
         : "text-zinc-300 font-medium hover:text-white hover:bg-[#141418]"
-    }`;
-
-  const subNavItemClass = (active: boolean) =>
-    `w-full flex items-center px-3 py-[7px] text-[14.5px] leading-snug rounded-md transition-colors font-sans ${
-      active
-        ? "bg-[#1c1c22] text-white font-semibold"
-        : "text-zinc-100 font-medium hover:text-white hover:bg-[#141418]"
     }`;
 
   const displayName = user?.githubUsername || user?.name || "Workspace";
@@ -573,6 +597,14 @@ const SidebarInner = ({
       keywords: "sandbox snapshot filesystem image modal",
       renderIcon: () => <Camera className="h-4 w-4 text-zinc-300 shrink-0" />,
     },
+    {
+      id: "nav-documentation",
+      title: "Documentation",
+      subtitle: "Guides & Platform Docs",
+      href: "/docs",
+      keywords: "docs guide quick start tutorial api reference sdk waf firewall sandbox",
+      renderIcon: () => <BookOpen className="h-4 w-4 text-zinc-300 shrink-0" />,
+    },
   ];
 
   const normalizedQuery = sidebarSearch.trim().toLowerCase();
@@ -605,73 +637,6 @@ const SidebarInner = ({
     setIsFindOpen(false);
     setSidebarSearch("");
     router.push(entry.href);
-  };
-
-  const renderCollapsibleSection = ({
-    keyName,
-    label,
-    icon: IconComp,
-    isActive,
-    isExpanded,
-    alwaysOpen = false,
-    onToggle,
-    subPages,
-    isSubActive,
-    buildHref,
-    compactTitle,
-  }: {
-    keyName: string;
-    label: string;
-    icon: LucideIcon;
-    isActive: boolean;
-    isExpanded: boolean;
-    alwaysOpen?: boolean;
-    onToggle: () => void;
-    subPages: { name: string; path: string }[];
-    isSubActive: (sub: { name: string; path: string }) => boolean;
-    buildHref?: (sub: { name: string; path: string }) => string;
-    compactTitle?: string;
-  }) => {
-    const showSubs = alwaysOpen || isExpanded;
-    return (
-      <div key={keyName}>
-        <button
-          type="button"
-          title={compactTitle || label}
-          onClick={() => {
-            if (isCollapsed) {
-              setIsCollapsed(false);
-              if (!isExpanded && !alwaysOpen) onToggle();
-              return;
-            }
-            onToggle();
-          }}
-          className={`${navItemClass(isActive)} ${isCollapsed ? "justify-center px-0" : "justify-between"}`}
-        >
-          <span className={`flex items-center ${isCollapsed ? "justify-center" : "gap-3 min-w-0"}`}>
-            <IconComp className={`h-[18px] w-[18px] shrink-0 ${isActive ? "text-white" : "text-zinc-400"}`} />
-            {!isCollapsed && <span className="truncate">{label}</span>}
-          </span>
-          {!isCollapsed && !alwaysOpen && (
-            <ChevronDown className={`h-4 w-4 shrink-0 text-zinc-500 transition-transform duration-200 ${showSubs ? "rotate-180" : ""}`} />
-          )}
-        </button>
-
-        {!isCollapsed && showSubs && (
-          <div className="flex flex-col ml-5 pl-2 my-1 space-y-[2px]">
-            {subPages.map((sub) => (
-              <Link
-                key={sub.name}
-                href={buildHref ? buildHref(sub) : sub.path}
-                className={subNavItemClass(isSubActive(sub))}
-              >
-                {sub.name}
-              </Link>
-            ))}
-          </div>
-        )}
-      </div>
-    );
   };
 
   const activeAsideWidth = isCollapsed ? 0 : sidebarWidth;
@@ -936,11 +901,11 @@ const SidebarInner = ({
         </div>
 
         <nav className={`flex-1 ${isCollapsed && !isMobileOpen ? "px-2" : "pl-3 pr-2"} space-y-[2px] overflow-y-auto sidebar-scrollbar pb-4`}>
-          {agentMenuOpen && (!isCollapsed || isMobileOpen) ? (
+          {activeSubmenu === "agent" && (!isCollapsed || isMobileOpen) ? (
             <div className="space-y-1.5">
               <button
                 type="button"
-                onClick={() => setAgentMenuOpen(false)}
+                onClick={() => setActiveSubmenu(null)}
                 className="mb-2 flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[14.5px] font-medium text-zinc-200 hover:bg-[#141418] hover:text-white border-b border-zinc-800/80 pb-2.5 transition-colors"
               >
                 <ChevronLeft className="h-4 w-4 text-zinc-400" />
@@ -1077,11 +1042,11 @@ const SidebarInner = ({
                 )}
               </div>
             </div>
-          ) : sandboxMenuOpen && (!isCollapsed || isMobileOpen) ? (
+          ) : activeSubmenu === "sandbox" && (!isCollapsed || isMobileOpen) ? (
             <div className="space-y-1.5">
               <button
                 type="button"
-                onClick={() => setSandboxMenuOpen(false)}
+                onClick={() => setActiveSubmenu(null)}
                 className="mb-2 flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[14.5px] font-medium text-zinc-200 hover:bg-[#141418] hover:text-white border-b border-zinc-800/80 pb-2.5 transition-colors"
               >
                 <ChevronLeft className="h-4 w-4 text-zinc-400" />
@@ -1113,12 +1078,12 @@ const SidebarInner = ({
                 );
               })()}
             </div>
-          ) : firewallMenuOpen && (!isCollapsed || isMobileOpen) ? (
+          ) : activeSubmenu === "firewall" && (!isCollapsed || isMobileOpen) ? (
             <div className="space-y-1">
               <button
                 type="button"
-                onClick={() => setFirewallMenuOpen(false)}
-                className="mb-2 flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[14.5px] font-medium text-zinc-300 hover:bg-[#141418] hover:text-white transition-colors"
+                onClick={() => setActiveSubmenu(null)}
+                className="mb-2 flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[14.5px] font-medium text-zinc-300 hover:bg-[#141418] hover:text-white border-b border-zinc-800/80 pb-2.5 transition-colors"
               >
                 <ChevronLeft className="h-4 w-4 text-zinc-400" />
                 <span>Firewall</span>
@@ -1173,6 +1138,104 @@ const SidebarInner = ({
                 );
               })}
             </div>
+          ) : activeSubmenu === "deployments" && (!isCollapsed || isMobileOpen) ? (
+            <div className="space-y-1">
+              <button
+                type="button"
+                onClick={() => setActiveSubmenu(null)}
+                className="mb-2 flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[14.5px] font-medium text-zinc-200 hover:bg-[#141418] hover:text-white border-b border-zinc-800/80 pb-2.5 transition-colors"
+              >
+                <ChevronLeft className="h-4 w-4 text-zinc-400" />
+                <span>Deployments</span>
+              </button>
+
+              {DEPLOYMENT_SUBPAGES.map((sub) => {
+                const SubIcon = sub.icon;
+                const isSubActive = pathname === sub.path || pathname.startsWith(`${sub.path}/`);
+                return (
+                  <Link key={sub.name} href={sub.path} className={navItemClass(isSubActive)}>
+                    <SubIcon className={`h-[17px] w-[17px] shrink-0 ${isSubActive ? "text-white" : "text-zinc-400"}`} />
+                    <span className="truncate">{sub.name}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          ) : activeSubmenu === "observability" && (!isCollapsed || isMobileOpen) ? (
+            <div className="space-y-1">
+              <button
+                type="button"
+                onClick={() => setActiveSubmenu(null)}
+                className="mb-2 flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[14.5px] font-medium text-zinc-200 hover:bg-[#141418] hover:text-white border-b border-zinc-800/80 pb-2.5 transition-colors"
+              >
+                <ChevronLeft className="h-4 w-4 text-zinc-400" />
+                <span>Observability</span>
+              </button>
+
+              {OBSERVABILITY_SUBPAGES.filter((s) => s.group === "telemetry").map((sub) => {
+                const SubIcon = sub.icon;
+                const isSubActive = pathname.startsWith(sub.path);
+                return (
+                  <Link key={sub.name} href={sub.path} className={navItemClass(isSubActive)}>
+                    <SubIcon className={`h-[17px] w-[17px] shrink-0 ${isSubActive ? "text-white" : "text-zinc-400"}`} />
+                    <span className="truncate">{sub.name}</span>
+                  </Link>
+                );
+              })}
+
+              <div className="px-3 pt-4 pb-1 text-[12px] font-medium text-zinc-500">
+                Incidents &amp; SLOs
+              </div>
+
+              {OBSERVABILITY_SUBPAGES.filter((s) => s.group === "reliability").map((sub) => {
+                const SubIcon = sub.icon;
+                const isSubActive = pathname.startsWith(sub.path);
+                return (
+                  <Link key={sub.name} href={sub.path} className={navItemClass(isSubActive)}>
+                    <SubIcon className={`h-[17px] w-[17px] shrink-0 ${isSubActive ? "text-white" : "text-zinc-400"}`} />
+                    <span className="truncate">{sub.name}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          ) : (activeSubmenu === "uptime-personal" || (typeof activeSubmenu === "string" && activeSubmenu.startsWith("uptime-team:"))) && (!isCollapsed || isMobileOpen) ? (
+            (() => {
+              const targetWorkspaceId =
+                activeSubmenu && activeSubmenu.startsWith("uptime-team:")
+                  ? activeSubmenu.slice("uptime-team:".length)
+                  : "";
+              const teamWs = targetWorkspaceId
+                ? joinedWorkspaces.find((ws) => ws.owner_user_id === targetWorkspaceId)
+                : null;
+              const menuTitle = teamWs ? `Uptime Cron Job (${teamWs.team_name})` : "Uptime Cron Job";
+              return (
+                <div className="space-y-1">
+                  <button
+                    type="button"
+                    onClick={() => setActiveSubmenu(null)}
+                    className="mb-2 flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[14.5px] font-medium text-zinc-200 hover:bg-[#141418] hover:text-white border-b border-zinc-800/80 pb-2.5 transition-colors"
+                  >
+                    <ChevronLeft className="h-4 w-4 text-zinc-400 shrink-0" />
+                    <span className="truncate">{menuTitle}</span>
+                  </button>
+
+                  {UPTIME_CRON_SUBPAGES.map((sub) => {
+                    const SubIcon = sub.icon;
+                    const href = targetWorkspaceId
+                      ? `${sub.path}?workspace=${encodeURIComponent(targetWorkspaceId)}`
+                      : sub.path;
+                    const isSubActive = targetWorkspaceId
+                      ? pathname === sub.path && activeWorkspace === targetWorkspaceId
+                      : pathname === sub.path && !activeWorkspace;
+                    return (
+                      <Link key={sub.name} href={href} className={navItemClass(isSubActive)}>
+                        <SubIcon className={`h-[17px] w-[17px] shrink-0 ${isSubActive ? "text-white" : "text-zinc-400"}`} />
+                        <span className="truncate">{sub.name}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              );
+            })()
           ) : (
             SIDEBAR_ITEMS.map((item) => {
             const Icon = item.icon;
@@ -1185,9 +1248,7 @@ const SidebarInner = ({
                   type="button"
                   title={item.name}
                   onClick={() => {
-                    setSandboxMenuOpen(false);
-                    setFirewallMenuOpen(false);
-                    setAgentMenuOpen(true);
+                    setActiveSubmenu("agent");
                     router.push(agentHref);
                   }}
                   className={`${navItemClass(isActive)} w-full ${isCollapsed && !isMobileOpen ? "justify-center px-0" : "justify-between"}`}
@@ -1211,9 +1272,7 @@ const SidebarInner = ({
                   type="button"
                   title={item.name}
                   onClick={() => {
-                    setAgentMenuOpen(false);
-                    setFirewallMenuOpen(false);
-                    setSandboxMenuOpen(true);
+                    setActiveSubmenu("sandbox");
                     router.push(sandboxHref);
                   }}
                   className={`${navItemClass(isActive)} w-full ${isCollapsed && !isMobileOpen ? "justify-center px-0" : "justify-between"}`}
@@ -1238,13 +1297,9 @@ const SidebarInner = ({
                   title={item.name}
                   onClick={() => {
                     if (detectedProjectId) {
-                      setAgentMenuOpen(false);
-                      setSandboxMenuOpen(false);
-                      setFirewallMenuOpen(true);
-                      router.push(fwHref);
-                    } else {
-                      router.push(fwHref);
+                      setActiveSubmenu("firewall");
                     }
+                    router.push(fwHref);
                   }}
                   className={`${navItemClass(isActive)} w-full ${isCollapsed && !isMobileOpen ? "justify-center px-0" : "justify-between"}`}
                 >
@@ -1259,71 +1314,103 @@ const SidebarInner = ({
               );
             }
             if (item.name === "Deployments") {
-              return renderCollapsibleSection({
-                keyName: item.name,
-                label: item.name,
-                icon: Icon,
-                isActive: isDeploymentsActive,
-                isExpanded: true,
-                alwaysOpen: true,
-                onToggle: () => router.push("/dashboard/deployments/frontend"),
-                subPages: DEPLOYMENT_SUBPAGES,
-                isSubActive: (sub) => pathname === sub.path,
-              });
+              return (
+                <button
+                  key={item.name}
+                  type="button"
+                  title={item.name}
+                  onClick={() => {
+                    setActiveSubmenu("deployments");
+                    if (!pathname.startsWith("/dashboard/deployments")) {
+                      router.push("/dashboard/deployments/frontend");
+                    }
+                  }}
+                  className={`${navItemClass(isDeploymentsActive)} w-full ${isCollapsed && !isMobileOpen ? "justify-center px-0" : "justify-between"}`}
+                >
+                  <span className={`flex items-center ${isCollapsed && !isMobileOpen ? "justify-center" : "gap-3 min-w-0"}`}>
+                    <Icon className={`h-[18px] w-[18px] shrink-0 ${isDeploymentsActive ? "text-white" : "text-zinc-400"}`} />
+                    {(!isCollapsed || isMobileOpen) && <span className="truncate">{item.name}</span>}
+                  </span>
+                  {(!isCollapsed || isMobileOpen) && (
+                    <ChevronRight className={`h-4 w-4 shrink-0 ${isDeploymentsActive ? "text-zinc-200" : "text-zinc-500"}`} />
+                  )}
+                </button>
+              );
             }
 
             if (item.name === "Observability") {
-              return renderCollapsibleSection({
-                keyName: item.name,
-                label: item.name,
-                icon: Icon,
-                isActive: isObservabilityActive,
-                isExpanded: isObservabilityExpanded,
-                onToggle: () => setIsObservabilityExpanded(!isObservabilityExpanded),
-                subPages: OBSERVABILITY_SUBPAGES,
-                isSubActive: (sub) => pathname.startsWith(sub.path),
-              });
+              return (
+                <button
+                  key={item.name}
+                  type="button"
+                  title={item.name}
+                  onClick={() => {
+                    setActiveSubmenu("observability");
+                    if (!isObservabilityActive) {
+                      router.push("/dashboard/observability/topology");
+                    }
+                  }}
+                  className={`${navItemClass(isObservabilityActive)} w-full ${isCollapsed && !isMobileOpen ? "justify-center px-0" : "justify-between"}`}
+                >
+                  <span className={`flex items-center ${isCollapsed && !isMobileOpen ? "justify-center" : "gap-3 min-w-0"}`}>
+                    <Icon className={`h-[18px] w-[18px] shrink-0 ${isObservabilityActive ? "text-white" : "text-zinc-400"}`} />
+                    {(!isCollapsed || isMobileOpen) && <span className="truncate">{item.name}</span>}
+                  </span>
+                  {(!isCollapsed || isMobileOpen) && (
+                    <ChevronRight className={`h-4 w-4 shrink-0 ${isObservabilityActive ? "text-zinc-200" : "text-zinc-500"}`} />
+                  )}
+                </button>
+              );
             }
 
             if (item.name === "Uptime Cron Job") {
-              const personalNode = renderCollapsibleSection({
-                keyName: item.name,
-                label: item.name,
-                icon: Icon,
-                isActive: isUptimeCronActive,
-                isExpanded: true,
-                alwaysOpen: true,
-                onToggle: () => router.push("/dashboard/uptime-cron"),
-                subPages: UPTIME_CRON_SUBPAGES,
-                isSubActive: (sub) => pathname === sub.path && !activeWorkspace,
-              });
-
-              const workspaceNodes = joinedWorkspaces
-                .map((ws) => {
-                  const isTeamActive = pathname.startsWith("/dashboard/uptime-cron") && activeWorkspace === ws.owner_user_id;
-                  const isExpanded = expandedTeams[ws.owner_user_id] ?? true;
-                  const label = `Uptime Cron Job (${ws.team_name})`;
-                  return renderCollapsibleSection({
-                    keyName: ws.id,
-                    label,
-                    compactTitle: `${label} · Role: ${ws.role}`,
-                    icon: Clock,
-                    isActive: isTeamActive,
-                    isExpanded,
-                    onToggle: () => setExpandedTeams((prev) => ({ ...prev, [ws.owner_user_id]: !isExpanded })),
-                    subPages: UPTIME_CRON_SUBPAGES,
-                    isSubActive: (sub) => pathname === sub.path && activeWorkspace === ws.owner_user_id,
-                    buildHref: (sub) => `${sub.path}?workspace=${encodeURIComponent(ws.owner_user_id)}`,
-                  });
-                })
-                .filter(Boolean);
-
-              if (!personalNode && workspaceNodes.length === 0) return null;
-
               return (
                 <div key={item.name} className="space-y-[2px]">
-                  {personalNode}
-                  {workspaceNodes}
+                  <button
+                    type="button"
+                    title={item.name}
+                    onClick={() => {
+                      setActiveSubmenu("uptime-personal");
+                      if (!isUptimeCronActive) {
+                        router.push("/dashboard/uptime-cron");
+                      }
+                    }}
+                    className={`${navItemClass(isUptimeCronActive)} w-full ${isCollapsed && !isMobileOpen ? "justify-center px-0" : "justify-between"}`}
+                  >
+                    <span className={`flex items-center ${isCollapsed && !isMobileOpen ? "justify-center" : "gap-3 min-w-0"}`}>
+                      <Icon className={`h-[18px] w-[18px] shrink-0 ${isUptimeCronActive ? "text-white" : "text-zinc-400"}`} />
+                      {(!isCollapsed || isMobileOpen) && <span className="truncate">{item.name}</span>}
+                    </span>
+                    {(!isCollapsed || isMobileOpen) && (
+                      <ChevronRight className={`h-4 w-4 shrink-0 ${isUptimeCronActive ? "text-zinc-200" : "text-zinc-500"}`} />
+                    )}
+                  </button>
+
+                  {joinedWorkspaces.map((ws) => {
+                    const isTeamActive =
+                      pathname.startsWith("/dashboard/uptime-cron") && activeWorkspace === ws.owner_user_id;
+                    const label = `Uptime Cron Job (${ws.team_name})`;
+                    return (
+                      <button
+                        key={ws.id}
+                        type="button"
+                        title={`${label} · Role: ${ws.role}`}
+                        onClick={() => {
+                          setActiveSubmenu(`uptime-team:${ws.owner_user_id}`);
+                          router.push(`/dashboard/uptime-cron?workspace=${encodeURIComponent(ws.owner_user_id)}`);
+                        }}
+                        className={`${navItemClass(isTeamActive)} w-full ${isCollapsed && !isMobileOpen ? "justify-center px-0" : "justify-between"}`}
+                      >
+                        <span className={`flex items-center ${isCollapsed && !isMobileOpen ? "justify-center" : "gap-3 min-w-0"}`}>
+                          <Clock className={`h-[18px] w-[18px] shrink-0 ${isTeamActive ? "text-white" : "text-zinc-400"}`} />
+                          {(!isCollapsed || isMobileOpen) && <span className="truncate">{label}</span>}
+                        </span>
+                        {(!isCollapsed || isMobileOpen) && (
+                          <ChevronRight className={`h-4 w-4 shrink-0 ${isTeamActive ? "text-zinc-200" : "text-zinc-500"}`} />
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               );
             }
@@ -1379,7 +1466,7 @@ const SidebarInner = ({
         </nav>
 
       {/* Bottom User Section + Popover */}
-      <div ref={accountMenuRef} className="relative mt-auto border-t border-zinc-800 px-3 py-2.5 bg-black shrink-0">
+      <div ref={accountMenuRef} className="relative border-t border-zinc-800 px-3 py-2.5 bg-black shrink-0">
         {isAccountMenuOpen && (
           <div className="absolute bottom-[58px] left-3 w-[248px] rounded-2xl border border-zinc-800 bg-[#0f0f12] shadow-2xl p-2 z-50">
             <div className="flex items-center justify-between gap-2 px-2.5 py-2">
@@ -1400,6 +1487,14 @@ const SidebarInner = ({
             <div className="my-1.5 border-t border-zinc-800" />
 
             <div className="space-y-0.5">
+              <Link
+                href="/docs"
+                onClick={() => setIsAccountMenuOpen(false)}
+                className="flex items-center justify-between px-2.5 py-2 rounded-lg text-[14px] font-medium text-zinc-300 hover:text-white hover:bg-[#1a1a20] transition-colors"
+              >
+                <span>Documentation</span>
+                <BookOpen className="h-4 w-4 text-zinc-400" />
+              </Link>
               <Link
                 href="/dashboard/support"
                 onClick={() => setIsAccountMenuOpen(false)}
@@ -1461,13 +1556,15 @@ const SidebarInner = ({
             </div>
 
             <div className="mt-2 border-t border-zinc-800 pt-2.5 pb-1 px-2.5 flex items-center justify-between">
-              <Link
-                href="/dashboard/uptime-cron"
+              <a
+                href="https://deployraai.vercel.app/status-page/deployra-ai"
+                target="_blank"
+                rel="noopener noreferrer"
                 onClick={() => setIsAccountMenuOpen(false)}
                 className="text-[13px] font-medium text-blue-400 hover:text-blue-300 transition-colors"
               >
                 All systems normal.
-              </Link>
+              </a>
               <span className="h-2.5 w-2.5 rounded-full bg-blue-500"></span>
             </div>
           </div>

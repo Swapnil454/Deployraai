@@ -344,39 +344,40 @@ export function CodeReviewsView({ projectId }: { projectId?: string }) {
     <div className="min-h-screen bg-black text-zinc-100 font-sans">
       <div className="max-w-[1440px] mx-auto px-5 sm:px-8 py-7 space-y-6">
         {/* Top Heading */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-[28px] font-semibold text-white tracking-tight">Code Reviews</h1>
-            <p className="text-[15px] text-zinc-400 mt-1">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 xl:gap-4">
+          <div className="min-w-0">
+            <h1 className="text-[24px] xl:text-[28px] font-semibold text-white tracking-tight">Code Reviews</h1>
+            <p className="text-[13.5px] xl:text-[15px] text-zinc-400 mt-1">
               Validated security &amp; framework reviews for your GitHub pull requests and deployment fixes.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-2 flex-nowrap shrink-0">
             <Link
               href={projectId ? `/dashboard/agent/chat?projectId=${projectId}` : "/dashboard/agent/chat"}
-              className="h-10 px-3.5 rounded-lg border border-zinc-700 bg-[#18181f] hover:bg-[#22222b] text-[13.5px] font-medium text-zinc-100 flex items-center gap-2 transition-colors"
+              className="h-9 xl:h-10 px-3 xl:px-3.5 rounded-lg border border-zinc-700 bg-[#18181f] hover:bg-[#22222b] text-[12.5px] xl:text-[13.5px] font-medium text-zinc-100 flex items-center gap-1.5 xl:gap-2 whitespace-nowrap transition-colors"
             >
-              <MessageSquare className="h-4 w-4 text-zinc-300" />
+              <MessageSquare className="h-4 w-4 text-zinc-300 shrink-0" />
               Open Agent Chat
             </Link>
             {projectId && (
               <button
                 type="button"
                 onClick={openWebhookConfigModal}
-                className="h-10 px-3.5 rounded-lg border border-zinc-700 bg-[#18181f] hover:bg-[#22222b] text-[13.5px] font-medium text-zinc-100 flex items-center gap-2 transition-colors"
+                className="h-9 xl:h-10 px-3 xl:px-3.5 rounded-lg border border-zinc-700 bg-[#18181f] hover:bg-[#22222b] text-[12.5px] xl:text-[13.5px] font-medium text-zinc-100 flex items-center gap-1.5 xl:gap-2 whitespace-nowrap transition-colors"
               >
-                <Settings2 className="h-4 w-4 text-zinc-300" />
+                <Settings2 className="h-4 w-4 text-zinc-300 shrink-0" />
                 Webhook Auto-Review
               </button>
             )}
             <button
               type="button"
               onClick={() => fetchReviews(false)}
-              className="h-10 px-3.5 rounded-lg border border-zinc-700 bg-[#18181f] hover:bg-[#22222b] text-[13.5px] font-medium text-zinc-100 flex items-center gap-2 transition-colors"
+              title="Refresh"
+              aria-label="Refresh"
+              className="h-9 w-9 xl:h-10 xl:w-10 rounded-lg border border-zinc-700 bg-[#18181f] hover:bg-[#22222b] text-zinc-100 flex items-center justify-center shrink-0 transition-colors"
             >
               <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-              Refresh
             </button>
           </div>
         </div>

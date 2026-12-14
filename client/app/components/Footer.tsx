@@ -50,13 +50,13 @@ const FOOTER_GROUPS: FooterGroup[] = [
   {
     title: "Developers",
     links: [
-      { label: "Documentation", href: "/docs/integrations" },
-      { label: "GitHub Integration", href: "/docs/integrations/github" },
-      { label: "Vercel Integration", href: "/docs/integrations/vercel" },
-      { label: "Railway Integration", href: "/docs/integrations/railway" },
-      { label: "Render Integration", href: "/docs/integrations/render" },
-      { label: "Cloudflare Integration", href: "/docs/integrations/cloudflare" },
-      { label: "Netlify Integration", href: "/docs/integrations/netlify" },
+      { label: "Documentation", href: "/docs" },
+      { label: "Quick Start Guide", href: "/docs/quick-start" },
+      { label: "Observability & SDK", href: "/docs/observability" },
+      { label: "Firewall & Security Docs", href: "/docs/firewall" },
+      { label: "Sandboxes & Agent Docs", href: "/docs/sandboxes" },
+      { label: "Provider Integrations", href: "/docs/integrations" },
+      { label: "Uptime API Reference", href: "/docs/uptime-api" },
     ],
   },
   {
@@ -116,13 +116,23 @@ export default function Footer() {
   const { theme: themeMode, setTheme: handleThemeChange, isLight } = useTheme();
 
   return (
-    <footer className="relative z-10 w-full bg-[#0b0b0d] border-t border-white/[0.08] text-zinc-400 font-sans">
+    <footer
+      className={`relative z-10 w-full border-t font-sans transition-colors ${
+        isLight
+          ? "bg-[#f8fafc] border-slate-200 text-slate-600"
+          : "bg-[#0b0b0d] border-white/[0.08] text-zinc-400"
+      }`}
+    >
       <div className="max-w-[1380px] mx-auto px-6 sm:px-10 lg:px-14 pt-8 pb-5">
         {/* ── 6-Column Navigation Grid (Row 1: Core, Row 2: Compare & Socials after AI Auto-Fix) ── */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-x-6 xl:gap-x-8 gap-y-6 lg:gap-y-6 pb-6">
           {FOOTER_GROUPS.map((group) => (
             <div key={group.title} className={group.colClass}>
-              <h3 className="text-[13.5px] font-semibold text-white tracking-tight mb-2.5">
+              <h3
+                className={`text-[13.5px] font-semibold tracking-tight mb-2.5 ${
+                  isLight ? "text-slate-900" : "text-white"
+                }`}
+              >
                 {group.title}
               </h3>
               <ul className="space-y-1.5">
@@ -133,14 +143,18 @@ export default function Footer() {
                         href={item.href}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-[13px] text-zinc-400 hover:text-white transition-colors"
+                        className={`text-[13px] transition-colors ${
+                          isLight ? "text-slate-600 hover:text-slate-950" : "text-zinc-400 hover:text-white"
+                        }`}
                       >
                         {item.label}
                       </a>
                     ) : (
                       <Link
                         href={item.href}
-                        className="text-[13px] text-zinc-400 hover:text-white transition-colors"
+                        className={`text-[13px] transition-colors ${
+                          isLight ? "text-slate-600 hover:text-slate-950" : "text-zinc-400 hover:text-white"
+                        }`}
                       >
                         {item.label}
                       </Link>
@@ -153,7 +167,11 @@ export default function Footer() {
         </div>
 
         {/* ── Bottom Status, Copyright & Mode Switcher Bar ── */}
-        <div className="pt-4 border-t border-white/[0.14] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div
+          className={`pt-4 border-t flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 ${
+            isLight ? "border-slate-200" : "border-white/[0.14]"
+          }`}
+        >
           <div className="flex flex-wrap items-center gap-4 sm:gap-5">
             <Link
               href="/"
@@ -163,13 +181,15 @@ export default function Footer() {
               <DeployraLogo size="sm" />
             </Link>
 
-            <Link
-              href="/status-page/deployra-ai"
+            <a
+              href="https://deployraai.vercel.app/status-page/deployra-ai"
+              target="_blank"
+              rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#00e599] hover:text-[#34d399] transition-colors"
             >
               <span className="w-1.5 h-1.5 rounded-full bg-[#00e599]" />
               <span>All Systems Operational</span>
-            </Link>
+            </a>
           </div>
 
           <div className="flex flex-wrap items-center gap-3.5">

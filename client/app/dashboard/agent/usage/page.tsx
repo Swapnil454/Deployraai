@@ -80,20 +80,21 @@ function AgentUsageInner() {
               Live database metering across PR code reviews, Agent chat sessions, and AI diagnostics.
             </p>
           </div>
-          <div className="flex items-center gap-2.5 self-start sm:self-auto">
+          <div className="flex items-center gap-2 flex-nowrap shrink-0 self-start sm:self-auto">
             <Link
               href={projectId ? `/dashboard/agent/${projectId}` : "/dashboard/agent"}
-              className="h-10 px-3.5 rounded-lg border border-zinc-700 bg-[#18181f] hover:bg-[#22222c] text-[13.5px] font-medium text-zinc-100 flex items-center gap-2 transition-colors"
+              className="h-9 xl:h-10 px-3 xl:px-3.5 rounded-lg border border-zinc-700 bg-[#18181f] hover:bg-[#22222b] text-[12.5px] xl:text-[13.5px] font-medium text-zinc-100 flex items-center gap-2 whitespace-nowrap transition-colors"
             >
               View Code Reviews
             </Link>
             <button
               type="button"
               onClick={fetchUsage}
-              className="h-10 px-4 rounded-lg border border-zinc-700 bg-[#18181f] hover:bg-[#22222c] text-[13.5px] font-medium text-zinc-100 flex items-center gap-2 transition-colors"
+              title="Refresh"
+              aria-label="Refresh"
+              className="h-9 w-9 xl:h-10 xl:w-10 rounded-lg border border-zinc-700 bg-[#18181f] hover:bg-[#22222b] text-zinc-100 flex items-center justify-center shrink-0 transition-colors"
             >
               <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-              Refresh
             </button>
           </div>
         </div>
@@ -111,7 +112,7 @@ function AgentUsageInner() {
         ) : (
           <>
             {/* Top KPI Strip */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5 xl:gap-3.5">
               {[
                 {
                   label: "Total Executions",
@@ -153,15 +154,15 @@ function AgentUsageInner() {
                 return (
                   <div
                     key={card.label}
-                    className="rounded-xl border border-zinc-800 bg-[#111115] p-4 flex flex-col justify-between"
+                    className="rounded-xl border border-zinc-800 bg-[#111115] p-3 xl:p-4 flex flex-col justify-between min-w-0"
                   >
-                    <div className="flex items-center justify-between text-[13px] font-medium text-zinc-400">
-                      <span>{card.label}</span>
-                      <Icon className="h-4 w-4 text-zinc-500" />
+                    <div className="flex items-center justify-between gap-1.5 text-[11.5px] xl:text-[13px] font-medium text-zinc-400">
+                      <span className="truncate">{card.label}</span>
+                      <Icon className="h-3.5 w-3.5 xl:h-4 xl:w-4 text-zinc-500 shrink-0" />
                     </div>
-                    <div className="mt-2">
-                      <div className="text-[26px] font-semibold text-white leading-tight">{card.value}</div>
-                      <div className="text-[12px] text-zinc-500 mt-1">{card.sub}</div>
+                    <div className="mt-1.5 xl:mt-2">
+                      <div className="text-[20px] xl:text-[26px] font-semibold text-white leading-tight tabular-nums">{card.value}</div>
+                      <div className="text-[11px] xl:text-[12px] text-zinc-500 mt-1 truncate">{card.sub}</div>
                     </div>
                   </div>
                 );

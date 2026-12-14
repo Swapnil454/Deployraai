@@ -126,14 +126,36 @@ const DeploymentSchema = new mongoose.Schema({
   aiAnalysis: {
     summary: { type: String },
     likelyCause: { type: String },
+    technicalRootCause: { type: String },
+    failingFile: { type: String },
+    failingLine: { type: Number },
+    codeEvidence: [{
+      filePath: { type: String },
+      line: { type: Number },
+      snippet: { type: String },
+      explanation: { type: String }
+    }],
+    crossFileImpact: [{ type: String }],
     failedStep: { type: String },
     suggestedFixes: [{ type: String }],
     severity: { type: String, enum: ['low', 'medium', 'high'] },
     canAutoFix: { type: Boolean, default: false },
-    fixType: { type: String, enum: ['missing_health_route', 'cors_origin', 'build_error', 'port_binding_error', 'unknown'] },
+    fixType: {
+      type: String,
+      enum: [
+        'missing_health_route',
+        'cors_origin',
+        'build_error',
+        'port_binding_error',
+        'dependency_error',
+        'config_code_error',
+        'unknown'
+      ]
+    },
     fixPlan: {
       targetFiles: [{ type: String }],
-      changes: [{ type: String }]
+      changes: [{ type: String }],
+      expectedDiffSummary: { type: String }
     },
     fixStatus: { type: String, enum: ['not_requested', 'pr_created', 'failed', 'merged_unknown'], default: 'not_requested' },
     failureCategory: { type: String, enum: ['repo_issue', 'config_issue', 'provider_issue', 'platform_internal_bug', 'unknown'] },
@@ -145,6 +167,8 @@ const DeploymentSchema = new mongoose.Schema({
       reason: { type: String },
       confidence: { type: String, enum: ['low', 'medium', 'high'] }
     },
+    providerLogsFetched: { type: Boolean, default: false },
+    analyzedFilesCount: { type: Number, default: 0 },
     generatedAt: { type: Date }
   },
 

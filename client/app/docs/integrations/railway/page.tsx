@@ -55,6 +55,16 @@ export default function RailwayDocsPage() {
       ]}
       previous={{ label: "Netlify", href: "/docs/integrations/netlify" }}
       next={{ label: "Cloudflare", href: "/docs/integrations/cloudflare" }}
+      whatItUnlocks={[
+        { capability: "Containerized Backend & Worker Services", detail: "Automates deployment of Node.js, Python, Go, Java, and Dockerfile services on Railway." },
+        { capability: "Environment Variable & Live URL Sync", detail: "Encrypts Backend/Shared variables and links live Railway endpoints into Frontend apps cleanly." },
+      ]}
+      settingsFormExample={[
+        { field: "Railway API Token Input", whatToEnter: "Paste your Account Token created at railway.app/account/tokens (not a limited project token unless deploying only one service)", example: "b46a8c12-90de-4f31-9c2a-..." },
+      ]}
+      troubleshooting={[
+        { issue: "Railway build fails in monorepo root?", solution: "Set Backend Root Directory inside Project Configure (e.g. `server`) and verify a clear Start Command (`npm start` or `node index.js`)." },
+      ]}
     />
   );
 }

@@ -616,10 +616,15 @@ export default function SupportChat({ caseId, initialIsAdmin }: { caseId: string
                     ) : index === 0 && caseDetails?.caseType === 'ai' ? (
                       <div className="flex flex-col items-start mt-12 mb-0 text-left w-full max-w-[800px] mx-auto">
                         {/* Blue Badge */}
-                        <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-[#0070F3]/10 text-[#38BDF8] text-[12px] font-medium mb-6 border border-[#0070F3]/20">
+                        <a
+                          href="https://deployraai.vercel.app/status-page/deployra-ai"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-[#0070F3]/10 hover:bg-[#0070F3]/20 text-[#38BDF8] text-[12px] font-medium mb-6 border border-[#0070F3]/20 transition-colors"
+                        >
                           <div className="w-1.5 h-1.5 rounded-full bg-[#0070F3]"></div>
                           All systems normal.
-                        </div>
+                        </a>
 
                         <h1 className="text-[40px] leading-tight font-semibold text-white tracking-tight mb-1">Deployra Support</h1>
                         <h2 className="text-[30px] text-zinc-400 font-medium mb-12 tracking-tight">How can we help you today?</h2>

@@ -179,14 +179,15 @@ export default function AllProjectsEnvironmentsPage() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 flex-nowrap shrink-0">
             <button
               type="button"
               onClick={() => fetchAll(false)}
-              className="h-10 px-4 rounded-lg border border-zinc-700 bg-[#18181f] hover:bg-[#22222b] text-[14px] font-medium text-zinc-100 flex items-center gap-2 transition-colors"
+              title="Refresh"
+              aria-label="Refresh"
+              className="h-9 w-9 xl:h-10 xl:w-10 rounded-lg border border-zinc-700 bg-[#18181f] hover:bg-[#22222b] text-zinc-100 flex items-center justify-center shrink-0 transition-colors"
             >
               <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-              Refresh
             </button>
           </div>
         </div>
@@ -248,22 +249,22 @@ export default function AllProjectsEnvironmentsPage() {
         </div>
 
         {/* Filter Bar */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1fr_160px_160px_180px_170px] gap-2.5">
-          <div className="relative">
-            <Search className="h-4 w-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-[minmax(140px,1fr)_auto_auto_auto_auto] gap-2 lg:gap-2.5">
+          <div className="relative min-w-0">
+            <Search className="h-4 w-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search variables or projects..."
-              className="w-full h-11 rounded-lg border border-zinc-800 bg-[#141418] pl-10 pr-4 text-[14.5px] text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-600"
+              className="w-full h-10 xl:h-11 rounded-lg border border-zinc-800 bg-[#141418] pl-9 pr-3 text-[13px] xl:text-[14.5px] text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-600"
             />
           </div>
 
           <select
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value as any)}
-            className="h-11 rounded-lg border border-zinc-800 bg-[#141418] px-3.5 text-[14px] font-medium text-zinc-100 focus:outline-none focus:border-zinc-600"
+            className="h-10 xl:h-11 rounded-lg border border-zinc-800 bg-[#141418] pl-3 pr-7 text-[12.5px] xl:text-[14px] font-medium text-zinc-100 focus:outline-none focus:border-zinc-600 whitespace-nowrap"
           >
             <option value="all">All Types</option>
             <option value="secret">Secret</option>
@@ -274,7 +275,7 @@ export default function AllProjectsEnvironmentsPage() {
           <select
             value={scopeFilter}
             onChange={(e) => setScopeFilter(e.target.value as any)}
-            className="h-11 rounded-lg border border-zinc-800 bg-[#141418] px-3.5 text-[14px] font-medium text-zinc-100 focus:outline-none focus:border-zinc-600"
+            className="h-10 xl:h-11 rounded-lg border border-zinc-800 bg-[#141418] pl-3 pr-7 text-[12.5px] xl:text-[14px] font-medium text-zinc-100 focus:outline-none focus:border-zinc-600 whitespace-nowrap"
           >
             <option value="all">All Scopes</option>
             <option value="frontend">Frontend</option>
@@ -285,7 +286,7 @@ export default function AllProjectsEnvironmentsPage() {
           <select
             value={envFilter}
             onChange={(e) => setEnvFilter(e.target.value as any)}
-            className="h-11 rounded-lg border border-zinc-800 bg-[#141418] px-3.5 text-[14px] font-medium text-zinc-100 focus:outline-none focus:border-zinc-600"
+            className="h-10 xl:h-11 rounded-lg border border-zinc-800 bg-[#141418] pl-3 pr-7 text-[12.5px] xl:text-[14px] font-medium text-zinc-100 focus:outline-none focus:border-zinc-600 whitespace-nowrap"
           >
             <option value="all">All Environments</option>
             <option value="production">Production</option>
@@ -296,7 +297,7 @@ export default function AllProjectsEnvironmentsPage() {
           <select
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as any)}
-            className="h-11 rounded-lg border border-zinc-800 bg-[#141418] px-3.5 text-[14px] font-medium text-zinc-100 focus:outline-none focus:border-zinc-600"
+            className="h-10 xl:h-11 rounded-lg border border-zinc-800 bg-[#141418] pl-3 pr-7 text-[12.5px] xl:text-[14px] font-medium text-zinc-100 focus:outline-none focus:border-zinc-600 whitespace-nowrap"
           >
             <option value="updated">Last Updated</option>
             <option value="key_asc">Key A–Z</option>

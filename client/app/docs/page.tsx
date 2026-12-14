@@ -1,5 +1,8 @@
-import { redirect } from "next/navigation";
+import React from "react";
+import { DocsPortalShell } from "@/components/docs/DocsPortalShell";
+import { DOC_PAGE_MAP, DOC_PAGES } from "@/lib/docsData";
 
 export default function DocsIndexPage() {
-  redirect("/docs/integrations");
+  const introDoc = DOC_PAGE_MAP.get("introduction") || DOC_PAGES[0];
+  return <DocsPortalShell doc={introDoc} />;
 }
