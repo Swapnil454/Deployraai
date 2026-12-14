@@ -1,5 +1,6 @@
 import express from 'express';
 import { requireAuth, requireAdmin } from '../middleware/auth.middleware.js';
+import { adminApiLimiter } from '../middleware/rateLimit.middleware.js';
 import {
   getOverviewMetrics,
   getUsers,
@@ -12,9 +13,10 @@ import {
 
 const router = express.Router();
 
-// Apply auth and admin checks to all admin routes
+// Apply auth, rate limiting, and admin checks to all admin routes
 router.use(requireAuth);
 router.use(requireAdmin);
+router.use(adminApiLimiter);
 
 router.get('/overview', getOverviewMetrics);
 router.get('/users', getUsers);

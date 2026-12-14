@@ -1,25 +1,32 @@
 import express from "express";
-import { githubLogin, githubCallback, me, logout, firebaseLogin } from "../controllers/auth.controller.js";
+import {
+  githubLogin,
+  githubCallback,
+  me,
+  logout,
+  firebaseLogin,
+  sendRegisterOtp,
+  verifyRegisterOtp,
+} from "../controllers/auth.controller.js";
 import { requireAuth } from "../middleware/auth.middleware.js";
-
-const router = express.Router();
-
-// Public OAuth routes (mounted at /auth in app.js usually, but we will mount correctly)
-// Wait, the user asked for:
-// GET /auth/github
-// GET /auth/github/callback
-// GET /api/auth/me
-// POST /api/auth/logout
-
-// This file will export two routers to keep it clean as requested by the user.
+import {
+  authLoginLimiter,
+  authLoginCeilingLimiter,
+  oauthInitLimiter,
+  otpSendLimiter,
+  otpVerifyLimiter,
+  sessionActionLimiter,
+} from "../middleware/rateLimit.middleware.js";
 
 const oauthRouter = express.Router();
-oauthRouter.get("/github", githubLogin);
-oauthRouter.get("/github/callback", githubCallback);
+oauthRouter.get("/github", oauthInitLimiter, githubLogin);
+oauthRouter.get("/github/callback", oauthInitLimiter, githubCallback);
 
 const apiAuthRouter = express.Router();
-apiAuthRouter.post("/firebase-login", firebaseLogin);
+apiAuthRouter.post("/firebase-login", authLoginCeilingLimiter, authLoginLimiter, firebaseLogin);
+apiAuthRouter.post("/register/send-otp", otpSendLimiter, sendRegisterOtp);
+apiAuthRouter.post("/register/verify-otp", otpVerifyLimiter, verifyRegisterOtp);
 apiAuthRouter.get("/me", requireAuth, me);
-apiAuthRouter.post("/logout", logout);
+apiAuthRouter.post("/logout", sessionActionLimiter, logout);
 
 export { oauthRouter, apiAuthRouter };

@@ -17,6 +17,7 @@ import { GitHubService } from '../services/providers/github.service.js';
 import ConnectedAccount from '../models/ConnectedAccount.js';
 import { decryptSecret } from '../utils/encryption.js';
 import { trackAiUsage } from '../utils/aiTracker.js';
+import { uploadAndProxyLimiter } from '../middleware/rateLimit.middleware.js';
 
 const upload = multer({ 
   dest: os.tmpdir(),
@@ -26,7 +27,7 @@ const upload = multer({
 const router = express.Router();
 
 // Upload file to Cloudinary
-router.post("/upload", requireAuth, upload.single('file'), async (req, res) => {
+router.post("/upload", requireAuth, uploadAndProxyLimiter, upload.single('file'), async (req, res) => {
   try {
     cloudinary.config({
       cloud_name: process.env.CLOUDINARY_CLOUD_NAME,

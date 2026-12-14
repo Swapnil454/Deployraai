@@ -1,6 +1,12 @@
 import express from "express";
 import { requireAuth } from "../middleware/auth.middleware.js";
 import {
+  externalApiLimiter,
+  heartbeatPingLimiter,
+  otpSendLimiter,
+  publicReadLimiter,
+} from "../middleware/rateLimit.middleware.js";
+import {
   createGroup, deleteGroup, createMonitor, deleteMonitor, bulkDeleteMonitors,
   getIncident, getMonitorDashboard,
   listChecks, listGroups, listIncidents, listMonitors,
@@ -34,19 +40,19 @@ import {
 const router = express.Router();
 
 // Public endpoints
-router.get("/ping/:token", ingestHeartbeatPing);
-router.post("/ping/:token", ingestHeartbeatPing);
-router.get("/status/:slug", getPublicStatusPage);
-router.get("/invites/:token", getInviteDetails);
-router.get("/system-status", getSystemStatus);
-router.get("/external/monitors", externalGetMonitors);
-router.get("/external/monitors/:monitorId", externalGetMonitorDetail);
-router.post("/external/monitors", externalCreateMonitor);
-router.patch("/external/monitors/:monitorId/pause", externalPauseMonitor);
-router.delete("/external/monitors/:monitorId", externalDeleteMonitor);
-router.get("/external/incidents", externalGetIncidents);
-router.get("/external/mcp", externalMcpInfo);
-router.post("/external/mcp", externalMcpHandler);
+router.get("/ping/:token", heartbeatPingLimiter, ingestHeartbeatPing);
+router.post("/ping/:token", heartbeatPingLimiter, ingestHeartbeatPing);
+router.get("/status/:slug", publicReadLimiter, getPublicStatusPage);
+router.get("/invites/:token", publicReadLimiter, getInviteDetails);
+router.get("/system-status", publicReadLimiter, getSystemStatus);
+router.get("/external/monitors", externalApiLimiter, externalGetMonitors);
+router.get("/external/monitors/:monitorId", externalApiLimiter, externalGetMonitorDetail);
+router.post("/external/monitors", externalApiLimiter, externalCreateMonitor);
+router.patch("/external/monitors/:monitorId/pause", externalApiLimiter, externalPauseMonitor);
+router.delete("/external/monitors/:monitorId", externalApiLimiter, externalDeleteMonitor);
+router.get("/external/incidents", externalApiLimiter, externalGetIncidents);
+router.get("/external/mcp", externalApiLimiter, externalMcpInfo);
+router.post("/external/mcp", externalApiLimiter, externalMcpHandler);
 
 // Protected endpoints
 router.use(requireAuth);
@@ -98,9 +104,9 @@ router.post("/workspaces/invites/:memberId/respond", respondToWorkspaceInvite);
 
 // Protected Team Members & Alert Routing
 router.get("/team-members", listTeamMembers);
-router.post("/team-members/invite", inviteTeamMember);
+router.post("/team-members/invite", otpSendLimiter, inviteTeamMember);
 router.patch("/team-members/:memberId", updateTeamMember);
-router.post("/team-members/:memberId/resend", resendTeamInvite);
+router.post("/team-members/:memberId/resend", otpSendLimiter, resendTeamInvite);
 router.delete("/team-members/:memberId", removeTeamMember);
 router.post("/invites/:token/accept", acceptTeamInvite);
 

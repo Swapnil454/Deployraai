@@ -1,5 +1,6 @@
 import express from "express";
 import { requireAuth, verifyProjectOwnership } from "../middleware/auth.middleware.js";
+import { aiActionLimiter } from "../middleware/rateLimit.middleware.js";
 import {
   getFirewallOverviewConfig,
   updateFirewallSettings,
@@ -29,9 +30,9 @@ router.delete("/:projectId/rules/:ruleId", verifyProjectOwnership, deleteFirewal
 router.post("/:projectId/ips", verifyProjectOwnership, addIpBlock);
 router.delete("/:projectId/ips/:ipId", verifyProjectOwnership, removeIpBlock);
 
-router.get("/:projectId/page-integrity", verifyProjectOwnership, scanPageIntegrity);
-router.get("/:projectId/analyze", verifyProjectOwnership, analyzeFirewallStack);
+router.get("/:projectId/page-integrity", verifyProjectOwnership, aiActionLimiter, scanPageIntegrity);
+router.get("/:projectId/analyze", verifyProjectOwnership, aiActionLimiter, analyzeFirewallStack);
 router.get("/:projectId/verify", verifyProjectOwnership, verifyFirewallSetup);
-router.post("/:projectId/setup-pr", verifyProjectOwnership, setupFirewallPr);
+router.post("/:projectId/setup-pr", verifyProjectOwnership, aiActionLimiter, setupFirewallPr);
 
 export default router;

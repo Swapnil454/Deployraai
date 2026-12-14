@@ -32,6 +32,7 @@ import securityScanRoutes from "./routes/securityScan.routes.js";
 import sandboxRoutes from "./routes/sandbox.routes.js";
 import { handleGithubWebhook } from "./controllers/githubWebhook.controller.js";
 import { getPublicFirewallPolicy } from "./controllers/firewall.controller.js";
+import { externalApiLimiter, uploadAndProxyLimiter } from "./middleware/rateLimit.middleware.js";
 import "./workflows/index.js"; // Register workflows
 
 const app = express();
@@ -82,7 +83,7 @@ const firewallPolicyLimiter = rateLimit({
 app.options("/api/firewall/:projectId/policy", openIngestCors);
 app.get("/api/firewall/:projectId/policy", openIngestCors, firewallPolicyLimiter, getPublicFirewallPolicy);
 
-app.use("/api/analytics", async (req, res, next) => {
+app.use("/api/analytics", externalApiLimiter, async (req, res, next) => {
     try {
         const { default: router } = await import("./routes/analytics.routes.js");
         return router(req, res, next);
@@ -214,7 +215,7 @@ app.get("/health-2", async (req, res) => {
 app.get("/health-3", (req, res) => { res.json({ status: "healthy" }); });
 
 // Add test endpoint
-app.post("/api/test", (req, res) => {
+app.post("/api/test", uploadAndProxyLimiter, (req, res) => {
     res.json({ message: "Test endpoint working", body: req.body });
 });
 
@@ -272,7 +273,7 @@ const assertProxyTargetSafe = async (parsedUrl) => {
 };
 
 // Proxy health check — avoids CORS when the widget pings a backend /health endpoint
-app.get("/api/proxy-health", requireAuth, async (req, res) => {
+app.get("/api/proxy-health", requireAuth, uploadAndProxyLimiter, async (req, res) => {
     const { url } = req.query;
     if (!url) return res.status(400).json({ error: "url query param required" });
     

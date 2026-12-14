@@ -1,6 +1,9 @@
 import axios from "axios";
+import crypto from "crypto";
 import jwt from "jsonwebtoken";
+import { Resend } from "resend";
 import User from "../models/User.js";
+import EmailOtp from "../models/EmailOtp.js";
 import { getAuth } from "../config/firebaseAdmin.js";
 import { encryptSecret } from "../utils/encryption.js";
 import Stripe from "stripe";
@@ -9,6 +12,42 @@ const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || 'sk_test_mock');
 
 const FRONTEND_URL = process.env.FRONTEND_URL || "http://localhost:3000";
 const COOKIE_NAME = process.env.COOKIE_NAME || "deployai_token";
+const OTP_TTL_MS = 10 * 60 * 1000;
+const OTP_RESEND_COOLDOWN_MS = 45 * 1000;
+const OTP_MAX_SENDS_PER_HOUR = 5;
+const OTP_MAX_ATTEMPTS = 5;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+const resendClient = process.env.RESEND_API_KEY
+  ? new Resend(process.env.RESEND_API_KEY)
+  : null;
+const FROM_EMAIL =
+  process.env.NOTIFICATION_FROM_EMAIL || "Deployra <onboarding@resend.dev>";
+
+function hashOtpCode(email, code) {
+  const secret =
+    process.env.SERVER_SECRET_KEY ||
+    process.env.JWT_SECRET ||
+    "fallback_otp_hmac_secret";
+  return crypto
+    .createHmac("sha256", secret)
+    .update(`${email.toLowerCase()}:${code}`)
+    .digest("hex");
+}
+
+function issueSessionCookie(res, user) {
+  const jwtPayload = { userId: user._id, role: user.role };
+  const jwtSecret = process.env.JWT_SECRET || 'fallback_secret_do_not_use_in_prod';
+  const jwtToken = jwt.sign(jwtPayload, jwtSecret, { expiresIn: process.env.JWT_EXPIRES_IN || '7d' });
+
+  const isProd = process.env.NODE_ENV === "production";
+  res.cookie(COOKIE_NAME, jwtToken, {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: isProd ? "none" : "lax",
+    maxAge: 7 * 24 * 60 * 60 * 1000
+  });
+}
 
 export const firebaseLogin = async (req, res) => {
   const { idToken } = req.body;
@@ -294,4 +333,270 @@ export const logout = (req, res) => {
     sameSite: isProd ? "none" : "lax"
   });
   res.json({ success: true });
+};
+
+export const sendRegisterOtp = async (req, res) => {
+  try {
+    const rawEmail = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+    const password = typeof req.body?.password === "string" ? req.body.password : "";
+
+    if (!rawEmail || !EMAIL_REGEX.test(rawEmail) || rawEmail.length > 254) {
+      return res.status(400).json({ error: "Please enter a valid email address." });
+    }
+    if (!password || password.length < 8 || password.length > 128) {
+      return res.status(400).json({ error: "Password must be between 8 and 128 characters." });
+    }
+
+    if (!resendClient) {
+      return res.status(503).json({
+        error: "Email OTP service (Resend) is not configured on the server.",
+      });
+    }
+
+    // Check if an already-verified email account exists
+    const existingMongoUser = await User.findOne({ email: rawEmail });
+    if (existingMongoUser?.authProviders?.some((p) => p.provider === "firebase_email")) {
+      return res.status(409).json({
+        error: "An account with this email already exists. Please sign in.",
+      });
+    }
+
+    try {
+      const fbUser = await getAuth().getUserByEmail(rawEmail);
+      if (fbUser && fbUser.emailVerified) {
+        return res.status(409).json({
+          error: "An account with this email already exists. Please sign in.",
+        });
+      }
+    } catch (fbLookupErr) {
+      if (fbLookupErr?.code !== "auth/user-not-found") {
+        console.warn("[OTP Send] Firebase lookup warning:", fbLookupErr?.message);
+      }
+    }
+
+    const now = Date.now();
+    const existingOtp = await EmailOtp.findOne({ email: rawEmail, purpose: "register" });
+    if (existingOtp) {
+      const elapsedSinceLast = now - new Date(existingOtp.lastSentAt).getTime();
+      if (elapsedSinceLast < OTP_RESEND_COOLDOWN_MS) {
+        const waitSec = Math.ceil((OTP_RESEND_COOLDOWN_MS - elapsedSinceLast) / 1000);
+        return res.status(429).json({
+          error: `Please wait ${waitSec}s before requesting another verification code.`,
+          retryAfterSeconds: waitSec,
+        });
+      }
+
+      const windowElapsed = now - new Date(existingOtp.windowStartedAt || existingOtp.createdAt).getTime();
+      if (windowElapsed < 60 * 60 * 1000 && existingOtp.sendCountWindow >= OTP_MAX_SENDS_PER_HOUR) {
+        const waitMins = Math.ceil((60 * 60 * 1000 - windowElapsed) / 60000);
+        return res.status(429).json({
+          error: `Hourly verification email limit reached. Try again in ${waitMins} minute(s).`,
+          retryAfterSeconds: waitMins * 60,
+        });
+      }
+    }
+
+    const otpCode = String(crypto.randomInt(100000, 1000000));
+    const codeHash = hashOtpCode(rawEmail, otpCode);
+    const expiresAt = new Date(now + OTP_TTL_MS);
+
+    const windowExpired =
+      !existingOtp ||
+      now - new Date(existingOtp.windowStartedAt || existingOtp.createdAt).getTime() >= 60 * 60 * 1000;
+
+    await EmailOtp.findOneAndUpdate(
+      { email: rawEmail, purpose: "register" },
+      {
+        $set: {
+          codeHash,
+          attempts: 0,
+          lastSentAt: new Date(now),
+          expiresAt,
+          windowStartedAt: windowExpired ? new Date(now) : existingOtp.windowStartedAt,
+          sendCountWindow: windowExpired ? 1 : (existingOtp.sendCountWindow || 0) + 1,
+        },
+      },
+      { upsert: true, new: true }
+    );
+
+    const { error: sendError } = await resendClient.emails.send({
+      from: FROM_EMAIL,
+      to: rawEmail,
+      subject: `${otpCode} is your Deployra verification code`,
+      html: `
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 480px; margin: 0 auto; background: #0d0d10; color: #f4f4f5; padding: 32px; border-radius: 12px; border: 1px solid #27272a;">
+          <h2 style="margin: 0 0 12px; font-size: 20px; font-weight: 600; color: #ffffff;">Verify your email address</h2>
+          <p style="margin: 0 0 24px; font-size: 14px; line-height: 1.6; color: #a1a1aa;">
+            Enter the following 6-digit verification code to finish creating your Deployra account. This code expires in 10 minutes.
+          </p>
+          <div style="background: #18181b; border: 1px solid #3f3f46; border-radius: 8px; padding: 18px; text-align: center; margin-bottom: 24px;">
+            <span style="font-family: 'Courier New', monospace; font-size: 32px; font-weight: 700; letter-spacing: 8px; color: #ffffff;">${otpCode}</span>
+          </div>
+          <p style="margin: 0; font-size: 12px; color: #71717a;">
+            If you didn't request this code, you can safely ignore this email.
+          </p>
+        </div>
+      `,
+    });
+
+    if (sendError) {
+      console.error("[Resend OTP] Failed to send email:", sendError);
+      return res.status(502).json({
+        error: sendError.message || "Failed to deliver verification email via Resend.",
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: "Verification code sent to your email.",
+      cooldownSeconds: Math.round(OTP_RESEND_COOLDOWN_MS / 1000),
+      expiresInSeconds: Math.round(OTP_TTL_MS / 1000),
+    });
+  } catch (error) {
+    console.error("[sendRegisterOtp] Error:", error);
+    return res.status(500).json({ error: error.message || "Failed to send verification code." });
+  }
+};
+
+export const verifyRegisterOtp = async (req, res) => {
+  try {
+    const rawEmail = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+    const password = typeof req.body?.password === "string" ? req.body.password : "";
+    const otp = typeof req.body?.otp === "string" ? req.body.otp.trim() : "";
+
+    if (!rawEmail || !EMAIL_REGEX.test(rawEmail)) {
+      return res.status(400).json({ error: "Invalid email address." });
+    }
+    if (!/^\d{6}$/.test(otp)) {
+      return res.status(400).json({ error: "Please enter the 6-digit verification code." });
+    }
+    if (!password || password.length < 8 || password.length > 128) {
+      return res.status(400).json({ error: "Password must be between 8 and 128 characters." });
+    }
+
+    const record = await EmailOtp.findOne({ email: rawEmail, purpose: "register" });
+    if (!record || new Date(record.expiresAt).getTime() <= Date.now()) {
+      return res.status(400).json({
+        error: "Verification code expired or not found. Please request a new code.",
+      });
+    }
+
+    if (record.attempts >= OTP_MAX_ATTEMPTS) {
+      return res.status(429).json({
+        error: "Too many incorrect attempts for this code. Please request a new verification code.",
+      });
+    }
+
+    const candidateHash = hashOtpCode(rawEmail, otp);
+    const a = Buffer.from(candidateHash, "hex");
+    const b = Buffer.from(record.codeHash, "hex");
+    const isMatch = a.length === b.length && crypto.timingSafeEqual(a, b);
+
+    if (!isMatch) {
+      const updated = await EmailOtp.findOneAndUpdate(
+        { _id: record._id },
+        { $inc: { attempts: 1 } },
+        { new: true }
+      );
+      const remaining = Math.max(0, OTP_MAX_ATTEMPTS - (updated?.attempts || record.attempts + 1));
+      return res.status(400).json({
+        error:
+          remaining > 0
+            ? `Invalid verification code. ${remaining} attempt${remaining === 1 ? "" : "s"} remaining.`
+            : "Too many incorrect attempts. Please request a new verification code.",
+      });
+    }
+
+    // Consume OTP before account provisioning (single-use guarantee)
+    await EmailOtp.deleteOne({ _id: record._id });
+
+    // Provision / verify Firebase user via Admin SDK so password login (/login) also works immediately
+    const fbAuth = getAuth();
+    let fbUser = null;
+    try {
+      fbUser = await fbAuth.getUserByEmail(rawEmail);
+      if (fbUser.emailVerified) {
+        return res.status(409).json({
+          error: "An account with this email already exists. Please sign in.",
+        });
+      }
+      fbUser = await fbAuth.updateUser(fbUser.uid, {
+        password,
+        emailVerified: true,
+        displayName: fbUser.displayName || rawEmail.split("@")[0],
+      });
+    } catch (fbErr) {
+      if (fbErr?.code === "auth/user-not-found") {
+        fbUser = await fbAuth.createUser({
+          email: rawEmail,
+          password,
+          emailVerified: true,
+          displayName: rawEmail.split("@")[0],
+        });
+      } else {
+        throw fbErr;
+      }
+    }
+
+    let user = await User.findOne({ email: rawEmail });
+    if (user) {
+      if (!user.authProviders) user.authProviders = [];
+      const idx = user.authProviders.findIndex(
+        (p) => p.provider === "firebase_email" && p.providerUserId === fbUser.uid
+      );
+      if (idx >= 0) {
+        user.authProviders[idx].connectedAt = new Date();
+      } else {
+        user.authProviders.push({
+          provider: "firebase_email",
+          providerUserId: fbUser.uid,
+          email: rawEmail,
+        });
+      }
+      if (!user.name) user.name = fbUser.displayName || rawEmail.split("@")[0];
+      await user.save();
+    } else {
+      user = await User.create({
+        name: fbUser.displayName || rawEmail.split("@")[0],
+        email: rawEmail,
+        role: "user",
+        githubConnected: false,
+        authProviders: [
+          {
+            provider: "firebase_email",
+            providerUserId: fbUser.uid,
+            email: rawEmail,
+          },
+        ],
+      });
+
+      try {
+        const customer = await stripe.customers.create({
+          email: user.email,
+          name: user.name,
+          metadata: { userId: user._id.toString() },
+        });
+        user.stripeCustomerId = customer.id;
+        await user.save();
+      } catch (err) {
+        console.error("Stripe customer creation failed:", err);
+      }
+    }
+
+    issueSessionCookie(res, user);
+
+    return res.json({
+      success: true,
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        avatar: user.avatar,
+      },
+    });
+  } catch (error) {
+    console.error("[verifyRegisterOtp] Error:", error);
+    return res.status(500).json({ error: error.message || "Failed to verify OTP and create account." });
+  }
 };

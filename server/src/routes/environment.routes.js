@@ -1,5 +1,6 @@
 import express from "express";
 import { requireAuth } from "../middleware/auth.middleware.js";
+import { deployTriggerLimiter, secretRevealLimiter } from "../middleware/rateLimit.middleware.js";
 import {
   listAllProjectsEnvironments,
   getProjectEnvironments,
@@ -18,12 +19,12 @@ router.use(requireAuth);
 
 router.get("/", listAllProjectsEnvironments);
 router.get("/:projectId", getProjectEnvironments);
-router.post("/:projectId/reveal", revealEnvironmentVariable);
-router.post("/:projectId/export", exportProjectEnvFile);
+router.post("/:projectId/reveal", secretRevealLimiter, revealEnvironmentVariable);
+router.post("/:projectId/export", secretRevealLimiter, exportProjectEnvFile);
 router.post("/:projectId", createOrImportEnvironmentVariables);
 router.patch("/:projectId", updateEnvironmentVariable);
 router.delete("/:projectId", deleteEnvironmentVariable);
-router.post("/:projectId/sync", syncEnvironmentVariablesToProvider);
-router.post("/:projectId/redeploy", redeployWithEnvironmentVariables);
+router.post("/:projectId/sync", deployTriggerLimiter, syncEnvironmentVariablesToProvider);
+router.post("/:projectId/redeploy", deployTriggerLimiter, redeployWithEnvironmentVariables);
 
 export default router;
